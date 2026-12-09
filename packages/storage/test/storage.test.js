@@ -217,7 +217,8 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
       assert.equal((await store.listProviderCredentials(w.id)).find(row => row.id === second.id).label, 'Renamed');
       await store.updateProviderCredentials(w.id, second.id, { label: 'Spare' });
       const list = await store.listProviderCredentials(w.id);
-      assert.deepEqual(list.map(row => [row.provider, row.label]), [['kakao_search', 'Main'], ['naver_search', 'Main'], ['naver_search', 'Spare']]);
+      // Keys added in the same millisecond tie on created_at and fall back to their random ids, so compare without that order.
+      assert.deepEqual(list.map(row => [row.provider, row.label]).sort(), [['kakao_search', 'Main'], ['naver_search', 'Main'], ['naver_search', 'Spare']]);
       assert.equal(list[0].key_id, 'k1');
       assert.ok(!JSON.stringify(list).includes('clientSecret') && !JSON.stringify(list).includes('"c"'));
     } finally { await cleanup(); }
