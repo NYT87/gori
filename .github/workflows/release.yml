@@ -47,11 +47,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      # Trusted publishing (OIDC, no token): npm exchanges this job's id-token for a one-time publish credential. Needs npm 11.5.1 or
+      # later; each package's trusted publisher on npmjs.com names NYT87/gori and release.yml.
+      - run: npm install -g npm@latest
       # Dependency order: core before the packages that name it. apps/server and apps/worker are private and never published.
       # `npm view name@version version` prints nothing for a version npm does not have yet (and fails for a new package).
       - name: Publish new versions
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for dir in packages/core packages/storage packages/integrations packages/integration-kit apps/dashboard; do
             name=$(node -p "require('./$dir/package.json').name")
