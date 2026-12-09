@@ -116,6 +116,8 @@ const appOf = (oauthApp, oauthClientId) => {
 const splitScopes = value => (value ? value.split(' ') : []);
 const changed = result => Number(result?.changes ?? result?.rowCount ?? result?.meta?.changes ?? 0);
 const optionalNumber = value => (value === null || value === undefined ? null : Number(value));
+// Part of the stored encryption format: saved keys are sealed with this label as associated data, so changing or removing an
+// entry makes every key already saved under it impossible to decrypt. Kakao Search keeps the label `kakao` it had before it was renamed.
 const AAD_PROVIDER = { kakao_search: 'kakao' };
 const aadOf = (workspaceId, provider) => `gori:provider_credentials:v1:${workspaceId}:${AAD_PROVIDER[provider] ?? provider}`;
 const platformAad = provider => `gori:platform_credentials:v1:${AAD_PROVIDER[provider] ?? provider}`;
