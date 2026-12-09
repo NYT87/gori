@@ -164,6 +164,29 @@ npx wrangler deploy
 
 Apply migrations before every deploy that adds one. Gori 1.0.0 starts from a single initial migration (`packages/storage/migrations/0001_initial.sql`); a database (D1, SQLite or PostgreSQL) created by a pre-1.0 build has no upgrade path and must be recreated. The admin dashboard is at `/admin/`, where provider keys are entered; Wrangler bundles `gori.config.js`, so redeploy after changing it. Set `GORI_PUBLIC_URL` too before connecting OAuth accounts. The D1 binding is required: without it every request answers 503.
 
+### Updating your deployment
+
+Updates never arrive on their own: a deployment runs the code in its own repository until you bring a new release in.
+
+- **Deployed with the button.** The button made a copy of this repository in your account, not a fork, so it has no link back here. Bring a release in and push it; Workers Builds then runs `npm run deploy`, which applies new migrations before deploying:
+
+  ```sh
+  git remote add upstream https://github.com/NYT87/gori.git
+  git pull upstream main     # add --allow-unrelated-histories the first time if your copy started without this history
+  git push
+  ```
+
+  Your copy changed `database_id` in `wrangler.jsonc`; keep your value if a pull conflicts on that line.
+- **Want easy updates? Fork instead.** Fork this repository, create the D1 database once (`npx wrangler d1 create gori`, then put its id in your fork's `wrangler.jsonc`), and connect the fork to Workers Builds in the Cloudflare dashboard with `npm run deploy` as the deploy command. Updating is then GitHub's **Sync fork** button.
+- **Deployed by hand.** `git pull`, then `npm run deploy` (or the `migrations apply` and `deploy` commands above).
+- **Docker and Node.** Pull the new image (`ghcr.io/nyt87/gori:<version>` or `:latest`) or the new code and restart; see below.
+
+**How migrations run.** Migrations are numbered SQL files in `packages/storage/migrations/`, and each database records the ones it has applied, so an update applies only the new ones, in order, once.
+
+- **D1 (Workers):** `wrangler d1 migrations apply DB --remote` (part of `npm run deploy`) applies them and tracks them in D1's `d1_migrations` table. It runs before the new Worker deploys, so for a moment the old Worker runs against the new schema. Gori writes migrations additively where it can so the old code keeps working; a release whose migration cannot be additive says so in its notes. If the migration step fails, nothing deploys.
+- **SQLite and PostgreSQL (Node, Docker):** the server applies new migrations at startup, before it serves requests, and checks each applied file's checksum. An edited migration stops startup with a checksum error.
+- **Back up first:** D1 has Time Travel (`npx wrangler d1 time-travel info DB`) to restore to a point before the update; for PostgreSQL and SQLite see [Operations](docs/operations.md).
+
 For local Workers development, copy `.dev.vars.example` to `.dev.vars` (ignored), fill it in and run `npx wrangler dev`. Wrangler is not pinned in this repository. The Worker bundles with Wrangler 4 (`npx wrangler deploy --dry-run`); it has not been verified against a live D1 database in this environment.
 
 ## Structure and development
