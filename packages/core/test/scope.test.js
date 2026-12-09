@@ -35,8 +35,8 @@ test('allowsTool, allowsConnections and visibleTools follow the scope', () => {
   assert.equal(allowsConnections([]), false);
   const all = new Set(['kakao_search', 'dart', 'gmail']);
   assert.deepEqual(visibleTools(['dart.*'], all).map(tool => tool.id), ['dart.list_disclosures', 'dart.get_company', 'dart.get_financial_accounts', 'dart.get_financial_statements', 'dart.get_financial_ratios', 'dart.get_dividends', 'dart.get_executives', 'dart.get_employees', 'dart.get_largest_shareholders', 'dart.get_capital_changes', 'dart.get_treasury_stock', 'dart.get_major_holdings', 'dart.get_insider_holdings']);
-  assert.equal(visibleTools(null, all).length, 24);
-  assert.deepEqual(visibleTools(null, new Set(['kakao_search'])).map(tool => tool.id), ['kakao_search.search_places']);
+  assert.equal(visibleTools(null, all).length, 25);
+  assert.deepEqual(visibleTools(null, new Set(['kakao_search'])).map(tool => tool.id), ['kakao_search.search_places', 'kakao_search.search_address']);
   assert.equal(visibleTools(null, new Set()).length, 0);
   assert.equal(allowsConnections(null, new Set(['kakao_search'])), false);
   assert.equal(allowsConnections(null, new Set(['gmail'])), true);
