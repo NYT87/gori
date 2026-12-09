@@ -1,6 +1,6 @@
 {
   "name": "@gorihq/core",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Gori core: the portable HTTP handler, MCP server, integration contract and tool catalog for AI agents (Web APIs only).",
   "keywords": [
     "gori",
