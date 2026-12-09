@@ -135,5 +135,5 @@ test('GET /v1/tools marks every built-in read and a custom tool by its server hi
   w.store.listCustomMcpServers = async () => [{ id: 's1', slug: 'acme', name: 'Acme', tools: [tool('plain'), tool('look', { readOnlyHint: true })] }];
   const { tools } = await (await handleRequest(get('/v1/tools'), {}, w)).json();
   const access = Object.fromEntries(tools.map(entry => [entry.id, entry.access]));
-  assert.deepEqual(access, { 'kakao_search.search_places': 'read', 'mcp.acme.plain': 'write', 'mcp.acme.look': 'read' });
+  assert.deepEqual(access, { 'kakao_search.search_places': 'read', 'kakao_search.search_address': 'read', 'mcp.acme.plain': 'write', 'mcp.acme.look': 'read' });
 });

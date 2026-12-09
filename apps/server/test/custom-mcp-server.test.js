@@ -169,7 +169,7 @@ test('a scoped key sees no custom tools; another workspace never does', async ()
     assert.deepEqual([refused.status, refused.json.error], [403, 'tool_not_allowed']);
     const other = await store.createWorkspace('Other');
     const theirs = await store.createApiKey(other.id, 'theirs');
-    assert.deepEqual((await send('GET', '/v1/tools', { token: theirs.token })).json.tools.map(tool => tool.id), ['kakao_search.search_places']);
+    assert.deepEqual((await send('GET', '/v1/tools', { token: theirs.token })).json.tools.map(tool => tool.id), ['kakao_search.search_places', 'kakao_search.search_address']);
     const unknown = await send('POST', '/v1/tools/mcp.acmemcp.echo/execute', { token: theirs.token, body: { text: 'x' } });
     assert.deepEqual([unknown.status, unknown.json.error], [404, 'unknown_tool']);
   } finally { await store.close(); }
