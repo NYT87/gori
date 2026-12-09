@@ -1,0 +1,62 @@
+{
+  "name": "@gorihq/core",
+  "version": "1.0.0",
+  "description": "Gori core: the portable HTTP handler, MCP server, integration contract and tool catalog for AI agents (Web APIs only).",
+  "keywords": [
+    "gori",
+    "mcp",
+    "ai-agents",
+    "tools",
+    "cloudflare-workers",
+    "korea"
+  ],
+  "homepage": "https://github.com/NYT87/gori/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/NYT87/gori/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NYT87/gori.git",
+    "directory": "packages/core"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/app.js",
+    "./tools": "./src/tools.js",
+    "./quota": "./src/quota.js",
+    "./oauth": "./src/oauth/flow.js",
+    "./admin": "./src/admin/index.js",
+    "./admin/http": "./src/admin/http.js",
+    "./config": "./src/config.js",
+    "./dashboard": "./src/dashboard.js",
+    "./handler": "./src/handler.js",
+    "./scope": "./src/scope.js",
+    "./rate": "./src/rate.js",
+    "./email": "./src/email/index.js",
+    "./background": "./src/background.js",
+    "./catalog": "./src/catalog.js",
+    "./plugins": "./src/plugins.js",
+    "./admin/input": "./src/admin/input.js",
+    "./email/deliver": "./src/email/deliver.js",
+    "./email/messages": "./src/email/messages.js",
+    "./dashboard-api/account": "./src/dashboard-api/account.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --import ./test/setup.js --test test/*.test.js",
+    "check": "node --check src/app.js && node --check src/principal.js && node --check src/run.js && node --check src/quota.js && node --check src/body.js && node --check src/mcp.js && node --check src/tools.js && node --check src/catalog.js && node --check src/admin/errors.js && node --check src/admin/authorize.js && node --check src/admin/cursor.js && node --check src/admin/input.js && node --check src/admin/service.js && node --check src/admin/index.js && node --check src/oauth/providers.js && node --check src/oauth/errors.js && node --check src/oauth/flow.js && node --check src/connections.js && node --check src/admin/auth.js && node --check src/admin/http.js && node --check src/config.js && node --check src/dashboard.js && node --check src/handler.js && node --check src/scope.js && node --check src/rate.js && node --check src/email/index.js && node --check src/email/resend.js && node --check src/email/mailpit.js && node --check src/email/messages.js && node --check src/dashboard-api/auth.js && node --check src/dashboard-api/http.js && node --check src/dashboard-api/account.js && node --check src/custom-mcp.js && node --check src/custom-mcp-oauth.js && node --check src/oauth/targets.js && node --check src/oauth/verify.js && node --check src/approvals.js && node --check src/approval-page.js && node --check src/webhooks.js && node --check src/background.js && node --check src/plugins.js"
+  },
+  "devDependencies": {
+    "@gorihq/integrations": "^1.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

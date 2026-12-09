@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": true,
+  "plugins": [
+    {
+      "type": "node-workspace",
+      "updatePeerDependencies": true
+    }
+  ],
+  "packages": {
+    "packages/core": {
+      "component": "core",
+      "extra-files": [
+        "src/mcp.js"
+      ]
+    },
+    "packages/storage": {
+      "component": "storage"
+    },
+    "packages/integrations": {
+      "component": "integrations"
+    },
+    "packages/integration-kit": {
+      "component": "integration-kit"
+    },
+    "apps/dashboard": {
+      "component": "dashboard"
+    },
+    "apps/server": {
+      "component": "server"
+    },
+    "apps/worker": {
+      "component": "worker"
+    }
+  }
+}

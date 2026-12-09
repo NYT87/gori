@@ -1,0 +1,59 @@
+{
+  "packages": {
+    "@nyt87/tokens": "0.1.5",
+    "@nyt87/ui": "0.3.2",
+    "@nyt87/icons": "1.1.0"
+  },
+  "files": [
+    {
+      "from": "@nyt87/tokens/dist/tokens.css",
+      "to": "tokens.css",
+      "sha256": "fa6f34a4b4deb9ae87fa8f4eebdf87d4c0d5c16fca9868ce7fe06bac25d0a202"
+    },
+    {
+      "from": "@nyt87/tokens/dist/themes/gori.css",
+      "to": "gori.css",
+      "sha256": "03b49ed880003d9c02cd2444ea4cda939a69fa323cc629619d4f8fb07f82a4b4"
+    },
+    {
+      "from": "@nyt87/ui/dist/styles.css",
+      "to": "ui.css",
+      "sha256": "6ef416721aa659d18ba3bf42c21bea948c2d0800b5804112cd4384fe8abcb137"
+    },
+    {
+      "from": "@nyt87/ui/dist/menu.js",
+      "to": "menu.js",
+      "sha256": "2acc5d35e04f8052d81583e6722a347d9a65a6abeb58e5ca4f0ac2eb89e4e083"
+    },
+    {
+      "from": "@nyt87/ui/dist/modal.js",
+      "to": "modal.js",
+      "sha256": "bbf9b39cde120ee846130d542f207e88a389a7f8d7e774d37671ab36f88afe59"
+    },
+    {
+      "from": "@nyt87/ui/dist/tabs.js",
+      "to": "tabs.js",
+      "sha256": "e2729ef9e5275804ac96b1a13092a75ffec0fb6475cff0a14aae571bdc2dd894"
+    },
+    {
+      "from": "@nyt87/ui/dist/copy.js",
+      "to": "copy.js",
+      "sha256": "22b5f285a3ea19c8a0eaa1f09ca0e67ac32b25fbf6dc68c17588aa07fbaa1c4b"
+    },
+    {
+      "from": "@nyt87/icons/dist/sprite.svg",
+      "to": "sprite.svg",
+      "sha256": "3957d71d29542c9ea6fe0087ce5a3f92074d4d4876ac9e30be3583ebe9dafb49"
+    },
+    {
+      "from": "@nyt87/ui/LICENSE",
+      "to": "LICENSE",
+      "sha256": "dd93e84a04efa17ff16951de37553b17fc21a369329ce961fdff8fe095a3c973"
+    },
+    {
+      "from": "@nyt87/icons/THIRD-PARTY-NOTICES.md",
+      "to": "THIRD-PARTY-NOTICES.md",
+      "sha256": "a37b80cd42c0c84e6fe20c6aa11910465c7bfeb0fc891e512b2c51d44707fcc9"
+    }
+  ]
+}

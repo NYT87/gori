@@ -1,0 +1,43 @@
+{
+  "name": "@gorihq/dashboard",
+  "version": "1.0.0",
+  "description": "Gori's operator and member dashboards: plain static files, no build step.",
+  "keywords": [
+    "gori",
+    "dashboard",
+    "admin"
+  ],
+  "homepage": "https://github.com/NYT87/gori/tree/main/apps/dashboard#readme",
+  "bugs": {
+    "url": "https://github.com/NYT87/gori/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NYT87/gori.git",
+    "directory": "apps/dashboard"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./public/*": "./public/*"
+  },
+  "files": [
+    "public"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check scripts/vendor-design-system.mjs && for f in $(find public/js -name \"*.js\"); do node --check $f || exit 1; done",
+    "vendor": "node scripts/vendor-design-system.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

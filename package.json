@@ -1,0 +1,36 @@
+{
+  "name": "gori",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch apps/server/src/index.js",
+    "start": "node --env-file-if-exists=.env apps/server/src/index.js",
+    "test": "npm run test --workspaces --if-present",
+    "check": "npm run check --workspaces --if-present",
+    "admin": "node --env-file-if-exists=.env apps/server/src/admin.js",
+    "vendor:dashboard": "npm run vendor -w @gorihq/dashboard",
+    "deploy": "npx wrangler d1 migrations apply DB --remote && npx wrangler deploy"
+  },
+  "license": "Apache-2.0",
+  "cloudflare": {
+    "bindings": {
+      "GORI_API_KEY": {
+        "description": "The operator API key, at least 32 characters. Generate one with `openssl rand -hex 32`."
+      },
+      "GORI_ADMIN_KEY": {
+        "description": "The admin dashboard key (/admin/), at least 32 characters and different from GORI_API_KEY: `openssl rand -hex 32`."
+      },
+      "GORI_ENCRYPTION_KEYS": {
+        "description": "Encrypts stored credentials: `id:base64key` with a 32-byte key, for example the output of `echo \"k1:$(openssl rand -base64 32)\"`. Keep a copy; losing it loses every saved credential."
+      }
+    }
+  }
+}

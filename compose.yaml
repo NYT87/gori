@@ -1,0 +1,59 @@
+services:
+  gori:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      GORI_API_KEY: ${GORI_API_KEY:?Set GORI_API_KEY in .env}
+      GORI_ADMIN_KEY: ${GORI_ADMIN_KEY:-}
+      GORI_MCP_ALLOWED_ORIGINS: ${GORI_MCP_ALLOWED_ORIGINS:-}
+      GORI_DEFAULT_MONTHLY_CALLS: ${GORI_DEFAULT_MONTHLY_CALLS:-}
+      GORI_PUBLIC_URL: ${GORI_PUBLIC_URL:-}
+      GORI_ENV: ${GORI_ENV:-}
+      GORI_EMAIL_PROVIDER: ${GORI_EMAIL_PROVIDER:-}
+      GORI_EMAIL_FROM: ${GORI_EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      GORI_MAILPIT_URL: ${GORI_MAILPIT_URL:-http://mailpit:8025}
+      GORI_ENCRYPTION_KEYS: ${GORI_ENCRYPTION_KEYS:?Set GORI_ENCRYPTION_KEYS in .env}
+      GORI_STORAGE: postgres
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: gori
+      PGUSER: gori
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: gori
+      POSTGRES_USER: gori
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18 images keep data in a versioned folder under /var/lib/postgresql, so the volume mounts there.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gori -d gori"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      # First boot runs initdb, which can exceed the retry window on slow hosts.
+      start_period: 120s
+    restart: unless-stopped
+  # Development only (`docker compose --profile dev up`): catches the sign-in and invite emails. Inbox at http://127.0.0.1:8025.
+  mailpit:
+    image: axllent/mailpit
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:8025:8025"
+volumes:
+  postgres_data:

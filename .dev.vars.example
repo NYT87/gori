@@ -1,0 +1,7 @@
+# The Worker's secrets. The Deploy to Cloudflare button asks for these; for `npx wrangler dev`, copy this file to .dev.vars.
+# At least 32 characters: openssl rand -hex 32
+GORI_API_KEY=
+# At least 32 characters, different from GORI_API_KEY: openssl rand -hex 32
+GORI_ADMIN_KEY=
+# id:base64key with a 32-byte key, for example: echo "k1:$(openssl rand -base64 32)"
+GORI_ENCRYPTION_KEYS=

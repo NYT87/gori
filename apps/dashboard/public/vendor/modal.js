@@ -1,0 +1,1 @@
+typeof document<"u"&&!window.__dsModal&&(window.__dsModal=!0,document.addEventListener("click",o=>{let e=o.target,t=e.closest("[data-ds-modal-open]");if(t){document.getElementById(t.dataset.dsModalOpen)?.showModal();return}if(e.closest("[data-ds-modal-close]")){e.closest("dialog")?.close();return}e instanceof HTMLDialogElement&&e.classList.contains("ds-modal")&&e.close()}));

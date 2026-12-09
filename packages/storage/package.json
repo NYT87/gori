@@ -1,0 +1,60 @@
+{
+  "name": "@gorihq/storage",
+  "version": "1.0.0",
+  "description": "Gori storage: the store contract, migrations, and SQLite, PostgreSQL and Cloudflare D1 adapters.",
+  "keywords": [
+    "gori",
+    "storage",
+    "sqlite",
+    "postgresql",
+    "d1",
+    "migrations"
+  ],
+  "homepage": "https://github.com/NYT87/gori/tree/main/packages/storage#readme",
+  "bugs": {
+    "url": "https://github.com/NYT87/gori/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NYT87/gori.git",
+    "directory": "packages/storage"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./sqlite": "./src/sqlite.js",
+    "./d1": "./src/d1.js",
+    "./postgres": "./src/postgres.js",
+    "./node": "./src/node.js",
+    "./crypto": "./src/crypto.js",
+    "./admin": "./src/admin.js",
+    "./test/d1-double": "./test/d1-double.js"
+  },
+  "files": [
+    "src",
+    "migrations",
+    "scripts",
+    "test/d1-double.js"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/index.js && node --check src/sqlite.js && node --check src/d1.js && node --check src/postgres.js && node --check src/migrations.js && node --check src/node.js && node --check src/crypto.js && node --check src/admin.js && node --check scripts/assemble-migrations.js",
+    "assemble-migrations": "node scripts/assemble-migrations.js"
+  },
+  "peerDependencies": {
+    "pg": "^8.23.1"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "@gorihq/integrations",
+  "version": "1.0.0",
+  "description": "Gori's built-in integrations: Kakao Search, OpenDART, Gmail, YouTube, Instagram, Kakao and Naver.",
+  "keywords": [
+    "gori",
+    "gori-integration",
+    "kakao",
+    "naver",
+    "opendart",
+    "gmail",
+    "youtube",
+    "instagram"
+  ],
+  "homepage": "https://github.com/NYT87/gori/tree/main/packages/integrations#readme",
+  "bugs": {
+    "url": "https://github.com/NYT87/gori/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NYT87/gori.git",
+    "directory": "packages/integrations"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --import ./test/setup.js --test test/*.test.js",
+    "check": "node --check src/index.js && node --check src/schema.js && node --check src/google.js && for dir in kakao_search dart gmail youtube instagram kakao naver; do node --check src/$dir/index.js || exit 1; done && for dir in dart gmail youtube instagram kakao naver; do node --check src/$dir/api.js || exit 1; done"
+  },
+  "peerDependencies": {
+    "@gorihq/core": "^1.0.0"
+  },
+  "devDependencies": {
+    "@gorihq/core": "^1.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

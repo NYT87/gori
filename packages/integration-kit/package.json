@@ -1,0 +1,46 @@
+{
+  "name": "@gorihq/integration-kit",
+  "version": "1.0.0",
+  "description": "The kit for writing a Gori integration: contract checks, a fake fetch and a Web-APIs-only check for tests.",
+  "keywords": [
+    "gori",
+    "integration-kit",
+    "mcp",
+    "testing"
+  ],
+  "homepage": "https://github.com/NYT87/gori/tree/main/packages/integration-kit#readme",
+  "bugs": {
+    "url": "https://github.com/NYT87/gori/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NYT87/gori.git",
+    "directory": "packages/integration-kit"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./test": "./src/test.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/index.js && node --check src/test.js"
+  },
+  "peerDependencies": {
+    "@gorihq/core": "^1.0.0"
+  },
+  "devDependencies": {
+    "@gorihq/core": "^1.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
