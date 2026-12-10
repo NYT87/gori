@@ -621,6 +621,28 @@ test('two processes racing: the loser uses the winner tokens and a rotated refre
   );
 });
 
+test('the loser of a refresh race uses a winner token that has no expiry', async () => {
+  const store = fakeStore();
+  const id = await connected(store, { expiresIn: -10 });
+  // The winner (a custom MCP server answering without expires_in) stored its token first.
+  store.saveRefreshedTokens = async () => {
+    store.connections.get(id).tokens = {
+      accessToken: 'winner-access',
+      refreshToken: 'old-refresh',
+      expiresAt: null,
+    };
+    return false;
+  };
+  const out = await refresh(
+    store,
+    id,
+    scriptedFetcher(() =>
+      jsonResponse({ access_token: 'loser-access', expires_in: 3600 }),
+    ),
+  );
+  assert.deepEqual(out, { accessToken: 'winner-access' });
+});
+
 test('invalid_grant on refresh marks the connection needs_reauth', async () => {
   const store = fakeStore();
   const id = await connected(store, { expiresIn: -10 });

@@ -258,6 +258,7 @@ const appOf = (oauthApp, oauthClientId) => {
   return [oauthApp, text(oauthClientId, 'oauthClientId')];
 };
 const splitScopes = (value) => (value ? value.split(' ') : []);
+// Adapters report the changed-row count differently: SQLite `changes`, PostgreSQL `rowCount`, D1 `meta.changes`.
 const changed = (result) =>
   Number(result?.changes ?? result?.rowCount ?? result?.meta?.changes ?? 0);
 const optionalNumber = (value) =>
@@ -299,11 +300,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     );
   const prune = async (sql, before) => {
     text(before, 'before');
-    // Adapters report the changed-row count differently: SQLite `changes`, PostgreSQL `rowCount`, D1 `meta.changes`.
-    const result = await adapter.run(sql, [before]);
-    return Number(
-      result?.changes ?? result?.rowCount ?? result?.meta?.changes ?? 0,
-    );
+    return changed(await adapter.run(sql, [before]));
   };
   const callUsage = async (workspaceId, period) => {
     const row = await adapter.first(
@@ -762,7 +759,10 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       if (typeof workspaceId !== 'string' || typeof provider !== 'string')
         return null;
       const platform = async () =>
-        (await store.getPlatformCredentials(provider))
+        (await adapter.first(
+          'SELECT 1 FROM integrations WHERE provider = ? AND key_id IS NOT NULL',
+          [provider],
+        ))
           ? { id: 'platform' }
           : null;
       const choice = await adapter.first(
@@ -1979,12 +1979,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         [workspaceId, ago(APPROVAL_PURGE_MS), ago(APPROVAL_PURGE_MS)],
       );
       const approvalId = `apr_${id()}`;
-      const token = btoa(
-        String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
-      )
-        .replaceAll('+', '-')
-        .replaceAll('/', '_')
-        .replace(/=+$/, '');
+      const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
       const sealed = await keys.encrypt(
         JSON.stringify(input),
         approvalAad(workspaceId, approvalId),
