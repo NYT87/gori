@@ -186,11 +186,15 @@ export async function runTriggers({
   budget = TRIGGER_BUDGET,
 }) {
   const report = { polled: 0, fired: 0, disabled: 0, deferred: 0, failed: 0 };
+  const untilIso = new Date(now + CLAIM_MS).toISOString();
   const claimed = await store.claimDueTriggerInstances({
     nowIso: new Date(now).toISOString(),
-    untilIso: new Date(now + CLAIM_MS).toISOString(),
+    untilIso,
     limit: budget,
   });
+  // Written only while this run's claim still holds (see the store).
+  const record = (instanceId, outcome) =>
+    store.recordTriggerPoll(instanceId, { ...outcome, claimedUntil: untilIso });
   let spent = 0;
   const poll = async (instance) => {
     const trigger = triggerOf(instance.trigger_id);
@@ -250,7 +254,7 @@ export async function runTriggers({
     report.polled += 1;
     if (result.error) {
       report.failed += 1;
-      await store.recordTriggerPoll(instance.id, {
+      await record(instance.id, {
         errorCode: result.error,
         nextPollAt,
       });
@@ -275,13 +279,13 @@ export async function runTriggers({
           `webhook_enqueue_failed type=trigger.fired error=${error?.name ?? 'Error'}`,
         );
         report.failed += 1;
-        await store.recordTriggerPoll(instance.id, {
+        await record(instance.id, {
           errorCode: 'webhook_enqueue_failed',
           nextPollAt,
         });
         return;
       }
-    await store.recordTriggerPoll(instance.id, {
+    await record(instance.id, {
       cursor: result.cursor ?? instance.cursor,
       nextPollAt,
     });
@@ -297,7 +301,7 @@ export async function runTriggers({
       );
       report.failed += 1;
       try {
-        await store.recordTriggerPoll(instance.id, {
+        await record(instance.id, {
           errorCode: 'internal_error',
           nextPollAt: new Date(
             now + instance.interval_minutes * MINUTE_MS,

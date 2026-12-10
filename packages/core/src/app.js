@@ -455,7 +455,7 @@ async function updateConnection({
     return json({ error: 'invalid_input' }, 400);
   if (
     'label' in input &&
-    (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label))
+    (!label || [...label].length > 100 || /\p{Cc}/u.test(label))
   )
     return json({ error: 'invalid_input' }, 400);
   if (

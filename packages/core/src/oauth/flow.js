@@ -106,8 +106,8 @@ export async function startAuthorization({
   if (
     label !== undefined &&
     (typeof label !== 'string' ||
-      label.trim().length > 100 ||
-      /[\u0000-\u001f\u007f]/.test(label.trim()))
+      [...label.trim()].length > 100 ||
+      /\p{Cc}/u.test(label.trim()))
   )
     throw new OAuthError(
       'invalid_input',
@@ -231,14 +231,31 @@ export async function startAuthorization({
     connectionId,
     ...recorded,
   });
+  return {
+    authorizeUrl: await authorizeUrlOf(target, {
+      redirect,
+      scopes: requested,
+      state,
+      verifier,
+    }),
+    connectionId,
+    expiresAt,
+  };
+}
+
+// The provider's authorization URL for one flow: connecting and an approval's sign-in (verify.js) build the same one. `extra` are
+// the flow's own parameters, set last. Keeps any query the authorization endpoint already has.
+export async function authorizeUrlOf(
+  target,
+  { redirect, scopes, state, verifier, extra },
+) {
   const url = new URL(target.authUrl);
-  // Keeps any query the authorization endpoint already has.
   for (const [key, value] of Object.entries({
     client_id: target.clientId,
     redirect_uri: redirect,
     response_type: 'code',
-    ...(requested.length
-      ? { scope: requested.join(target.scopeSeparator ?? ' ') }
+    ...(scopes.length
+      ? { scope: scopes.join(target.scopeSeparator ?? ' ') }
       : {}),
     state,
     ...(target.pkce === false
@@ -248,10 +265,15 @@ export async function startAuthorization({
           code_challenge_method: 'S256',
         }),
     ...target.authParams,
+    ...extra,
   }))
     url.searchParams.set(key, value);
-  return { authorizeUrl: url.href, connectionId, expiresAt };
+  return url.href;
 }
+
+// A provider's text cut to what a label may hold (100 characters, no control characters); '' when nothing is left.
+const labelFrom = (value) =>
+  [...(value ?? '').replace(/\p{Cc}/gu, '')].slice(0, 100).join('').trim();
 
 // Posts a form to a provider endpoint. Returns { status, body } and never throws: a transport failure is { status: 0 }.
 // Provider bodies are parsed for known fields only and are never logged, returned or put in an error.
@@ -485,7 +507,8 @@ async function settle({
     userId,
     provider,
     integration,
-    base: row.label || defaultLabel || account,
+    // The default is the provider's text for the account: cut to what a label may be, so a long one cannot fail the sign-in.
+    base: row.label || labelFrom(defaultLabel) || labelFrom(account),
   });
   return {
     saved: await store.activateConnection({

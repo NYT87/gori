@@ -716,6 +716,26 @@ test('a member invites with an optional name; both lists show names, and the ema
   );
   assert.equal(await store.hasOpenInvite('o@x.test'), false);
 });
+test("a member's 51st invite of the day is 429 invite_limit_reached and sends nothing", async (t) => {
+  const { store, sent, call, signIn } = await setup(t);
+  const { a } = await seed(store);
+  const cookie = await signIn('owner@a.test');
+  const day = new Date().toISOString().slice(0, 10);
+  for (let count = 0; count < 49; count += 1)
+    await store.noteSignInRequest(`invite:${a.id}`, day);
+  const invite = (email) =>
+    call('POST', `workspaces/${a.id}/invites`, { cookie, body: { email } });
+  assert.equal((await invite('fifty@x.test')).status, 200);
+  const emails = sent.length;
+  const refused = await invite('over@x.test');
+  assert.deepEqual(
+    [refused.status, (await refused.json()).error],
+    [429, 'invite_limit_reached'],
+  );
+  assert.equal(sent.length, emails);
+  assert.equal(await store.hasOpenInvite('over@x.test'), false);
+});
+
 test('a member manages custom MCP servers only where the mcp integration is enabled, and only in its own workspace', async (t) => {
   const { store, call, signIn } = await setup(t);
   const { a, b } = await seed(store);

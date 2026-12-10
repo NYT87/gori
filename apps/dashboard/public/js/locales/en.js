@@ -327,6 +327,8 @@ export default {
   'error.workspace_limit_reached': 'No more workspaces may be created here.',
   'error.member_limit_reached':
     "This workspace's people limit is reached. Revoke an open invite or remove someone first.",
+  'error.invite_limit_reached':
+    'This workspace has sent its invites for today. Try again tomorrow.',
   'rate.col.source': 'Source',
   'rate.source.env': 'GORI_RATE_LIMITS',
   'rate.source.builtin': 'Built-in default',

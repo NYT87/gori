@@ -329,6 +329,8 @@ export default {
     '여기에는 워크스페이스를 더 만들 수 없습니다.',
   'error.member_limit_reached':
     '이 워크스페이스의 인원 한도에 도달했습니다. 대기 중인 초대를 취소하거나 사람을 먼저 제거하세요.',
+  'error.invite_limit_reached':
+    '이 워크스페이스는 오늘 보낼 수 있는 초대를 모두 보냈습니다. 내일 다시 시도하세요.',
   'rate.col.source': '출처',
   'rate.source.env': 'GORI_RATE_LIMITS',
   'rate.source.builtin': '기본 제공값',
