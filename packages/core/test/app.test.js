@@ -574,7 +574,7 @@ test('quota: a provider 429 never carries Retry-After, even when the unit could 
     log: () => {},
   });
   assert.equal(response.status, 429);
-  assert.deepEqual(await response.json(), { error: 'provider_error' });
+  assert.deepEqual(await response.json(), { error: 'provider_rate_limited' });
   assert.equal(response.headers.get('retry-after'), null);
 });
 test('quota: POST /v1/tools/unknown/execute is a plain 404 unknown_tool, even for an exhausted workspace', async () => {
