@@ -59,9 +59,10 @@ for (const [name, open] of [
       const other = await store.createTriggerInstance(
         base(w.id, { userId: 'u2', credentialId: null, connectionId: 'c-1' }),
       );
+      // Two rows made in the same millisecond tie on created_at, so compare the ids as a set.
       assert.deepEqual(
-        (await store.listTriggerInstances(w.id)).map((row) => row.id),
-        [made.id, other.id],
+        (await store.listTriggerInstances(w.id)).map((row) => row.id).sort(),
+        [made.id, other.id].sort(),
       );
       assert.deepEqual(
         (await store.listTriggerInstances(w.id, { userId: 'u2' })).map(
