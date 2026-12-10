@@ -7,6 +7,7 @@ import { badge, isAbortOrAuth, showFormError, time } from './common.js';
 const EVENTS = [
   'connection.activated',
   'connection.expired',
+  'approval.requested',
   'approval.approved',
   'approval.failed',
   'approval.denied',

@@ -113,7 +113,7 @@ export function createHandler(
         waitUntil,
         log,
       })) ||
-      handleRequest(request, env, toolOptions)
+      handleRequest(request, env, { ...toolOptions, mailer, waitUntil })
     );
   };
 }

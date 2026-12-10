@@ -535,6 +535,7 @@ export default {
   'webhook.events.none': '이벤트를 하나 이상 선택하세요.',
   'webhook.event.connection.activated': '연결 활성화됨',
   'webhook.event.connection.expired': '연결 만료됨',
+  'webhook.event.approval.requested': '승인 요청됨',
   'webhook.event.approval.approved': '승인됨',
   'webhook.event.approval.failed': '승인된 실행 실패',
   'webhook.event.approval.denied': '승인 거부됨',
