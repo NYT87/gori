@@ -17,9 +17,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '..');
 const docsDir = resolve(siteRoot, '../../docs');
 
-const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#020617"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round" stroke-dasharray="44 60" transform="rotate(-20 16 16)"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#22C55E" stroke-width="3" stroke-linecap="round" stroke-dasharray="5.5 60" transform="rotate(-64 16 16)"/></svg>
-`;
-
 const FONTS = [
   ['ibm-plex-sans', [400, 500, 600]],
   ['ibm-plex-sans-kr', [400, 500, 600]],
@@ -168,7 +165,11 @@ export async function build(outDir = join(siteRoot, '_site')) {
   );
   await copyFile(join(here, 'site.css'), join(outDir, 'assets/site.css'));
   await copyFile(join(here, 'client.js'), join(outDir, 'assets/client.js'));
-  await writeFile(join(outDir, 'assets/favicon.svg'), FAVICON);
+  // The Gori mark is the dashboard's logo, copied rather than duplicated in git.
+  await copyFile(
+    join(siteRoot, '../dashboard/public/favicon.svg'),
+    join(outDir, 'assets/favicon.svg'),
+  );
   await writeFile(join(outDir, '.nojekyll'), '');
   return { outDir, pages: written };
 }

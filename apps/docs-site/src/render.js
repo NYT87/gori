@@ -13,6 +13,10 @@ export const PUBLIC_DOCS = [
     summary: 'Connect an AI agent: MCP or tool calling over HTTP.',
   },
   {
+    file: 'deployment.md',
+    summary: 'Run Gori with Docker, Docker Compose, or Cloudflare Workers.',
+  },
+  {
     file: 'api.md',
     summary: 'Endpoints, authentication, limits, and every error code.',
   },
@@ -133,7 +137,6 @@ export const ARROW = icon('arrow-right');
 export function layout({ title, description, root, page, body, path }) {
   const nav = [
     `<a class="ds-header__link" href="${root}index.html"${page === 'docs' ? ' aria-current="page"' : ''}>Documentation</a>`,
-    `<a class="ds-header__link" href="${REPO}">GitHub</a>`,
     `<a class="ds-header__link" href="${CLOUD_URL}">Gori Cloud</a>`,
   ].join('');
   const fullTitle = `${title} · Gori docs`;
@@ -157,9 +160,10 @@ export function layout({ title, description, root, page, body, path }) {
 <a class="ds-skip" href="#main">Skip to content</a>
 <header class="ds-header ds-header--sticky">
   <div class="ds-container ds-header__bar">
-    <a class="ds-brand" href="${root}index.html" aria-label="Gori documentation"><span class="ds-brand__name">Gori docs</span></a>
+    <a class="ds-brand" href="${root}index.html" aria-label="Gori documentation"><span class="ds-brand__mark" aria-hidden="true"><img src="${root}assets/favicon.svg" alt="" width="28" height="28"></span><span class="ds-brand__name">Gori docs</span></a>
     <nav class="ds-header__nav" aria-label="Primary">${nav}</nav>
     <div class="ds-header__actions">
+      <a class="ds-btn ds-btn--ghost ds-btn--icon-only ds-btn--md" href="${REPO}" aria-label="GitHub" title="GitHub">${icon('github')}</a>
       <button class="ds-btn ds-btn--ghost ds-btn--icon-only ds-btn--md" type="button" id="theme-toggle" aria-label="Switch theme">${THEME_ICONS}</button>
       <button class="ds-header__menu" type="button" aria-expanded="false" aria-controls="nav-panel" aria-label="Open navigation menu" data-label-open="Open navigation menu" data-label-close="Close navigation menu"><span class="ds-header__burger" aria-hidden="true"></span></button>
     </div>

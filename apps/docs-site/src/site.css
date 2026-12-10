@@ -66,6 +66,9 @@ section { padding-block: 88px; border-top: 1px solid var(--border); }
 .doc-card strong { font-size: 18px; font-weight: 600; }
 .doc-card span { color: var(--fg-muted); font-size: 15px; }
 
+/* The active header link is not underlined. */
+.ds-header__link[aria-current='page'] { text-decoration: none; }
+
 /* Theme icon from the first paint: sun in dark, moon in light. client.js only keeps the aria-label in step. */
 svg[data-theme-icon='light'] { display: none; }
 html[data-theme='light'] svg[data-theme-icon='dark'] { display: none; }
