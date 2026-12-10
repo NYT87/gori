@@ -762,7 +762,14 @@ test('the start source (api, dashboard or member) is stored and comes back from 
 });
 
 test('a start label with control characters is invalid_input (NUL breaks PostgreSQL text, newlines break CLI tables)', async () => {
-  for (const label of ['a\u0000b', 'line\nbreak', 'tab\there', '\u007f']) {
+  // \u0085 is a C1 control: storage refuses it in a name, so start must too, before the person is sent to the provider.
+  for (const label of [
+    'a\u0000b',
+    'line\nbreak',
+    'tab\there',
+    '\u007f',
+    'a\u0085b',
+  ]) {
     await assert.rejects(
       () =>
         startAuthorization({
