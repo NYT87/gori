@@ -25,6 +25,7 @@ export default [
     ignores: [
       '**/node_modules/',
       'apps/dashboard/public/vendor/',
+      'apps/docs-site/_site/',
       '.wrangler/',
     ],
   },
@@ -53,7 +54,7 @@ export default [
     },
   },
   {
-    files: ['apps/dashboard/public/js/**/*.js'],
+    files: ['apps/dashboard/public/js/**/*.js', 'apps/docs-site/src/client.js'],
     languageOptions: { globals: globals.browser },
   },
   {
