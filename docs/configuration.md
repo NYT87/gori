@@ -14,6 +14,7 @@ import mine from './integrations/mine.js';  // a local integration
 export default {
   defaultAccess: 'public',                  // optional: 'public' (the default) or 'private'
   mcp: 'private',                           // optional: custom MCP servers; defaultAccess when omitted
+  dynamicIntegrations: false,               // optional: true lets plugins open private integrations to a workspace
   integrations: [...builtIn, { integration: acme, access: 'private' }, mine],
 };
 ```
@@ -21,12 +22,13 @@ export default {
 - **Access** is `public` (every workspace and the operator key may use it) or `private` (nobody may, the operator key included). Nothing about access is stored or set on the dashboard; the operator's Integrations page shows it read-only.
 - **`defaultAccess`** applies to every entry without its own. An entry is an integration object, or `{ integration, access }` to override it for that one.
 - **`mcp`** is the access of custom MCP servers (the built-in `mcp` integration, see [Custom MCP servers](api.md#custom-mcp-servers)); left out, it follows `defaultAccess`.
+- **`dynamicIntegrations`** (`true` or `false`, default `false`) matters only to a deployment with [plugins](development.md#plugins). Off, access is exactly the fixed list above and a plugin's `integrations` hook is never called, so no request pays for it. On, the fixed list is shown the same way and each plugin's `integrations` hook is also asked, on every request of a workspace, for the private integrations that workspace may use. Any other value stops the server at startup.
 - **Integrations** follow the contract in [Development](development.md#adding-an-integration). The list is checked at startup, and a bad entry or an unknown key stops the server (or answers 503 on the Worker) with a message naming it.
 - **Trust.** An integration runs inside Gori and sees the tokens, inputs and results of its calls, like any npm dependency. List one you have not read as `private` first.
 
 A `public` own-key integration (OpenDART) is usable by every workspace as soon as it is listed, since each brings its own key; OAuth and platform-key integrations still need their OAuth app or platform key on the dashboard. A private integration's calls answer `403 integration_not_enabled` (see [Operations](operations.md#integration-access)).
 
-How each runtime loads it:
+How each runtime loads it (a deployment with its own entry point can pass the same object instead: `startServer({ config })` on Node, `createWorker({ config })` on the Worker; the admin CLI always reads the file):
 
 - **Node** (`npm start`, `npm run dev`, the admin CLI) imports it at startup; restart after a change.
 - **Cloudflare Workers.** Wrangler bundles it, and every package it imports, into the Worker on deploy. The Worker cannot load code at runtime, so adding an integration means installing or writing it, listing it, and redeploying.
