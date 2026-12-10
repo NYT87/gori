@@ -170,6 +170,35 @@ test('a provider failure keeps the cursor, records a code (never the body) and r
   assert.deepEqual(await events(), []);
 });
 
+test('a failure to queue an event keeps the cursor and records a code, so the next poll sends the event', async (t) => {
+  const { store, ws, watch, events } = await setup(t);
+  const made = await watch();
+  await run(store, dart({ '00126380': [`${DAY}000100`] }).fetcher);
+  const later = dart({ '00126380': [`${DAY}000100`, `${DAY}000300`] });
+  const broken = {
+    ...store,
+    enqueueWebhookEvent: async () => {
+      throw new Error('database is down');
+    },
+  };
+  const report = await run(broken, later.fetcher, NOW + 15 * MINUTE);
+  assert.equal(report.failed, 1);
+  assert.equal(report.fired, 0);
+  let row = await store.getTriggerInstance(ws.id, made.id);
+  assert.equal(row.cursor, `${DAY}000100`);
+  assert.equal(row.last_error_code, 'webhook_enqueue_failed');
+  assert.equal(row.next_poll_at, iso(NOW + 30 * MINUTE));
+
+  assert.equal((await run(store, later.fetcher, NOW + 30 * MINUTE)).fired, 1);
+  row = await store.getTriggerInstance(ws.id, made.id);
+  assert.equal(row.cursor, `${DAY}000300`);
+  assert.equal(row.last_error_code, null);
+  assert.deepEqual(
+    (await events()).map((event) => event.data.event.rcept_no),
+    [`${DAY}000300`],
+  );
+});
+
 test('a removed key disables the instance with a reason and sends trigger.disabled once', async (t) => {
   const { store, ws, key, watch, events } = await setup(t);
   const made = await watch();

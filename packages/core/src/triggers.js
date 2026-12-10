@@ -6,7 +6,7 @@
 import { triggerList, triggerOf } from './catalog.js';
 import { createConnectionResolver } from './connections.js';
 import { allowedIntegrations } from './plugins.js';
-import { emitWebhook } from './webhooks.js';
+import { emitWebhook, webhookEvent } from './webhooks.js';
 
 // Provider requests one background run may spend on triggers: the Workers free plan allows 50 per run, and webhook delivery uses up to 20.
 export const TRIGGER_BUDGET = 25;
@@ -258,16 +258,28 @@ export async function runTriggers({
     }
     // The first poll is the baseline: it sends no backlog. Events are sent before the cursor moves, so a crash in between repeats
     // them on the next poll rather than losing them (at least once; each event carries the provider's own id to dedupe on).
+    // Queued straight on the store, not through emitWebhook, which hides a failure: an event that was not queued must keep the cursor.
     if (instance.cursor !== null)
-      for (const event of result.events ?? []) {
-        await emitWebhook(
-          store,
-          instance.workspace_id,
-          'trigger.fired',
-          { ...eventData(instance), event },
-          log,
+      try {
+        for (const event of result.events ?? []) {
+          await store.enqueueWebhookEvent(
+            webhookEvent(instance.workspace_id, 'trigger.fired', {
+              ...eventData(instance),
+              event,
+            }),
+          );
+          report.fired += 1;
+        }
+      } catch (error) {
+        log(
+          `webhook_enqueue_failed type=trigger.fired error=${error?.name ?? 'Error'}`,
         );
-        report.fired += 1;
+        report.failed += 1;
+        await store.recordTriggerPoll(instance.id, {
+          errorCode: 'webhook_enqueue_failed',
+          nextPollAt,
+        });
+        continue;
       }
     await store.recordTriggerPoll(instance.id, {
       cursor: result.cursor ?? instance.cursor,
