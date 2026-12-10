@@ -140,6 +140,12 @@ test('webhook input: a public https URL and known events', () => {
     ...[
       'localhost',
       'app.localhost',
+      'intranet',
+      'printer.local',
+      'db.internal',
+      'db.internal.',
+      'nas.home.arpa',
+      'box.localdomain',
       '127.0.0.1',
       '127.1',
       '0.0.0.0',
@@ -495,6 +501,20 @@ test('timeouts, network errors, redirects and a disabled subscription are failed
   assert.deepEqual(
     [delivery.status, delivery.last_error],
     ['failed', 'subscription_disabled'],
+  );
+  // A local name saved before such names were refused: failed without a request.
+  await store.putWebhookSubscription(ws.id, {
+    url: 'https://db.internal/hook',
+    events: ['approval.denied'],
+    enabled: true,
+  });
+  const local = await emitWebhook(store, ws.id, 'approval.denied', {});
+  await drainWebhooks({ store, fetcher, now: Date.now() + 1000 });
+  assert.equal(calls.length, 0);
+  const refused = await store.getWebhookDelivery(ws.id, local);
+  assert.deepEqual(
+    [refused.status, refused.last_error],
+    ['failed', 'url_not_allowed'],
   );
 });
 

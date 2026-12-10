@@ -263,9 +263,9 @@ Events go through an outbox: the request that produced one only stores it, so a 
 - A delivery whose webhook is disabled or gone when it is due is `failed` with `subscription_disabled`. Deleting the webhook drops its pending deliveries; events are only stored while it is enabled and lists them.
 - Finished deliveries are kept 7 days.
 
-A delivery's `last_error` is a code: `http_<status>`, `timeout`, `network_error`, `subscription_disabled`, or `internal_error` when Gori could not prepare the request (for example its stored secret could not be read); an `internal_error` attempt is retried on the same schedule.
+A delivery's `last_error` is a code: `http_<status>`, `timeout`, `network_error`, `subscription_disabled`, `url_not_allowed` (the saved URL names a host that is no longer accepted: save the webhook again with a public URL), or `internal_error` when Gori could not prepare the request (for example its stored secret could not be read); an `internal_error` attempt is retried on the same schedule.
 
-The URL must use `https`, have no user name or password, be at most 2048 characters, and not name `localhost` (a trailing dot included) or a non-public IP address: loopback, private, link-local, unspecified, carrier-grade NAT (`100.64.0.0/10`), multicast, reserved or broadcast, or an IPv6 address that embeds one of those IPv4 addresses (IPv4-mapped, IPv4-compatible, `::ffff:0:a.b.c.d`, NAT64 `64:ff9b::/96`). Hostnames that resolve to private addresses are not checked, so on a self-hosted Node deployment keep Gori's outbound network away from internal services.
+The URL must use `https`, have no user name or password, be at most 2048 characters, and not name a local host (a name without a dot such as `intranet`, or one ending in `.localhost`, `.local`, `.internal`, `.localdomain` or `.home.arpa`, a trailing dot included) or a non-public IP address: loopback, private, link-local, unspecified, carrier-grade NAT (`100.64.0.0/10`), multicast, reserved or broadcast, or an IPv6 address that embeds one of those IPv4 addresses (IPv4-mapped, IPv4-compatible, `::ffff:0:a.b.c.d`, NAT64 `64:ff9b::/96`). Hostnames that resolve to private addresses are not checked, so on a self-hosted Node deployment keep Gori's outbound network away from internal services.
 
 ## Limits
 
