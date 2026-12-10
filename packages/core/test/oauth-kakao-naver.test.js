@@ -97,7 +97,7 @@ test('a callback whose profile has no id fails the flow and logs no secret', asy
 
 // ---- refresh --------------------------------------------------------------------------------------------------------------------------
 async function connected(store, provider, { expiresIn = -10, accountRef = 'acct', workspaceId = 'w1', tokens = {} } = {}) {
-  const { id } = await store.upsertConnection({ workspaceId, provider, label: 'me', accountRef, scopes: [],
+  const { id } = await store.upsertConnection({ workspaceId, provider, integration: provider, label: 'me', accountRef, scopes: [],
     tokens: { accessToken: 'old-acc', refreshToken: 'old-ref', expiresAt: new Date(Date.now() + expiresIn).toISOString(), ...tokens } });
   return id;
 }
@@ -223,4 +223,17 @@ test('a Kakao sign-in refused at the connection limit unlinks the new grant', as
   assert.equal(fetcher.calls.length, 3);
   assert.equal(fetcher.calls[2].url, 'https://kapi.kakao.com/v1/user/unlink');
   assert.equal(fetcher.calls[2].init.headers.Authorization, 'Bearer k-acc');
+});
+
+test('without a token scope the connection saves the requested scopes', async () => {
+  const { store } = await finish('naver', scriptedFetcher(() => naverToken(), () => raw(NAVER_ME)));
+  const [conn] = [...store.connections.values()];
+  assert.deepEqual([conn.integration, conn.scopes], ['naver', []]);
+  // Kakao asked for less than its app allows: the saved scopes are what was asked for, not the app's list.
+  const kakao = fakeStore({ app: { ...KAKAO_APP, scopes: ['profile_nickname', 'talk_calendar', 'talk_message'] } });
+  const started = await startAuthorization({ store: kakao, env, workspaceId: 'w1', provider: 'kakao', scopes: ['talk_calendar'] });
+  assert.equal(new URL(started.authorizeUrl).searchParams.get('scope'), 'profile_nickname,talk_calendar');
+  await completeAuthorization({ store: kakao, env, code: 'c', state: stateOf(started.authorizeUrl), fetcher: scriptedFetcher(() => kakaoToken({ scope: undefined }), () => raw(KAKAO_ME)) });
+  const row = await kakao.getConnection('w1', started.connectionId);
+  assert.deepEqual([row.status, row.integration, row.scopes], ['active', 'kakao', ['profile_nickname', 'talk_calendar']]);
 });

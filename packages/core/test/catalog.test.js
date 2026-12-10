@@ -68,7 +68,7 @@ test('the optional display texts are { en, ko } and reach integrationInfo; crede
     keyed({ id: 'acme_id', kind: 'oauth', credentials: undefined, oauth: { ...oauth, reauthParams: { prompt: 'login' }, hint: { en: 'Note.', ko: '참고.' } }, tools: [tool({ id: 'acme_id.get_thing' })] })]);
   assert.deepEqual(providers.acme, { fields: ['apiKey', 'region'] });
   assert.deepEqual(integrationInfo.integrations.acme, { kind: 'platform_key', name: { en: 'Acme', ko: '애크미' }, description: { en: 'Things.', ko: '물건.' },
-    credentials: [{ name: 'apiKey', label: field.label, hint: field.hint }, { name: 'region' }] });
+    credentials: [{ name: 'apiKey', label: field.label, hint: field.hint }, { name: 'region' }], scopes: [] });
   // The OAuth provider is named after its integration unless it says otherwise.
   assert.deepEqual(integrationInfo.oauth_providers.acme_id, { name: { en: 'Acme', ko: '애크미' }, reauth: true, hint: { en: 'Note.', ko: '참고.' } });
   useIntegrations(builtIn);

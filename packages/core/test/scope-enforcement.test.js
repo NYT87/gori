@@ -12,7 +12,7 @@ const principal = scope => ({ kind: 'workspace', workspaceId: 'w1', apiKeyId: 'k
 // A store whose one key has the given scope, with a Gmail connection so connection-backed calls could succeed.
 async function world(scope) {
   const store = withAccess({ ...oauthStore(), authenticate: async token => (token === TOKEN ? { id: 'key1', workspace_id: 'A', monthly_call_limit: null, scope } : null), getProviderCredentials: async () => ({ restApiKey: 'r' }) });
-  await store.upsertConnection({ workspaceId: 'A', provider: 'google', label: 'work', accountRef: 'w@example.com', scopes: ['openid', 'email', GMAIL],
+  await store.upsertConnection({ workspaceId: 'A', provider: 'google', integration: 'gmail', label: 'work', accountRef: 'w@example.com', scopes: ['openid', 'email', GMAIL],
     tokens: { accessToken: 'access-work', refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
   const events = [];
   const fetched = [];
@@ -44,7 +44,7 @@ test('GET /v1/tools shows a scoped key only its tools', async () => {
 
 test('connection routes refuse a scope without connection tools', async () => {
   const kakao = await world(['kakao_search.*']);
-  for (const [path, init] of [['/v1/connections', {}], ['/v1/connections/start', { method: 'POST', body: { provider: 'google' } }]]) {
+  for (const [path, init] of [['/v1/connections', {}], ['/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } }]]) {
     const response = await kakao.send(path, init);
     assert.deepEqual([response.status, await response.json()], [403, { error: 'tool_not_allowed' }], path);
   }

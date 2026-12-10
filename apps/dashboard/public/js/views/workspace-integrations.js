@@ -24,7 +24,8 @@ export async function renderWorkspaceIntegrations(ctx, workspace, route = { name
     hint(true, 'tools', null),
     hint(entries.some(entry => entry.kind === 'platform_key' || entry.kind === 'own_key_only'), `workspaces/${id}/credentials`, []),
   ]);
-  const active = provider => (connections ?? []).filter(connection => connection.provider === provider && connection.status === 'active').length;
+  // A built-in integration counts its own connections (a Gmail account does not connect YouTube); a custom server, those of its provider.
+  const active = match => (connections ?? []).filter(connection => connection.status === 'active' && match(connection)).length;
   const saved = provider => (keys === null ? null : keys.filter(key => key.provider === provider).length);
   const toolCount = provider => (catalog === null ? null : catalog.filter(tool => tool.provider === provider).length);
   const countText = count => (count === 1 ? t('integrations.tools.one') : t('integrations.tools.other', { count }));
@@ -32,7 +33,7 @@ export async function renderWorkspaceIntegrations(ctx, workspace, route = { name
   // Connected: an allowed integration with an active account, a saved key or server, or the Gori key in use. The Connected filter shows these.
   function connected(entry) {
     if (!entry.allowed) return false;
-    if (entry.kind === 'oauth') return active(entry.oauth_provider ?? entry.id) > 0;
+    if (entry.kind === 'oauth') return active(connection => connection.integration === entry.id) > 0;
     return entry.uses === 'platform' || saved(entry.id) > 0;
   }
 
@@ -51,7 +52,7 @@ export async function renderWorkspaceIntegrations(ctx, workspace, route = { name
       const { element, status } = providerTile(ctx, provider, () => ctx.navigate(buildHash('workspace-integration', { id: workspace.id, provider })), server.name, { meta: countText(server.tools.length) });
       element.dataset.integration = provider;
       // An OAuth server is ready once an account is connected; the others are ready as saved.
-      const ready = server.auth !== 'dcr_oauth' || active(provider) > 0;
+      const ready = server.auth !== 'dcr_oauth' || active(connection => connection.provider === provider) > 0;
       status(ready);
       return { element, ready };
     });

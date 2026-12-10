@@ -8,6 +8,9 @@ import ko from '../public/js/locales/ko.js';
 const signedIn = { 'gori-admin-key': ADMIN_KEY };
 const GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 const REDIRECT = 'https://gori.example/v1/oauth/callback';
+const SEND = 'https://www.googleapis.com/auth/gmail.send';
+const YT = 'https://www.googleapis.com/auth/youtube.readonly';
+const TOOLS = [{ id: 'gmail.send_email', provider: 'gmail', title: 'Send email', scope: [SEND] }, { id: 'youtube.search_videos', provider: 'youtube', title: 'YouTube video search', scope: [YT] }, { id: 'kakao_search.search_places', provider: 'kakao_search', title: 'Place search' }];
 const view = over => ({ id: 'google', title: 'Google', configured: false, enabled: false, client_id: null, scopes: [], allowed_scopes: ['openid', 'email', GMAIL], redirect_uri: REDIRECT, ...over });
 
 function setup(initial = view(), { failPut, config } = {}) {
@@ -23,6 +26,7 @@ function setup(initial = view(), { failPut, config } = {}) {
     },
     'DELETE oauth/providers/google': () => { state.deletes += 1; state.provider = view(); return { provider: 'google' }; },
     'GET workspaces': () => ({ items: [], next_cursor: null }),
+    'GET tools': () => TOOLS,
     'GET integrations/google': () => ({ id: 'google', kind: 'oauth', access: 'public', platform_configured: state.provider.configured }),
     ...(config ? { 'GET config.json': config } : {}),
   };
@@ -73,7 +77,8 @@ test('the app form leaves out the provider\'s own base scopes', async () => {
   const { app, document } = setup(view({ configured: true, enabled: true, client_id: 'cid-123', scopes: ['openid'], base_scopes: ['openid'] }));
   await app.start();
   const form = await openConfigure(document);
-  assert.deepEqual([...form.querySelectorAll('input[type=checkbox][name=scope]')].map(box => box.value), ['email', GMAIL]);
+  // Gmail's permission under its heading; email, which no integration uses, last under the plain one.
+  assert.deepEqual([...form.querySelectorAll('input[type=checkbox][name=scope]')].map(box => box.value), [GMAIL, 'email']);
 });
 
 test('saving sends the client secret only when typed, clears the field, and refreshes the page', async () => {
@@ -165,4 +170,23 @@ test('a provider without a catalog hint shows no note', async () => {
   const { app, document } = setup(view({ configured: true, enabled: true, client_id: 'cid-123', scopes: [], allowed_scopes: [], base_scopes: [] }));
   await app.start();
   assert.equal((await openConfigure(document)).querySelector('[data-provider-hint]'), null);
+});
+
+test('the app form groups its permissions by the integrations that use the app, names their tools, and links the docs', async () => {
+  const { app, document, window, state } = setup(view({ configured: true, client_id: 'cid', scopes: ['openid', 'email', SEND], allowed_scopes: ['openid', 'email', GMAIL, SEND, YT] }));
+  await app.start();
+  const form = await openConfigure(document);
+  const groups = [...form.querySelectorAll('fieldset')].map(set => [set.querySelector('legend').textContent, [...set.querySelectorAll('input[name=scope]')].map(box => box.value)]);
+  assert.deepEqual(groups, [['Gmail', [GMAIL, SEND]], ['YouTube', [YT]]]);
+  const send = form.querySelector(`input[value="${SEND}"]`);
+  assert.equal(send.checked, true);
+  assert.match(send.closest('label').textContent, /Send email/);
+  assert.equal(send.closest('label').querySelector('code').textContent, 'gmail.send');
+  assert.match(form.querySelector(`input[value="${YT}"]`).closest('label').textContent, /YouTube video search/);
+  const hint = form.querySelector('[data-hint=app-scopes]');
+  assert.ok(hint.querySelector('a').getAttribute('href').endsWith('docs/operations.md#oauth-connections'));
+  form.querySelector(`input[value="${YT}"]`).checked = true;
+  submit(window, form);
+  await waitFor(() => state.puts.length === 1, 'put');
+  assert.deepEqual(state.puts[0].scopes, [SEND, YT], 'saving still sends the app\'s scopes');
 });

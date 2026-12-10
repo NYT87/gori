@@ -23,7 +23,7 @@ function parseConnected(toolId, input) {
 // `quota` ({ limit, reserve(period, limit) -> { allowed, used }, release(period) }) is optional: when given, a unit is reserved before
 // the call and given back unless the call succeeds; a refused call returns 429 quota_exceeded without executing anything.
 // A failing reserve rejects (fails closed). The result carries `providerAttempts`, `quota`, `connectionId` and `executionId`; callers must not return them as provider data.
-// `connections` ({ resolve({ provider, scope, name }) -> { ok, ... } }) serves tools that need an OAuth connection: the input is validated and the connection
+// `connections` ({ resolve({ provider, integration, scope, name }) -> { ok, ... } }) serves tools that need an OAuth connection: the input is validated and the connection
 // resolved before quota is reserved, so a call refused for either reason costs nothing. A principal without `connections` cannot use those tools.
 // `rateLimit` ({ limits: { [provider]: n }, reserve(provider, minute, limit) -> { allowed } }) is optional: a unit is taken after the scope and
 // connection checks and before quota, and never given back (failed calls count too). A refused call is 429 rate_limited with `retryAfter` seconds.
@@ -86,7 +86,7 @@ export async function runTool({ principal, toolId, input: rawInput, channel, cli
     if (!connections) refusal = { status: 403, error: 'provider_not_connected', providerAttempts: 0 };
     else if (!parsed) refusal = { status: 400, error: 'invalid_input', providerAttempts: 0 };
     else {
-      const found = await connections.resolve({ provider: tool.connection.provider, scope: tool.connection.scope, name: parsed.connection });
+      const found = await connections.resolve({ provider: tool.connection.provider, integration: tool.provider, scope: tool.connection.scope, name: parsed.connection });
       if (!found.ok) refusal = { status: found.status, error: found.error, ...(found.connections ? { connections: found.connections } : {}), providerAttempts: 0 };
       else { connectionId = found.connectionId; accountRef = found.accountRef; connected = { accessToken: found.accessToken, input: parsed.input }; }
     }

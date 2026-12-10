@@ -88,7 +88,7 @@ test('emitting swallows a failed enqueue and logs the error name only', async ()
 test('connection and approval events carry ids and statuses only', async t => {
   const { store, ws } = await setup(t);
   await subscribe(store, ws);
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'secret-account@example.com', scopes: [], tokens });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'secret-account@example.com', scopes: [], tokens });
   await store.markConnection(ws.id, conn.id, 'needs_reauth', 'token_rejected');
   await emitConnectionEvent(store, ws.id, conn.id, 'connection.expired');
   await emitConnectionEvent(store, ws.id, 'missing', 'connection.expired');
@@ -103,7 +103,7 @@ test('connection and approval events carry ids and statuses only', async t => {
   assert.deepEqual({ ...approved, timestamp: undefined }, { type: 'approval.approved', timestamp: undefined,
     data: { workspace_id: ws.id, approval_id: approval.id, tool_id: 'gmail.send', user_id: 'u1', status: 'approved', execution_id: 'exe_1', http_status: 502, error: 'provider_error' } });
   assert.deepEqual({ ...expired, timestamp: undefined }, { type: 'connection.expired', timestamp: undefined,
-    data: { workspace_id: ws.id, connection_id: conn.id, provider: 'google', user_id: '', label: 'work', status: 'needs_reauth' } });
+    data: { workspace_id: ws.id, connection_id: conn.id, provider: 'google', integration: 'gmail', user_id: '', label: 'work', status: 'needs_reauth' } });
   assert.ok(!Number.isNaN(Date.parse(expired.timestamp)));
   const text = rows.map(row => row.payload).join('');
   for (const secret of ['secret-account', 'secret-body', 'accessToken']) assert.equal(text.includes(secret), false);
@@ -233,9 +233,9 @@ test('the daily tasks are due at the latest 03:17 UTC', () => {
 test('the background job drains webhooks, expires approvals with their event, and runs the daily tasks once a day', async t => {
   const { store, ws } = await setup(t);
   await subscribe(store, ws);
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens });
   const approval = await store.createApproval({ workspaceId: ws.id, userId: 'u1', apiKeyId: 'k1', toolId: 'gmail.send', connectionId: conn.id, input: {}, idempotencyKey: 'i', fingerprint: 'f', ttlMs: 60000 });
-  await store.createPendingConnection({ workspaceId: ws.id, userId: '', provider: 'google', expiresAt: new Date().toISOString() });
+  await store.createPendingConnection({ workspaceId: ws.id, userId: '', provider: 'google', integration: 'gmail', expiresAt: new Date().toISOString() });
   await store.recordExecution({ principal: 'workspace', workspaceId: ws.id, toolId: 't.t', outcome: 'success', httpStatus: 200, providerAttempts: 1, durationMs: 1, startedAt: new Date().toISOString() });
   const { calls, fetcher } = receiver();
   const logs = [];
@@ -286,7 +286,7 @@ test('a failing daily task never stops the other daily tasks, and the day stays 
 test('lazy expiry emits approval.expired once', async t => {
   const { store, ws } = await setup(t);
   await subscribe(store, ws, ['approval.expired']);
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens });
   const made = await store.createApproval({ workspaceId: ws.id, userId: 'u1', apiKeyId: 'k1', toolId: 'gmail.send', connectionId: conn.id, input: {}, idempotencyKey: 'i', fingerprint: 'f', ttlMs: 1 });
   const row = await store.getApproval(ws.id, made.id);
   const later = Date.now() + 1000;
@@ -407,9 +407,9 @@ test('changing or removing a workspace OAuth app enqueues connection.expired for
   const { store, ws, admin } = await http(t);
   await subscribe(store, ws, ['connection.expired']);
   assert.equal((await admin('PUT', 'oauth-apps/google', { client_id: 'one', client_secret: 's' })).status, 200);
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
   assert.equal((await admin('PUT', 'oauth-apps/google', { client_id: 'two' })).body.reconnect, 1);
   const rows = await store.claimWebhookDeliveries({ nowIso: new Date(Date.now() + 1000).toISOString(), untilIso: new Date(Date.now() + 60000).toISOString() });
-  assert.deepEqual(rows.map(row => JSON.parse(row.payload).data), [{ workspace_id: ws.id, connection_id: conn.id, provider: 'google', user_id: '', label: 'work', status: 'needs_reauth', status_reason: 'oauth_app_changed' }]);
+  assert.deepEqual(rows.map(row => JSON.parse(row.payload).data), [{ workspace_id: ws.id, connection_id: conn.id, provider: 'google', integration: 'gmail', user_id: '', label: 'work', status: 'needs_reauth', status_reason: 'oauth_app_changed' }]);
   assert.equal((await admin('DELETE', 'oauth-apps/google')).body.reconnect, 0);
 });

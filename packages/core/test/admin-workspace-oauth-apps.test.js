@@ -108,14 +108,14 @@ test('Google takes a key source, and uses reports which app a new connection wou
 test('starting a connection with own and no app is oauth_app_not_configured (409 over HTTP)', async () => {
   const { service, store } = world();
   store.keySources.set('w1:google', 'own');
-  await assert.rejects(() => service.startConnection(owner, 'w1', { provider: 'google' }), code('oauth_app_not_configured'));
-  const response = await handleAdmin(new Request('https://gori.example/v1/admin/workspaces/w1/connections/start', { method: 'POST', body: '{"provider":"google"}', headers: { 'content-type': 'application/json' } }),
+  await assert.rejects(() => service.startConnection(owner, 'w1', { provider: 'gmail' }), code('oauth_app_not_configured'));
+  const response = await handleAdmin(new Request('https://gori.example/v1/admin/workspaces/w1/connections/start', { method: 'POST', body: '{"provider":"gmail"}', headers: { 'content-type': 'application/json' } }),
     { GORI_ADMIN_KEY: 'k' }, { service, resolvePrincipal: async () => owner });
   assert.equal(response.status, 409);
 });
 
 test('admin connection lists say which app each connection uses', async () => {
   const { service, store } = world();
-  await store.upsertConnection({ workspaceId: 'w1', provider: 'google', label: 'a', accountRef: 'a@x', scopes: ['openid'], tokens: {}, oauthApp: 'workspace', oauthClientId: 'c1' });
+  await store.upsertConnection({ workspaceId: 'w1', provider: 'google', integration: 'gmail', label: 'a', accountRef: 'a@x', scopes: ['openid'], tokens: {}, oauthApp: 'workspace', oauthClientId: 'c1' });
   assert.equal((await service.listConnections(owner, 'w1'))[0].oauth_app, 'workspace');
 });

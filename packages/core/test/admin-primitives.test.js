@@ -20,7 +20,7 @@ test('authorize throws TypeError for an unknown action name', () => {
   assert.throws(() => authorize(owner, 'workspace.explode'), TypeError);
 });
 test('the action list covers every service method', () => {
-  assert.deepEqual([...ADMIN_ACTIONS].sort(), ['api_key.create', 'api_key.read', 'api_key.revoke', 'audit.read', 'connection.approval_signin.set', 'connection.delete', 'connection.read', 'connection.rename', 'connection.start',
+  assert.deepEqual([...ADMIN_ACTIONS].sort(), ['api_key.create', 'api_key.read', 'api_key.revoke', 'audit.read', 'connection.approval_signin.set', 'connection.delete', 'connection.read', 'connection.rename', 'connection.scopes.set', 'connection.start',
     'credential.delete', 'credential.read', 'credential.rotate', 'credential.set', 'execution.read',
     'integration.key.delete', 'integration.key.set', 'integration.read', 'me.read', 'member.add', 'member.code.read', 'member.invite', 'member.read', 'member.remove', 'oauth_provider.delete', 'oauth_provider.read', 'oauth_provider.set', 'provider.read', 'quota.set', 'usage.read', 'webhook.delete', 'webhook.read', 'webhook.rotate', 'webhook.set', 'webhook.test', 'workspace.approval.decide', 'workspace.approval.read', 'workspace.approval_policy.read', 'workspace.approval_policy.set', 'workspace.create', 'workspace.integration.set', 'workspace.mcp_server.delete', 'workspace.mcp_server.read', 'workspace.mcp_server.set', 'workspace.oauth_app.delete', 'workspace.oauth_app.read', 'workspace.oauth_app.set', 'workspace.read', 'workspace.rename']);
 });

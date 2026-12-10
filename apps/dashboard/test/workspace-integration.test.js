@@ -11,17 +11,16 @@ import { tools as catalog, useIntegrations } from '../../../packages/core/src/ca
 useIntegrations(builtIn);
 
 const quota = { limit: null, source: null, period: '2026-12', used: 0, remaining: null, resets_at: '2027-01-01T00:00:00.000Z' };
-const connection = over => ({ id: 'c1', user_id: '', provider: 'google', label: 'work', account_ref: 'work@example.com', status: 'active', oauth_app: 'platform', created_at: '2026-11-20T10:00:00.000Z', ...over });
+const connection = over => ({ id: 'c1', user_id: '', provider: 'google', integration: 'gmail', label: 'work', account_ref: 'work@example.com', status: 'active', oauth_app: 'platform', created_at: '2026-11-20T10:00:00.000Z', ...over });
 const tools = [
   { id: 'kakao_search.search_places', provider: 'kakao_search', title: 'Kakao place search', summary: 'Search places in Korea by keyword on Kakao Local.', description: '카카오 장소 검색', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
-  { id: 'gmail.search_messages', provider: 'google', title: 'Gmail message search', summary: 'Search messages in a connected Gmail account (read-only).', description: '지메일 메시지 검색', inputSchema: { type: 'object', properties: { query: { type: 'string' }, max_results: { type: 'integer' }, connection: { type: 'string' } }, required: ['query'] } },
+  { id: 'gmail.search_messages', provider: 'gmail', title: 'Gmail message search', summary: 'Search messages in a connected Gmail account (read-only).', description: '지메일 메시지 검색', inputSchema: { type: 'object', properties: { query: { type: 'string' }, max_results: { type: 'integer' }, connection: { type: 'string' } }, required: ['query'] } },
   { id: 'youtube.search_videos', provider: 'youtube', title: 'YouTube video search', summary: 'Search YouTube videos.', description: '유튜브 동영상 검색', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
   { id: 'instagram.get_profile', provider: 'instagram', title: 'Instagram profile', summary: 'The connected account\'s profile.', description: '인스타그램 프로필', inputSchema: { type: 'object', properties: {} } },
-  { id: 'gmail.get_message', provider: 'google', title: 'Gmail message', summary: 'Read one message from a connected Gmail account (read-only).', description: '지메일 메시지 읽기', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { id: 'gmail.get_message', provider: 'gmail', title: 'Gmail message', summary: 'Read one message from a connected Gmail account (read-only).', description: '지메일 메시지 읽기', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
 ];
 const integrations = [
   { id: 'kakao_search', kind: 'platform_key', allowed: true, key_source: null, uses: 'platform', platform_available: true },
-  { id: 'google', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform', platform_available: true },
   { id: 'youtube', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform', platform_available: true },
   { id: 'gmail', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform', platform_available: true },
   { id: 'kakao', kind: 'oauth', oauth_provider: 'kakao', allowed: true, key_source: null, uses: 'platform', platform_available: true },
@@ -29,7 +28,7 @@ const integrations = [
   { id: 'instagram', kind: 'oauth', oauth_provider: 'instagram', allowed: true, key_source: null, uses: 'platform', platform_available: true },
 ];
 
-function setup(mode, { config, hash = '#/workspaces/w1/integrations/google', connections = [connection(), connection({ id: 'c2', label: 'home' }), connection({ id: 'c3', label: null, status: 'pending' })], policiesFail = false, effective = 'required', toolList = tools, policyList } = {}) {
+function setup(mode, { config, hash = '#/workspaces/w1/integrations/gmail', connections = [connection(), connection({ id: 'c2', label: 'home' }), connection({ id: 'c3', label: null, status: 'pending' })], policiesFail = false, effective = 'required', toolList = tools, policyList } = {}) {
   const admin = mode === 'admin';
   const state = { connections, starts: [], renames: [], deletes: [], keySources: [], credentials: [], redirects: [], signins: [], policies: [] };
   const routes = {
@@ -44,7 +43,7 @@ function setup(mode, { config, hash = '#/workspaces/w1/integrations/google', con
     'GET workspaces/w1/credentials': () => [],
     'POST workspaces/w1/credentials': (url, options) => { state.credentials.push(JSON.parse(options.body)); return { id: 'k1', provider: 'kakao_search', label: 'Kakao Search' }; },
     'GET workspaces/w1/oauth-apps': () => [{ id: 'google', configured: false, scopes: [], allowed_scopes: ['openid', 'email'], connections: 0 }, { id: 'microsoft', configured: false, scopes: [], allowed_scopes: ['openid', 'email'], connections: 0 }],
-    'PUT workspaces/w1/integrations/google': (url, options) => { state.keySources.push(JSON.parse(options.body)); return {}; },
+    'PUT workspaces/w1/integrations/gmail': (url, options) => { state.keySources.push(JSON.parse(options.body)); return {}; },
     'POST workspaces/w1/connections/start': (url, options) => { state.starts.push(JSON.parse(options.body)); return { authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc' }; },
     'PATCH workspaces/w1/connections/c1': (url, options) => { state.renames.push(JSON.parse(options.body)); return { id: 'c1' }; },
     'DELETE workspaces/w1/connections/c1': () => { state.deletes.push('c1'); return { id: 'c1' }; },
@@ -78,13 +77,13 @@ for (const mode of ['member', 'admin']) {
   test(`${mode}: an OAuth box with accounts says Connected and opens the integration page`, async () => {
     const { app, document, calls } = setup(mode, { hash: '#/workspaces/w1?tab=integrations' });
     await app.start();
-    const google = await waitFor(() => document.querySelector('[data-section=integrations] [data-integration=google]'), 'google box');
+    const google = await waitFor(() => document.querySelector('[data-section=integrations] [data-integration=gmail]'), 'google box');
     assert.equal(google.querySelector('[data-status]').title, 'Connected');
     assert.ok(google.querySelector('[data-status] .ds-badge--ok'));
     assert.equal(document.querySelector('[data-integration=kakao_search] [data-status]').title, 'Connected');
     google.click();
     await waitFor(() => page(document), 'detail page');
-    assert.equal(document.querySelector('#page-title').textContent, 'Google');
+    assert.equal(document.querySelector('#page-title').textContent, 'Gmail');
     if (mode === 'member') assert.equal(calls.filter(({ url }) => String(url).includes('/v1/admin/')).length, 0);
   });
 
@@ -153,7 +152,7 @@ for (const mode of ['member', 'admin']) {
     again.querySelector('button[data-action=connection-menu]').click();
     again.querySelector('[data-action=reconnect]').click();
     await waitFor(() => state.redirects.length === 1, 'redirect');
-    assert.deepEqual(state.starts, [{ provider: 'google', connection_id: 'c1' }], 'a reconnect names the connection so the connection limit lets it through');
+    assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1' }], 'a reconnect names the connection so the connection limit lets it through');
 
     again.querySelector('button[data-action=connection-menu]').click();
     again.querySelector('[data-action=disconnect]').click();
@@ -169,14 +168,13 @@ for (const mode of ['member', 'admin']) {
     assert.equal(section.querySelector('[data-action=connect]'), null, 'one Connect button, in the header');
     const header = page(document).querySelector('[data-section=header]');
     assert.equal(header.querySelector('.provider-icon').textContent, 'G');
-    assert.equal(header.querySelector('.integration-head__name').textContent, 'Google');
-    // This fixture's integration id is google; the description is keyed by gmail, so there is none here.
+    assert.equal(header.querySelector('.integration-head__name').textContent, 'Gmail');
     assert.equal(header.querySelector('[data-action=read-more]'), null, 'a short description has no Read more');
     const connect = header.querySelector('[data-action=connect]');
     assert.equal(connect.getAttribute('aria-label'), 'Connect account');
     connect.click();
     await waitFor(() => state.redirects.length === 1, 'redirect');
-    assert.deepEqual(state.starts, [{ provider: 'google', oauth_app: 'platform' }]);
+    assert.deepEqual(state.starts, [{ provider: 'gmail', oauth_app: 'platform' }], 'no OAuth app permissions known: no picker, the server default');
   });
 
   test(`${mode}: a key integration connects a key from the own-key row's consent card`, async () => {
@@ -214,7 +212,7 @@ test('members never see access-grant controls; the operator gets a link to the a
   const admin = setup('admin');
   await admin.app.start();
   const link = await waitFor(() => page(admin.document)?.querySelector('[data-action=access]'), 'access link');
-  assert.equal(link.getAttribute('href'), '#/integrations/google');
+  assert.equal(link.getAttribute('href'), '#/integrations/gmail');
   assert.match(page(admin.document).querySelector('[data-section=allowed]').textContent, /Allowed/);
 });
 
@@ -232,7 +230,7 @@ test('Korean labels the connected chip', async () => {
     'GET workspaces/w1/connections': () => [connection()],
   } });
   await app.start();
-  const badge = await waitFor(() => document.querySelector('[data-integration=google] [data-status]')?.title, 'badge');
+  const badge = await waitFor(() => document.querySelector('[data-integration=gmail] [data-status]')?.title, 'badge');
   assert.equal(badge, '연결됨');
 });
 
@@ -262,7 +260,7 @@ test('after a menu action fails, focus returns to the trigger', async () => {
 test('a long description is cut to its first lines with Read more, which expands and collapses it', async () => {
   const { integrations, oauth_providers } = info();
   {
-    const { app, document } = setup('admin', { connections: [], config: () => ({ integrations: { ...integrations, google: { kind: 'oauth', name: { en: 'Google', ko: '구글' }, description: { en: 'Long. '.repeat(40), ko: '길다. ' } } }, oauth_providers }) });
+    const { app, document } = setup('admin', { connections: [], config: () => ({ integrations: { ...integrations, gmail: { ...integrations.gmail, name: { en: 'Gmail', ko: '지메일' }, description: { en: 'Long. '.repeat(40), ko: '길다. ' } } }, oauth_providers }) });
     await app.start();
     const header = await waitFor(() => page(document)?.querySelector('[data-section=header]'), 'header');
     const lead = header.querySelector('.integration-head__lead');
@@ -284,8 +282,8 @@ test('reconnecting an end user\'s row sends no connection_id, and a refused sign
   row.querySelector('button[data-action=connection-menu]').click();
   row.querySelector('[data-action=reconnect]').click();
   await waitFor(() => state.redirects.length === 1, 'redirect');
-  assert.deepEqual(state.starts, [{ provider: 'google' }]);
-  const refused = setup('member', { hash: '#/workspaces/w1/integrations/google?oauth=connection_limit_reached' });
+  assert.deepEqual(state.starts, [{ provider: 'gmail' }]);
+  const refused = setup('member', { hash: '#/workspaces/w1/integrations/gmail?oauth=connection_limit_reached' });
   await refused.app.start();
   const notice = await waitFor(() => refused.document.querySelector('[data-notice=oauth]'), 'notice');
   assert.match(notice.textContent, /connection limit/);
@@ -352,11 +350,12 @@ test('the agent card links a member to Agents, the operator to Keys, and stays c
   assert.equal(adminCard.querySelector('a').getAttribute('href'), '#/workspaces/w1?tab=keys');
 });
 
-test('the YouTube page lists the Google accounts, connects with Google, and offers the Google app choice and own credentials', async () => {
-  const { app, document, state } = setup('member', { hash: '#/workspaces/w1/integrations/youtube' });
+test('the YouTube page lists its own connections, connects as youtube, and offers the Google app choice and own credentials', async () => {
+  const { app, document, state } = setup('member', { hash: '#/workspaces/w1/integrations/youtube', connections: [connection(), connection({ id: 'c2', integration: 'youtube' })] });
   await app.start();
   const box = await waitFor(() => page(document)?.querySelector('[data-section=connections]'), 'box');
-  assert.ok(box.querySelector('[data-connection=c1]'), 'the Google account is listed');
+  assert.ok(box.querySelector('[data-connection=c2]'), 'the YouTube connection is listed');
+  assert.equal(box.querySelector('[data-connection=c1]'), null, 'the Gmail connection of the same account is not');
   assert.equal(page(document).querySelector('[data-section=borrows]'), null, 'no note: the page offers the choice itself');
   assert.equal(page(document).querySelector('select[name=key_source]'), null);
   const own = await waitFor(() => page(document).querySelector('[data-section=workspace-key] [data-provider=google] [data-action=configure]'), 'own credentials button');
@@ -364,11 +363,11 @@ test('the YouTube page lists the Google accounts, connects with Google, and offe
   assert.deepEqual([...page(document).querySelectorAll('[data-tool]')].map(row => row.dataset.tool), ['youtube.search_videos']);
   page(document).querySelector('[data-section=header] [data-action=connect]').click();
   await waitFor(() => state.redirects.length === 1, 'redirect');
-  assert.deepEqual(state.starts, [{ provider: 'google', oauth_app: 'platform' }]);
+  assert.deepEqual(state.starts, [{ provider: 'youtube', oauth_app: 'platform' }]);
 });
 
 test('the Instagram page lists its own accounts, connects with Instagram and says which accounts work', async () => {
-  const ig = connection({ id: 'c9', provider: 'instagram', label: 'gori.shop', account_ref: '17841400000000001' });
+  const ig = connection({ id: 'c9', provider: 'instagram', integration: 'instagram', label: 'gori.shop', account_ref: '17841400000000001' });
   const { app, document, state } = setup('member', { hash: '#/workspaces/w1/integrations/instagram', connections: [ig, connection()] });
   await app.start();
   const box = await waitFor(() => page(document)?.querySelector('[data-section=connections]'), 'box');
@@ -392,7 +391,7 @@ test('a Google connection row shows a note instead of the approval sign-in switc
 });
 
 test('a connection row has a Fast approval sign-in switch, off by default, that saves quick', async () => {
-  const { app, document, state } = setup('member', { ...IG, connections: [connection({ provider: 'instagram' })] });
+  const { app, document, state } = setup('member', { ...IG, connections: [connection({ provider: 'instagram', integration: 'instagram' })] });
   await app.start();
   const row = await waitFor(() => document.querySelector('[data-connection=c1]'), 'row');
   const box = row.querySelector('input[role=switch]');
@@ -408,7 +407,7 @@ test('a connection row has a Fast approval sign-in switch, off by default, that 
 });
 
 test('a connection already on quick shows the switch on', async () => {
-  const { app, document } = setup('member', { ...IG, connections: [connection({ provider: 'instagram', approval_signin: 'quick' })] });
+  const { app, document } = setup('member', { ...IG, connections: [connection({ provider: 'instagram', integration: 'instagram', approval_signin: 'quick' })] });
   await app.start();
   const box = (await waitFor(() => document.querySelector('[data-connection=c1]'), 'row')).querySelector('input[role=switch]');
   assert.equal(box.checked, true);

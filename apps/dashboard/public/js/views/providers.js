@@ -1,10 +1,13 @@
 import { h, icon } from '../dom.js';
 import { openDialog } from './dialog.js';
 import { badge, localized, oauthProviderOf, providerName, showFormError } from './common.js';
+import { permissionChoice } from './workspace-connections.js';
 
 // The OAuth apps workspaces use to connect accounts, shown on an OAuth integration's page; who may use them is its access. The client secret is write-only: the field is always empty,
 // is cleared the moment it is submitted, and no secret is ever rendered back, logged or placed in an error.
 // Scopes every connection needs (the provider's base_scopes, such as openid and email) are added by the server, so only the extra ones are offered.
+
+const SCOPES_DOC = 'https://github.com/NYT87/gori/blob/main/docs/operations.md#oauth-connections';
 
 // `base` is the admin path of the apps: the Gori apps (`oauth/providers`) or one workspace's own (`workspaces/<id>/oauth-apps`).
 // A workspace app reports how many connections use it; changing its client id or removing it asks first, because they will need reconnecting.
@@ -13,7 +16,9 @@ import { badge, localized, oauthProviderOf, providerName, showFormError } from '
 // set, `connect(button)` (when given) connects an account with it, beside Edit credentials (#32).
 export async function renderProviders(ctx, { base = 'oauth/providers', lead = 'providers.lead', removeBody = 'providers.remove.body', only, dialog = false, connect = null } = {}) {
   const { t } = ctx.i18n;
-  const providers = (await ctx.api.get(base, { signal: ctx.signal })).filter(provider => only === undefined || provider.id === only);
+  // The tool catalog names what each permission unlocks; without it the permissions show their short names alone.
+  const [listed, tools] = await Promise.all([ctx.api.get(base, { signal: ctx.signal }), ctx.api.get('tools', { signal: ctx.signal }).catch(() => [])]);
+  const providers = listed.filter(provider => only === undefined || provider.id === only);
   const pathOf = provider => `${base}/${encodeURIComponent(provider.id)}`;
 
   // Where the provider sends people back to; it has to be registered in the provider's console.
@@ -37,7 +42,14 @@ export async function renderProviders(ctx, { base = 'oauth/providers', lead = 'p
     const extra = provider.allowed_scopes.filter(scope => !base.includes(scope));
     const clientId = h('input', { class: 'ds-control', id: `prov-${provider.id}-client-id`, name: 'client_id', autocomplete: 'off', spellcheck: 'false', maxlength: '200', value: provider.client_id ?? '' });
     const secret = h('input', { class: 'ds-control', id: `prov-${provider.id}-secret`, name: 'client_secret', type: 'password', autocomplete: 'off', spellcheck: 'false' });
-    const boxes = extra.map(scope => h('input', { type: 'checkbox', class: 'ds-choice__box', name: 'scope', value: scope, ...(provider.scopes.includes(scope) ? { checked: true } : {}) }));
+    // The app's scopes are a limit: each connection then chooses among them. Grouped by the integrations that sign in with this app
+    // (Gmail, YouTube); a scope no integration uses is listed last, under the plain heading.
+    const using = Object.entries(ctx.catalog?.integrations ?? {}).filter(([id, item]) => item.kind === 'oauth' && (item.oauth_provider ?? id) === provider.id);
+    const groups = using.map(([id, item]) => [providerName(ctx, id), extra.filter(scope => (item.scopes ?? []).includes(scope))]);
+    const grouped = new Set(groups.flatMap(([, scopes]) => scopes));
+    groups.push([t('providers.field.scopes'), extra.filter(scope => !grouped.has(scope))]);
+    const choices = groups.filter(([, scopes]) => scopes.length).map(([heading, scopes]) => [heading, scopes.map(scope => permissionChoice(tools, scope, provider.scopes.includes(scope)))]);
+    const boxes = choices.flatMap(([, rows]) => rows.map(row => row.querySelector('input')));
     const error = h('p', { class: 'form-error', role: 'alert' });
     const warning = h('p', { class: 'form-error', role: 'alert', 'data-confirm': true, hidden: true });
     const save = h('button', { class: 'ds-btn ds-btn--primary ds-btn--md', type: 'submit' }, t('providers.save'));
@@ -78,8 +90,9 @@ export async function renderProviders(ctx, { base = 'oauth/providers', lead = 'p
     redirectLine(provider),
     h('div', { class: 'ds-field' }, h('label', { class: 'ds-field__label', for: clientId.id }, t('providers.client_id')), clientId),
     h('div', { class: 'ds-field' }, h('label', { class: 'ds-field__label', for: secret.id }, t('providers.field.client_secret')), secret, h('p', { class: 'ds-field__hint' }, t('providers.field.client_secret.hint'))),
-    extra.length ? h('fieldset', { class: 'ds-field' }, h('legend', { class: 'ds-field__label' }, t('providers.field.scopes')),
-      boxes.map((box, index) => h('label', { class: 'ds-choice' }, box, h('span', { class: 'ds-choice__text' }, h('code', {}, extra[index]))))) : null,
+    choices.map(([heading, rows]) => h('fieldset', { class: 'ds-field permission-list' }, h('legend', { class: 'ds-field__label' }, heading), rows)),
+    extra.length ? h('p', { class: 'ds-field__hint', 'data-hint': 'app-scopes' }, t('providers.scopes.hint'), ' ',
+      h('a', { href: SCOPES_DOC, target: '_blank', rel: 'noopener' }, t('providers.scopes.hint.link'))) : null,
     // The provider's own note (Naver: no scopes to choose here), from the integration catalog.
     localized(ctx, oauthProviderOf(ctx, provider.id)?.hint) ? h('p', { class: 'ds-field__hint', 'data-provider-hint': true }, localized(ctx, oauthProviderOf(ctx, provider.id).hint)) : null,
     error, warning,

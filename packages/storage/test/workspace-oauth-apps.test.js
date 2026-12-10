@@ -30,7 +30,7 @@ function sqliteFixture({ keyRing } = {}) {
 const ring = async () => parseKeyRing(`k1:${generateKey()}`);
 
 const TOKENS = { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' };
-const connect = (store, workspaceId, account, oauthApp, oauthClientId) => store.upsertConnection({ workspaceId, provider: 'google', label: account, accountRef: account,
+const connect = (store, workspaceId, account, oauthApp, oauthClientId) => store.upsertConnection({ workspaceId, provider: 'google', integration: 'gmail', label: account, accountRef: account,
   scopes: ['openid'], tokens: TOKENS, oauthApp, oauthClientId });
 const statusOf = async (store, workspaceId, id) => { const row = await store.getConnectionSummary(workspaceId, id); return [row.status, row.status_reason]; };
 
@@ -112,7 +112,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
     try {
       const w = await store.createWorkspace('Acme');
       const expiresAt = new Date(Date.now() + 60000).toISOString();
-      const { id } = await store.createPendingConnection({ workspaceId: w.id, userId: '', provider: 'google', requestedLabel: null, expiresAt, oauthApp: 'workspace', oauthClientId: 'c1' });
+      const { id } = await store.createPendingConnection({ workspaceId: w.id, userId: '', provider: 'google', integration: 'gmail', requestedLabel: null, expiresAt, oauthApp: 'workspace', oauthClientId: 'c1' });
       const summary = await store.getConnectionSummary(w.id, id);
       assert.deepEqual([summary.oauth_app, summary.oauth_client_id], ['workspace', 'c1']);
       await store.createOAuthState({ stateHash: 'h1', workspaceId: w.id, provider: 'google', label: '', verifier: 'v', expiresAt, connectionId: id, oauthApp: 'workspace', oauthClientId: 'c1' });

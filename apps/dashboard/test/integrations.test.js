@@ -294,19 +294,19 @@ test('a link with show=connected opens on Connected; a failed key list still sho
   assert.equal(document.querySelector('[data-integration=dart] [data-status]').textContent, '');
 });
 
-test('the YouTube card is Connected through the active Google accounts it uses', async () => {
+test('an OAuth card is Connected only by active connections to its own integration, not by the same Google account on another', async () => {
   const { app, document } = boot({ session: signedIn, hash: '#/workspaces/w1?tab=integrations', routes: {
     'GET workspaces/w1': () => ({ id: 'w1', name: 'Acme', quota: { limit: null, source: 'default', used: 0, remaining: null }, rate_limits: [],
-      integrations: [{ id: 'google', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform' }, { id: 'youtube', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform' }] }),
+      integrations: [{ id: 'gmail', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform' }, { id: 'youtube', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: 'platform' }] }),
     'GET workspaces/w1/tool-policies': () => ({ policies: [] }),
     'GET tools': () => [{ id: 'youtube.search_videos', provider: 'youtube' }],
     'GET workspaces/w1/credentials': () => [],
-    'GET workspaces/w1/connections': () => [{ id: 'c1', user_id: '', provider: 'google', label: 'work', status: 'active' }, { id: 'c2', user_id: '', provider: 'google', label: 'old', status: 'pending' }],
+    'GET workspaces/w1/connections': () => [{ id: 'c1', user_id: '', provider: 'google', integration: 'youtube', label: 'work', status: 'active' }, { id: 'c2', user_id: '', provider: 'google', integration: 'gmail', label: 'old', status: 'pending' }],
   } });
   await app.start();
   const box = id => document.querySelector(`[data-integration=${id}]`);
   await waitFor(() => box('youtube')?.querySelector('[data-status]')?.title === 'Connected', 'chip');
-  assert.equal(box('google').querySelector('[data-status]').title, 'Connected');
+  assert.notEqual(box('gmail').querySelector('[data-status]').title, 'Connected', 'a pending Gmail connection and an active YouTube one leave Gmail unconnected');
 });
 
 test('the operator dashboard has no Approvals tab: ?tab=approvals opens the overview (#77)', async () => {

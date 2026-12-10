@@ -62,7 +62,7 @@ async function seed(store) {
     const key = await store.createApiKey(w.id, 'k');
     const credential = await store.addProviderCredentials(w.id, 'kakao_search', 'Main', { restApiKey: 'secret-kakao' });
     await store.setWorkspaceOAuthApp(w.id, 'google', { clientId: 'cid', clientSecret: 'csecret', scopes: ['openid', 'email', GMAIL] });
-    const connection = await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: `acct@${name}.test`, scopes: ['openid', 'email', GMAIL], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00.000Z' } });
+    const connection = await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: `acct@${name}.test`, scopes: ['openid', 'email', GMAIL], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2099-01-01T00:00:00.000Z' } });
     const invite = await store.createInvite(w.id, `new@${name}.test`, { invitedBy: 'admin-key' });
     return { id: w.id, user, otherUserId: other.user.id, keyId: key.id, connectionId: connection.id, credentialId: credential.id, inviteId: invite.id };
   };
@@ -83,7 +83,7 @@ const ROUTES = [
   ['PUT', w => `workspaces/${w.id}/oauth-apps/google`, { client_id: 'cid' }],
   ['PUT', w => `workspaces/${w.id}/integrations/gmail`, { key_source: 'own' }],
   ['GET', w => `workspaces/${w.id}/connections`],
-  ['POST', w => `workspaces/${w.id}/connections/start`, { provider: 'google' }],
+  ['POST', w => `workspaces/${w.id}/connections/start`, { provider: 'gmail' }],
   ['PATCH', w => `workspaces/${w.id}/connections/${w.connectionId}`, { label: 'renamed' }],
   ['DELETE', w => `workspaces/${w.id}/connections/${w.connectionId}`],
   ['GET', w => `workspaces/${w.id}/members`],
@@ -274,11 +274,11 @@ test('a connection started from the member dashboard returns to /dashboard', asy
   const { store, call, raw, signIn } = await setup(t);
   const { a } = await seed(store);
   const cookie = await signIn('owner@a.test');
-  const started = await (await call('POST', `workspaces/${a.id}/connections/start`, { cookie, body: { provider: 'google', label: 'new' } })).json();
+  const started = await (await call('POST', `workspaces/${a.id}/connections/start`, { cookie, body: { provider: 'gmail', label: 'new' } })).json();
   const state = new URL(started.authorize_url).searchParams.get('state');
   const callback = await raw('GET', `${ORIGIN}/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`);
   assert.equal(callback.status, 302);
-  assert.equal(callback.headers.get('location'), `https://gori.test/dashboard/#/workspaces/${a.id}/integrations/google?oauth=connected`);
+  assert.equal(callback.headers.get('location'), `https://gori.test/dashboard/#/workspaces/${a.id}/integrations/gmail?oauth=connected`);
 });
 
 test('a signed-in member reads the tool catalog; without a session it is 401', async t => {
@@ -289,7 +289,9 @@ test('a signed-in member reads the tool catalog; without a session it is 401', a
   assert.equal(response.status, 200);
   const catalog = await response.json();
   assert.ok(catalog.length > 0);
-  assert.ok(catalog.every(tool => Object.keys(tool).sort().join() === 'description,id,inputSchema,provider,summary,title'));
+  // `scope` only on a tool that needs OAuth permissions.
+  assert.ok(catalog.every(tool => Object.keys(tool).filter(key => key !== 'scope').sort().join() === 'description,id,inputSchema,provider,summary,title'));
+  assert.deepEqual(catalog.find(tool => tool.id === 'gmail.send_email').scope, ['https://www.googleapis.com/auth/gmail.send']);
   assert.equal((await call('GET', 'tools')).status, 401);
 });
 

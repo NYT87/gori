@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runTool } from '../src/run.js';
+import { catalogOf } from '../src/custom-mcp.js';
 const ALL = new Set(['kakao_search', 'dart', 'gmail', 'youtube', 'instagram', 'kakao', 'naver']);
 const principal = { kind: 'workspace', workspaceId: 'w1', apiKeyId: 'k1', integrations: ALL, credentials: { get: async () => ({ secrets: { restApiKey: 'r' } }), missing: { status: 403, error: 'provider_not_connected' } } };
 const ok = async () => Response.json({ documents: [] });
@@ -149,7 +150,7 @@ test('a successful connection call reserves once, records the connection id and 
   const result = await runTool(gmailBase({ quota, fetcher, recordExecution: async event => { events.push(event); },
     connections: resolving({ ok: true, connectionId: 'c1', accessToken: 'tok' }, seen) }));
   assert.equal(result.status, 200);
-  assert.deepEqual(seen, [{ provider: 'google', scope: 'https://www.googleapis.com/auth/gmail.readonly', name: 'work' }]);
+  assert.deepEqual(seen, [{ provider: 'google', integration: 'gmail', scope: 'https://www.googleapis.com/auth/gmail.readonly', name: 'work' }]);
   assert.equal(quota.reserved, 1);
   assert.equal(quota.released, 0);
   assert.equal(events[0].connectionId, 'c1');
@@ -207,7 +208,7 @@ test('a YouTube tool on an account without the YouTube scope is connection_scope
   const result = await runTool(gmailBase({ toolId: 'youtube.search_videos', input: { query: 'cats' }, fetcher,
     connections: resolving({ ok: false, status: 409, error: 'connection_scope_missing' }, seen) }));
   assert.deepEqual([result.status, result.error], [409, 'connection_scope_missing']);
-  assert.deepEqual(seen, [{ provider: 'google', scope: 'https://www.googleapis.com/auth/youtube.readonly', name: undefined }]);
+  assert.deepEqual(seen, [{ provider: 'google', integration: 'youtube', scope: 'https://www.googleapis.com/auth/youtube.readonly', name: undefined }]);
   assert.equal(fetcher.calls.length, 0);
 });
 
@@ -253,7 +254,7 @@ test('an Instagram tool runs on the resolved Instagram token', async () => {
   const result = await runTool(gmailBase({ toolId: 'instagram.get_profile', input: {}, fetcher, connections: resolving({ ok: true, connectionId: 'c1', accessToken: 'ig-token' }, seen) }));
   assert.equal(result.status, 200);
   assert.equal(result.data.username, 'shop');
-  assert.deepEqual(seen, [{ provider: 'instagram', scope: 'instagram_business_basic', name: undefined }]);
+  assert.deepEqual(seen, [{ provider: 'instagram', integration: 'instagram', scope: 'instagram_business_basic', name: undefined }]);
   assert.ok(calls[0][0].startsWith('https://graph.instagram.com/v27.0/me?'));
   assert.equal(calls[0][1], 'Bearer ig-token');
 });
@@ -264,7 +265,7 @@ test('an Instagram insights tool on an account without the insights scope is con
   const result = await runTool(gmailBase({ toolId: 'instagram.get_media_insights', input: { id: '1789', metrics: ['reach'] }, fetcher,
     connections: resolving({ ok: false, status: 409, error: 'connection_scope_missing' }, seen) }));
   assert.deepEqual([result.status, result.error], [409, 'connection_scope_missing']);
-  assert.deepEqual(seen, [{ provider: 'instagram', scope: 'instagram_business_manage_insights', name: undefined }]);
+  assert.deepEqual(seen, [{ provider: 'instagram', integration: 'instagram', scope: 'instagram_business_manage_insights', name: undefined }]);
   assert.equal(fetcher.calls.length, 0);
 });
 
@@ -274,7 +275,7 @@ test('a Kakao calendar tool runs on the resolved Kakao token and asks for its sc
   const fetcher = async (url, init) => { calls.push([String(url), init.headers.Authorization]); return Response.json({ calendars: [{ id: 'primary' }] }); };
   const result = await runTool(gmailBase({ toolId: 'kakao.list_calendars', input: {}, fetcher, connections: resolving({ ok: true, connectionId: 'c1', accessToken: 'kk-token' }, seen) }));
   assert.equal(result.status, 200);
-  assert.deepEqual(seen, [{ provider: 'kakao', scope: 'talk_calendar', name: undefined }]);
+  assert.deepEqual(seen, [{ provider: 'kakao', integration: 'kakao', scope: 'talk_calendar', name: undefined }]);
   assert.ok(calls[0][0].startsWith('https://kapi.kakao.com/v2/api/calendar/calendars?'));
   assert.equal(calls[0][1], 'Bearer kk-token');
 });
@@ -285,6 +286,17 @@ test('the Naver profile tool runs on the resolved Naver token and asks for no sc
   const fetcher = async (url, init) => { calls.push([String(url), init.headers.Authorization]); return Response.json({ resultcode: '00', response: { id: 'n1' } }); };
   const result = await runTool(gmailBase({ toolId: 'naver.get_profile', input: {}, fetcher, connections: resolving({ ok: true, connectionId: 'c1', accessToken: 'nv-token' }, seen) }));
   assert.equal(result.status, 200);
-  assert.deepEqual(seen, [{ provider: 'naver', scope: undefined, name: undefined }]);
+  assert.deepEqual(seen, [{ provider: 'naver', integration: 'naver', scope: undefined, name: undefined }]);
   assert.deepEqual(calls[0], ['https://openapi.naver.com/v1/nid/me', 'Bearer nv-token']);
+});
+
+test('a custom MCP server tool resolves its connection as the mcp integration', async () => {
+  const seen = [];
+  const sent = [];
+  const [tool] = catalogOf([{ id: 's1', slug: 'acme', name: 'Acme', auth: 'dcr_oauth', tools: [{ name: 'look', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }] }]);
+  const custom = { tools: [tool], call: async (called, input, token) => { sent.push(token); return { status: 200, data: {}, providerAttempts: 1 }; } };
+  const result = await runTool(gmailBase({ principal: { ...principal, integrations: new Set(['mcp']) }, toolId: tool.id, input: { connection: 'mine' }, custom, connections: resolving({ ok: true, connectionId: 'c1', accessToken: 'mcp-token' }, seen) }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(seen, [{ provider: 'mcp:s1', integration: 'mcp', scope: undefined, name: 'mine' }]);
+  assert.deepEqual(sent, ['mcp-token']);
 });

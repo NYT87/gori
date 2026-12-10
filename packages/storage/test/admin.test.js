@@ -110,8 +110,10 @@ test('OAuth admin actions audit their documented details and never a secret', as
   const ws = await admin.createWorkspace('Acme');
   await admin.setOAuthProvider('google', { clientId: 'cid', clientSecret: 'top-secret-value', scopes: ['openid', 'email'], enabled: true });
   await admin.setOAuthProvider('google', { clientId: 'cid', scopes: ['openid'], enabled: false });
-  const c = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  const c = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   await admin.renameConnection(ws.id, c.id, 'office');
+  assert.equal(await admin.narrowConnectionScopes({ workspaceId: ws.id, connectionId: c.id, scopes: ['openid'] }), true);
+  assert.equal(await admin.narrowConnectionScopes({ workspaceId: ws.id, connectionId: 'missing', scopes: ['openid'] }), false);
   await admin.deleteConnection(ws.id, c.id);
   await admin.deleteOAuthProvider('google');
   const events = await store.listAuditEvents();
@@ -120,7 +122,8 @@ test('OAuth admin actions audit their documented details and never a secret', as
     [{ enabled: false, scopes: ['openid'], secret_changed: false }, { enabled: true, scopes: ['openid', 'email'], secret_changed: true }]);
   assert.equal(byAction('oauth_provider.set')[0].target_id, 'google');
   assert.deepEqual(byAction('connection.rename')[0].details, { from: 'work', to: 'office' });
-  assert.deepEqual(byAction('connection.delete')[0].details, { provider: 'google', label: 'office' });
+  assert.deepEqual(byAction('connection.scopes.set').map(e => [e.target_id, e.details]), [[c.id, { scopes: ['openid'] }]], 'a connection that was not changed records nothing');
+  assert.deepEqual(byAction('connection.delete')[0].details, { provider: 'google', integration: 'gmail', label: 'office' });
   assert.equal(byAction('connection.rename')[0].workspace_id, ws.id);
   assert.equal(byAction('oauth_provider.delete').length, 1);
   assert.ok(!JSON.stringify(events).includes('top-secret-value'));
@@ -156,7 +159,7 @@ test('workspace OAuth app actions audit client id, scopes and reconnect count, n
   const { store, admin } = await fixture();
   const ws = await admin.createWorkspace('Acme');
   await admin.setWorkspaceOAuthApp(ws.id, 'google', { clientId: 'c1', clientSecret: 'APP-SECRET', scopes: ['openid'] });
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'a', accountRef: 'a@x', scopes: ['openid'], tokens: { accessToken: 'a', refreshToken: 'r' }, oauthApp: 'workspace', oauthClientId: 'c1' });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'a', accountRef: 'a@x', scopes: ['openid'], tokens: { accessToken: 'a', refreshToken: 'r' }, oauthApp: 'workspace', oauthClientId: 'c1' });
   assert.deepEqual(await admin.setWorkspaceOAuthApp(ws.id, 'google', { clientId: 'c2', scopes: ['openid'] }), { previous: { client_id: 'c1' }, reconnect: 1, expired: [conn.id] });
   assert.deepEqual(await admin.deleteWorkspaceOAuthApp(ws.id, 'google'), { reconnect: 0, expired: [] });
   assert.equal(await admin.deleteWorkspaceOAuthApp(ws.id, 'google'), null);

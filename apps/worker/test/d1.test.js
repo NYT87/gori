@@ -80,7 +80,7 @@ test('OAuth on D1: an end user connects through the callback, the token refreshe
     const { token } = await (await send(env, 'POST', `/v1/admin/workspaces/${id}/keys`, { body: { name: 'agent' } })).json();
 
     const user = 'u1';
-    const started = await send(env, 'POST', '/v1/connections/start', { token, user, body: { provider: 'google', label: 'work' } });
+    const started = await send(env, 'POST', '/v1/connections/start', { token, user, body: { provider: 'gmail', label: 'work' } });
     assert.equal(started.status, 200);
     const { authorize_url, connection_id } = await started.json();
     const poll = async connectionId => (await (await send(env, 'GET', `/v1/connections/${connectionId}`, { token, user })).json()).status;
@@ -105,7 +105,7 @@ test('OAuth on D1: an end user connects through the callback, the token refreshe
     assert.equal((await send(env, 'POST', '/v1/tools/gmail.search_messages/execute', { token, body: { query: 'is:unread' } })).status, 409, 'workspace accounts are not the user\'s');
 
     // A second start that is never finished reads as expired once its time is up.
-    const abandoned = (await (await send(env, 'POST', '/v1/connections/start', { token, user, body: { provider: 'google' } })).json()).connection_id;
+    const abandoned = (await (await send(env, 'POST', '/v1/connections/start', { token, user, body: { provider: 'gmail' } })).json()).connection_id;
     env.DB.db.prepare('UPDATE oauth_connections SET expires_at = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', abandoned);
     assert.equal(await poll(abandoned), 'expired');
     assert.equal((await send(env, 'DELETE', `/v1/connections/${abandoned}`, { token, user })).status, 200);

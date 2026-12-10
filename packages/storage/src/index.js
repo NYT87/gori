@@ -123,7 +123,7 @@ const aadOf = (workspaceId, provider) => `gori:provider_credentials:v1:${workspa
 const platformAad = provider => `gori:platform_credentials:v1:${AAD_PROVIDER[provider] ?? provider}`;
 const KEY_SOURCES = ['platform', 'own'];
 // Connection fields safe to return (never tokens). `expired` is reported, never stored: a pending row past its deadline.
-const SUMMARY = 'id, user_id, provider, label, account_ref, status, status_reason, scopes, last_error_code, expires_at, oauth_app, oauth_client_id, approval_signin, created_at, updated_at';
+const SUMMARY = 'id, user_id, provider, integration, label, account_ref, status, status_reason, scopes, last_error_code, expires_at, oauth_app, oauth_client_id, approval_signin, created_at, updated_at';
 const summaryOf = row => ({ ...row, status: row.status === 'pending' && row.expires_at < new Date().toISOString() ? 'expired' : row.status, scopes: splitScopes(row.scopes) });
 
 // Adapters expose parameterized async run(sql, values), first(sql, values) and all(sql, values),
@@ -595,35 +595,38 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     },
     // One-use authorization state. Only the hash of the state is stored; the PKCE verifier is encrypted.
     // `source` says who started the flow: 'api' (a workspace key, the URL handed to a person), 'dashboard' (the admin dashboard) or 'member' (the member dashboard).
-    async createOAuthState({ stateHash, workspaceId, provider, label, verifier, expiresAt, source = 'api', connectionId = null, oauthApp = null, oauthClientId = null, purpose = null, approvalId = null }) {
+    // `integration` and `scopes` (the scopes asked for) are null and [] for a state created before per-integration connections (migration 0002).
+    async createOAuthState({ stateHash, workspaceId, provider, label, verifier, expiresAt, source = 'api', connectionId = null, oauthApp = null, oauthClientId = null, purpose = null, approvalId = null, integration = null, scopes = [] }) {
       const keys = ring();
       if (!['api', 'dashboard', 'member'].includes(source)) throw new TypeError('source must be api, dashboard or member');
       await adapter.run('DELETE FROM oauth_states WHERE expires_at < ?', [now()]);
       const sealed = await keys.encrypt(text(verifier, 'verifier'), stateAad(text(stateHash, 'stateHash')));
-      await adapter.run('INSERT INTO oauth_states (state_hash, workspace_id, provider, label, source, key_id, verifier_ciphertext, expires_at, connection_id, oauth_app, oauth_client_id, purpose, approval_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [stateHash, workspaceId, provider, label, source, sealed.keyId, sealed.ciphertext, text(expiresAt, 'expiresAt'), optionalText(connectionId), ...appOf(oauthApp, oauthClientId), optionalText(purpose), optionalText(approvalId)]);
+      await adapter.run('INSERT INTO oauth_states (state_hash, workspace_id, provider, label, source, key_id, verifier_ciphertext, expires_at, connection_id, oauth_app, oauth_client_id, purpose, approval_id, integration, scopes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [stateHash, workspaceId, provider, label, source, sealed.keyId, sealed.ciphertext, text(expiresAt, 'expiresAt'), optionalText(connectionId), ...appOf(oauthApp, oauthClientId), optionalText(purpose), optionalText(approvalId), optionalText(integration), scopes.join(' ')]);
     },
     // Deletes the row whatever happens, so a state works once.
     async consumeOAuthState(stateHash, nowIso) {
       const keys = ring();
       if (typeof stateHash !== 'string') return null;
-      const row = await adapter.first('DELETE FROM oauth_states WHERE state_hash = ? RETURNING workspace_id, provider, label, source, key_id, verifier_ciphertext, expires_at, connection_id, oauth_app, oauth_client_id, purpose, approval_id', [stateHash]);
+      const row = await adapter.first('DELETE FROM oauth_states WHERE state_hash = ? RETURNING workspace_id, provider, label, source, key_id, verifier_ciphertext, expires_at, connection_id, oauth_app, oauth_client_id, purpose, approval_id, integration, scopes', [stateHash]);
       if (!row || row.expires_at < nowIso) return null;
       const verifier = await keys.decrypt({ keyId: row.key_id, ciphertext: row.verifier_ciphertext }, stateAad(stateHash));
       // connectionId is null for a state created before end-user connections (migration 0010).
       return { workspaceId: row.workspace_id, provider: row.provider, label: row.label, verifier, source: row.source, connectionId: row.connection_id ?? null,
-        oauthApp: row.oauth_app ?? null, oauthClientId: row.oauth_client_id ?? null, purpose: row.purpose ?? null, approvalId: row.approval_id ?? null };
+        oauthApp: row.oauth_app ?? null, oauthClientId: row.oauth_client_id ?? null, purpose: row.purpose ?? null, approvalId: row.approval_id ?? null,
+        integration: row.integration ?? null, scopes: splitScopes(row.scopes) };
     },
-    // Connects an account: an account already connected in this workspace is refreshed (tokens and scopes replaced, status active, label kept);
+    // Connects an account: an account already connected in this workspace for this integration is refreshed (tokens and scopes replaced, status active, label kept);
     // a new one takes `label`, or `label 2`, `label 3`… when taken. Two connects racing on the same account or label are settled by the unique
     // constraints: the loser looks again and retries once, so neither fails.
-    async upsertConnection({ workspaceId, provider, label, accountRef, scopes, tokens, oauthApp = null, oauthClientId = null }) {
+    async upsertConnection({ workspaceId, provider, integration, label, accountRef, scopes, tokens, oauthApp = null, oauthClientId = null }) {
       const keys = ring();
       text(accountRef, 'accountRef');
+      text(integration, 'integration');
       const app = appOf(oauthApp, oauthClientId);
       const seal = (connectionId, value) => keys.encrypt(JSON.stringify(value), connectionAad(workspaceId, connectionId));
       // Only workspace accounts (user ''): dashboard flows and states from before end-user connections.
-      const lookup = () => adapter.first("SELECT id, label FROM oauth_connections WHERE workspace_id = ? AND user_id = '' AND provider = ? AND account_ref = ?", [workspaceId, provider, accountRef]);
+      const lookup = () => adapter.first("SELECT id, label FROM oauth_connections WHERE workspace_id = ? AND user_id = '' AND provider = ? AND integration = ? AND account_ref = ?", [workspaceId, provider, integration, accountRef]);
       const reconnect = async existing => {
         const sealed = await seal(existing.id, tokens);
         await adapter.run(`UPDATE oauth_connections SET status = 'active', last_error_code = NULL, scopes = ?, key_id = ?, tokens_ciphertext = ?, access_expires_at = ?,
@@ -632,13 +635,13 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         return { id: existing.id, label: existing.label, reconnected: true };
       };
       const insertNew = async () => {
-        const chosen = await store.chooseLabel({ workspaceId, userId: '', provider, base: label });
+        const chosen = await store.chooseLabel({ workspaceId, userId: '', provider, integration, base: label });
         const connectionId = id();
         const sealed = await seal(connectionId, tokens);
         const stamp = now();
-        await adapter.run(`INSERT INTO oauth_connections (id, workspace_id, provider, label, account_ref, status, scopes, key_id, tokens_ciphertext, access_expires_at, token_version, oauth_app, oauth_client_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-        [connectionId, workspaceId, provider, chosen, accountRef, scopes.join(' '), sealed.keyId, sealed.ciphertext, tokens.expiresAt ?? null, ...app, stamp, stamp]);
+        await adapter.run(`INSERT INTO oauth_connections (id, workspace_id, provider, integration, label, account_ref, status, scopes, key_id, tokens_ciphertext, access_expires_at, token_version, oauth_app, oauth_client_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+        [connectionId, workspaceId, provider, integration, chosen, accountRef, scopes.join(' '), sealed.keyId, sealed.ciphertext, tokens.expiresAt ?? null, ...app, stamp, stamp]);
         return { id: connectionId, label: chosen, reconnected: false };
       };
       const existing = await lookup();
@@ -654,7 +657,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     // `userId` undefined lists every user's connections (admin); '' is the workspace accounts.
     async listConnections(workspaceId, { userId } = {}) {
       const byUser = userId === undefined ? '' : ' AND user_id = ?';
-      const rows = await adapter.all(`SELECT ${SUMMARY} FROM oauth_connections WHERE workspace_id = ?${byUser} ORDER BY provider, user_id, label`,
+      const rows = await adapter.all(`SELECT ${SUMMARY} FROM oauth_connections WHERE workspace_id = ?${byUser} ORDER BY provider, integration, user_id, label`,
         userId === undefined ? [workspaceId] : [workspaceId, userId]);
       return rows.map(summaryOf);
     },
@@ -662,11 +665,11 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       const row = await adapter.first(`SELECT ${SUMMARY} FROM oauth_connections WHERE workspace_id = ? AND id = ?`, [workspaceId, connectionId]);
       return row ? summaryOf(row) : null;
     },
-    async createPendingConnection({ workspaceId, userId, provider, requestedLabel, expiresAt, oauthApp = null, oauthClientId = null }) {
+    async createPendingConnection({ workspaceId, userId, provider, integration, requestedLabel, expiresAt, oauthApp = null, oauthClientId = null }) {
       const connectionId = id();
       const stamp = now();
-      await adapter.run(`INSERT INTO oauth_connections (id, workspace_id, user_id, provider, requested_label, status, scopes, expires_at, oauth_app, oauth_client_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', '', ?, ?, ?, ?, ?)`, [connectionId, workspaceId, userId, provider, optionalText(requestedLabel), text(expiresAt, 'expiresAt'), ...appOf(oauthApp, oauthClientId), stamp, stamp]);
+      await adapter.run(`INSERT INTO oauth_connections (id, workspace_id, user_id, provider, integration, requested_label, status, scopes, expires_at, oauth_app, oauth_client_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', '', ?, ?, ?, ?, ?)`, [connectionId, workspaceId, userId, provider, text(integration, 'integration'), optionalText(requestedLabel), text(expiresAt, 'expiresAt'), ...appOf(oauthApp, oauthClientId), stamp, stamp]);
       return { id: connectionId };
     },
     async pruneStaleConnections(workspaceId, beforeIso) {
@@ -685,18 +688,18 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       await adapter.run("UPDATE oauth_connections SET status = 'failed', status_reason = ?, expires_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?",
         [text(reason, 'reason'), now(), workspaceId, connectionId]);
     },
-    // `base`, else `base 2`, `base 3`…: unique within one user and provider.
-    async chooseLabel({ workspaceId, userId, provider, base }) {
-      const taken = new Set((await adapter.all('SELECT label FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND label IS NOT NULL',
-        [workspaceId, userId, provider])).map(row => row.label));
+    // `base`, else `base 2`, `base 3`…: unique within one user, provider and integration.
+    async chooseLabel({ workspaceId, userId, provider, integration, base }) {
+      const taken = new Set((await adapter.all('SELECT label FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND integration = ? AND label IS NOT NULL',
+        [workspaceId, userId, provider, integration])).map(row => row.label));
       const name = nameOf(base);
       let chosen = name;
       for (let n = 2; taken.has(chosen); n += 1) chosen = `${name} ${n}`;
       return chosen;
     },
-    async findConnectionByAccount({ workspaceId, userId, provider, accountRef }) {
-      const row = await adapter.first('SELECT id, label FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND account_ref = ?',
-        [workspaceId, userId, provider, accountRef]);
+    async findConnectionByAccount({ workspaceId, userId, provider, integration, accountRef }) {
+      const row = await adapter.first('SELECT id, label FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND integration = ? AND account_ref = ?',
+        [workspaceId, userId, provider, integration, accountRef]);
       return row ? { id: row.id, label: row.label } : null;
     },
     // Usable copies of one provider account in any workspace: a grant is revoked only when none is left.
@@ -708,7 +711,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     async getConnection(workspaceId, connectionId) {
       const keys = ring();
       if (typeof workspaceId !== 'string' || typeof connectionId !== 'string') return null;
-      const row = await adapter.first(`SELECT id, user_id, provider, label, account_ref, status, scopes, last_error_code, oauth_app, oauth_client_id, approval_signin, created_at, updated_at, key_id, tokens_ciphertext, token_version
+      const row = await adapter.first(`SELECT id, user_id, provider, integration, label, account_ref, status, scopes, last_error_code, oauth_app, oauth_client_id, approval_signin, created_at, updated_at, key_id, tokens_ciphertext, token_version
         FROM oauth_connections WHERE workspace_id = ? AND id = ?`, [workspaceId, connectionId]);
       if (!row) return null;
       const { key_id, tokens_ciphertext, ...rest } = row;
@@ -717,26 +720,31 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       return { ...rest, scopes: splitScopes(rest.scopes), token_version: Number(rest.token_version), tokens };
     },
     async renameConnection(workspaceId, connectionId, label) {
-      const current = await adapter.first('SELECT provider, user_id, label FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
+      const current = await adapter.first('SELECT provider, integration, user_id, label FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
       if (!current) throw new TypeError('Connection not found');
       const next = nameOf(label);
-      const clash = await adapter.first('SELECT id FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND label = ? AND id <> ?', [workspaceId, current.user_id, current.provider, next, connectionId]);
+      const clash = await adapter.first('SELECT id FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND integration = ? AND label = ? AND id <> ?', [workspaceId, current.user_id, current.provider, current.integration, next, connectionId]);
       if (clash) throw new TypeError('Label already used');
       try {
         await adapter.run('UPDATE oauth_connections SET label = ?, updated_at = ? WHERE workspace_id = ? AND id = ?', [next, now(), workspaceId, connectionId]);
       } catch (error) {
         // A rename racing another to the same label loses on the unique constraint: report it as the label being taken.
-        const taken = await adapter.first('SELECT id FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND label = ? AND id <> ?', [workspaceId, current.user_id, current.provider, next, connectionId]);
+        const taken = await adapter.first('SELECT id FROM oauth_connections WHERE workspace_id = ? AND user_id = ? AND provider = ? AND integration = ? AND label = ? AND id <> ?', [workspaceId, current.user_id, current.provider, current.integration, next, connectionId]);
         if (taken) throw new TypeError('Label already used');
         throw error;
       }
       return { previous: current.label };
     },
+    // Replaces the stored scopes (for when an integration stops using some); false when there is no such connection.
+    async narrowConnectionScopes({ workspaceId, connectionId, scopes }) {
+      return changed(await adapter.run('UPDATE oauth_connections SET scopes = ?, updated_at = ? WHERE workspace_id = ? AND id = ?',
+        [scopes.join(' '), now(), workspaceId, connectionId])) > 0;
+    },
     async deleteConnection(workspaceId, connectionId) {
-      const current = await adapter.first('SELECT provider, label FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
+      const current = await adapter.first('SELECT provider, integration, label FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
       if (!current) return null;
       await adapter.run('DELETE FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
-      return { provider: current.provider, label: current.label };
+      return { provider: current.provider, integration: current.integration, label: current.label };
     },
     // Both return true only for the caller that changed the status, so one caller reports the transition (audit, webhook).
     async markConnection(workspaceId, connectionId, status, errorCode) {

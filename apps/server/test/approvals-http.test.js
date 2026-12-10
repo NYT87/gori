@@ -24,7 +24,7 @@ async function world(file) {
   const calls = [];
   const handler = createHandler(env, { store, catalog, fetcher: async url => { calls.push(String(url)); return Response.json({}); } });
   const ws = await store.createWorkspace('Acme');
-  await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', label: 'me', accountRef: 'k-1', scopes: ['talk_calendar'], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', integration: 'kakao', label: 'me', accountRef: 'k-1', scopes: ['talk_calendar'], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   const { token } = await store.createApiKey(ws.id, 'agent');
   const call = (path, { method = 'GET', key = token, body, headers } = {}) => handler(new Request(`https://gori.test${path}`, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), 'content-type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }));
   const request = (extra = {}) => call(`/v1/tools/${TOOL}/execute`, { method: 'POST', body: {}, ...extra, headers: { 'idempotency-key': 'k-1', ...extra.headers } });

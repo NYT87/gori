@@ -112,14 +112,14 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
       assert.equal(await store.setCustomMcpServerTools(w.id, 'gone', TOOLS), false);
 
       const provider = `mcp:${id}`;
-      const pending = await store.createPendingConnection({ workspaceId: w.id, userId: 'u1', provider, requestedLabel: 'work', expiresAt: '2999-01-01T00:00:00.000Z', oauthApp: 'mcp', oauthClientId: 'dcr-client' });
-      const label = await store.chooseLabel({ workspaceId: w.id, userId: 'u1', provider, base: 'work' });
+      const pending = await store.createPendingConnection({ workspaceId: w.id, userId: 'u1', provider, integration: 'mcp', requestedLabel: 'work', expiresAt: '2999-01-01T00:00:00.000Z', oauthApp: 'mcp', oauthClientId: 'dcr-client' });
+      const label = await store.chooseLabel({ workspaceId: w.id, userId: 'u1', provider, integration: 'mcp', base: 'work' });
       const active = await store.activateConnection({ workspaceId: w.id, connectionId: pending.id, accountRef: null, scopes: ['mcp'], tokens: { accessToken: 'a', expiresAt: null }, label });
       assert.deepEqual(active, { id: pending.id, label: 'work', reconnected: false });
       const summary = await store.getConnectionSummary(w.id, pending.id);
       assert.deepEqual([summary.account_ref, summary.oauth_app, summary.oauth_client_id, summary.status], [null, 'mcp', 'dcr-client', 'active']);
       await store.createOAuthState({ stateHash: 'h1', workspaceId: w.id, provider, label: 'x', verifier: 'v', expiresAt: '2999-01-01T00:00:00.000Z', oauthApp: 'mcp', oauthClientId: 'dcr-client' });
-      const google = await store.createPendingConnection({ workspaceId: w.id, userId: 'u1', provider: 'google', expiresAt: '2999-01-01T00:00:00.000Z' });
+      const google = await store.createPendingConnection({ workspaceId: w.id, userId: 'u1', provider: 'google', integration: 'gmail', expiresAt: '2999-01-01T00:00:00.000Z' });
 
       assert.deepEqual(await store.deleteCustomMcpServer(w.id, id), { name: 'Acme MCP', connections: 1 });
       assert.deepEqual((await store.listConnections(w.id)).map(row => row.id), [google.id], 'only the server\'s own connections go');

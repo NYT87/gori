@@ -213,7 +213,7 @@ test('a quota refusal is a tool error with the limit and the reset date, and no 
 const rpcWith = (message, options) => handleMcp(post(JSON.stringify(message)), { env: {}, principal: { integrations: ALL }, runTool: async () => ({ status: 200, data: {} }), ...options });
 
 test('list_connections returns only what listConnections gives, as text and structured content', async () => {
-  const connections = [{ id: 'c1', provider: 'google', label: 'work', account_ref: 'w@example.com', status: 'active', scopes: ['openid'] }];
+  const connections = [{ id: 'c1', provider: 'google', integration: 'gmail', label: 'work', account_ref: 'w@example.com', status: 'active', scopes: ['openid'] }];
   const { result } = await (await rpcWith(request('tools/call', { name: 'list_connections', arguments: {} }), { listConnections: async () => connections })).json();
   assert.deepEqual(result.structuredContent, { connections });
   assert.deepEqual(JSON.parse(result.content[0].text), { connections });

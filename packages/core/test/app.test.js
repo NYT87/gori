@@ -314,10 +314,10 @@ test("quota: POST /v1/tools/unknown/execute is a plain 404 unknown_tool, even fo
 const gmailWorld = async ({ labels = ['work'], other = false } = {}) => {
   const store = withAccess({ ...oauthStore(), authenticate: async token => (token === TOKEN ? { id: 'key1', workspace_id: 'A', monthly_call_limit: null } : null), getProviderCredentials: async () => null });
   for (const label of labels) {
-    await store.upsertConnection({ workspaceId: 'A', provider: 'google', label, accountRef: `${label}@example.com`, scopes: ['openid', 'email', GMAIL],
+    await store.upsertConnection({ workspaceId: 'A', provider: 'google', integration: 'gmail', label, accountRef: `${label}@example.com`, scopes: ['openid', 'email', GMAIL],
       tokens: { accessToken: `access-${label}`, refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
   }
-  if (other) await store.upsertConnection({ workspaceId: 'B', provider: 'google', label: 'theirs', accountRef: 't@example.com', scopes: ['openid', 'email', GMAIL], tokens: { accessToken: 'access-theirs', refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
+  if (other) await store.upsertConnection({ workspaceId: 'B', provider: 'google', integration: 'gmail', label: 'theirs', accountRef: 't@example.com', scopes: ['openid', 'email', GMAIL], tokens: { accessToken: 'access-theirs', refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
   const calls = [];
   const fetcher = async (url, init) => {
     calls.push({ url: String(url), auth: init.headers.Authorization });
@@ -379,6 +379,53 @@ test('connection routes need storage and a workspace key', async () => {
   assert.equal(operator.status, 403);
   const mine = await handleRequest(new Request('https://gori.test/v1/connections', { headers: { authorization: `Bearer ${TOKEN}` } }), {}, { store });
   assert.deepEqual((await mine.json()).connections.map(c => c.label), ['work']);
+});
+
+const connectionRequest = (id, init = {}) => new Request(`https://gori.test/v1/connections${id ? `/${id}` : ''}`, {
+  ...init, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, ...(init.body ? { body: JSON.stringify(init.body), duplex: 'half' } : {}) });
+
+test('GET /v1/connections and /v1/connections/{id} say which integration a connection belongs to', async () => {
+  const { store } = await gmailWorld();
+  const [work] = store.connections.keys();
+  assert.deepEqual((await (await handleRequest(connectionRequest(), {}, { store })).json()).connections.map(c => [c.provider, c.integration]), [['google', 'gmail']]);
+  assert.equal((await (await handleRequest(connectionRequest(work), {}, { store })).json()).integration, 'gmail');
+  const mcp = await handleRequest(new Request('https://gori.test/mcp', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_connections', arguments: {} } }), duplex: 'half' }), {}, { store });
+  assert.deepEqual((await mcp.json()).result.structuredContent.connections.map(c => [c.provider, c.integration]), [['google', 'gmail']]);
+});
+
+test('PATCH /v1/connections/{id} narrows scopes to ones held, keeping the base scopes, and audits connection.scopes.set', async () => {
+  const SEND = 'https://www.googleapis.com/auth/gmail.send';
+  const { store } = await gmailWorld();
+  const [work] = store.connections.values();
+  work.scopes = ['openid', 'email', GMAIL, SEND];
+  const patch = body => handleRequest(connectionRequest(work.id, { method: 'PATCH', body }), {}, { store });
+  const narrowed = await patch({ scopes: [SEND] });
+  assert.deepEqual([narrowed.status, await narrowed.json()], [200, { id: work.id, scopes: ['openid', 'email', SEND] }]);
+  assert.deepEqual(work.scopes, ['openid', 'email', SEND]);
+  assert.deepEqual(store.audit.at(-1), { workspaceId: 'A', action: 'connection.scopes.set', targetId: work.id, actor: 'api', details: { scopes: ['openid', 'email', SEND], user_id: '' } });
+  // Widening, keeping only base scopes, nothing, or a malformed body change nothing.
+  for (const body of [{ scopes: [GMAIL] }, { scopes: ['openid', 'email'] }, { scopes: [] }, { scopes: SEND }, { scopes: [5] }, { scopes: [SEND], extra: 1 }]) {
+    const response = await patch(body);
+    assert.deepEqual([JSON.stringify(body), response.status, (await response.json()).error], [JSON.stringify(body), 400, 'invalid_input']);
+  }
+  assert.deepEqual(work.scopes, ['openid', 'email', SEND]);
+  const both = await patch({ label: 'office', scopes: [SEND] });
+  assert.deepEqual([both.status, await both.json()], [200, { id: work.id, label: 'office', scopes: ['openid', 'email', SEND] }]);
+  assert.equal(work.label, 'office');
+});
+
+test('PATCH scopes on a connection whose integration has no permissions to choose, or a pending one, is refused', async () => {
+  const { store } = await gmailWorld();
+  const naver = await store.upsertConnection({ workspaceId: 'A', provider: 'naver', integration: 'naver', label: 'n', accountRef: 'n1', scopes: [], tokens: { accessToken: 'a' } });
+  const custom = await store.upsertConnection({ workspaceId: 'A', provider: 'mcp:s1', integration: 'mcp', label: 'm', accountRef: null, scopes: ['read'], tokens: { accessToken: 'a' } });
+  for (const [id, scopes] of [[naver.id, []], [custom.id, ['read']]]) {
+    const response = await handleRequest(connectionRequest(id, { method: 'PATCH', body: { scopes } }), {}, { store });
+    assert.deepEqual([response.status, (await response.json()).error], [400, 'invalid_input']);
+  }
+  const { id } = await store.createPendingConnection({ workspaceId: 'A', userId: '', provider: 'google', integration: 'gmail', requestedLabel: null, expiresAt: '2030-01-01T00:00:00.000Z' });
+  const pending = await handleRequest(connectionRequest(id, { method: 'PATCH', body: { scopes: [GMAIL] } }), {}, { store });
+  assert.deepEqual([pending.status, (await pending.json()).error], [409, 'connection_pending']);
 });
 
 test('execute returns the recorded execution id, on success and on an error', async () => {

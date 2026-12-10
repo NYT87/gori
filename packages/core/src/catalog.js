@@ -26,6 +26,8 @@
 //
 // shortcut: one catalog per process, read by core modules through these live bindings rather than threaded through every call;
 // two handlers with different integration lists cannot share a process. Thread the built catalog through instead when that is needed.
+// integrations.js reads this module's live bindings; the import cycle is safe because integrationScopes runs only inside useIntegrations.
+import { integrationScopes } from './integrations.js';
 export const CONTRACT = 1;
 export let tools = [];
 // The credential kind of each integration; `provider` names a borrowed OAuth provider. custom_mcp is the workspace's own MCP servers (custom-mcp.js).
@@ -36,7 +38,7 @@ export let providers = {};
 // The providers a per-minute rate limit applies to: every integration with a tool.
 export let RATE_PROVIDERS = [];
 // What the dashboards show of each integration and OAuth provider (served in their config.json): names, kinds, credential fields and
-// hints. Nothing secret. { integrations: { id: { kind, name, description?, hint?, oauth_provider?, credentials? } },
+// hints. Nothing secret. { integrations: { id: { kind, name, description?, hint?, oauth_provider?, credentials?, scopes } },
 // oauth_providers: { id: { name, reauth, hint? } } }; `reauth` is whether its sign-in can be forced (reauthParams).
 export let integrationInfo = { integrations: {}, oauth_providers: {} };
 // The integrations every workspace and the operator key may use: the config's public ones, sorted.
@@ -56,6 +58,8 @@ export function useIntegrations(config) {
   if (config === installed) return;
   const built = buildCatalog(config);
   ({ tools, integrations, oauthProviders, providers, runners, info: integrationInfo, publicIntegrations } = built);
+  // Each integration's permissions (the dashboard groups app scopes and builds the connect picker from them); [] for key integrations.
+  for (const [id, entry] of Object.entries(integrationInfo.integrations)) entry.scopes = integrationScopes(id);
   RATE_PROVIDERS = [...new Set(tools.map(tool => tool.provider))].sort();
   installed = config;
 }

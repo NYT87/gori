@@ -320,6 +320,9 @@ test('listTools returns id, provider, title, summary, description and input sche
     'instagram.get_profile', 'instagram.list_media', 'instagram.get_media', 'instagram.list_media_children', 'instagram.list_comments', 'instagram.list_comment_replies', 'instagram.get_media_insights', 'instagram.get_account_insights', 'instagram.get_publishing_limit', 'instagram.create_post', 'instagram.reply_to_comment', 'instagram.hide_comment', 'instagram.delete_comment', 'kakao.get_profile', 'kakao.list_calendars', 'kakao.list_calendar_events', 'kakao.send_to_me', 'kakao.list_friends', 'kakao.send_to_friends', 'kakao.create_calendar_event', 'kakao.update_calendar_event', 'kakao.delete_calendar_event', 'naver.get_profile', 'naver.create_calendar_event']);
   assert.deepEqual(Object.keys(listed[0]).sort(), ['description', 'id', 'inputSchema', 'provider', 'summary', 'title']);
   assert.deepEqual(listed[0].inputSchema.required, ['query']);
+  const send = listed.find(tool => tool.id === 'gmail.send_email');
+  assert.deepEqual(send.scope, ['https://www.googleapis.com/auth/gmail.send'], 'an account tool names the permissions it needs, as a list');
+  assert.ok(!('scope' in listed.find(tool => tool.id === 'naver.get_profile')), 'no scope: no field');
   await assert.rejects(() => service.listTools({ kind: 'admin', actor: 'x', role: 'nobody' }));
 });
 

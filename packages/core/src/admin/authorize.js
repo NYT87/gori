@@ -5,7 +5,7 @@ import { part } from '../plugins.js';
 export const ADMIN_ACTIONS = Object.freeze([
   'me.read', 'provider.read', 'workspace.read', 'workspace.create', 'workspace.rename', 'quota.set', 'api_key.read', 'api_key.create', 'api_key.revoke',
   'credential.read', 'credential.set', 'credential.delete', 'credential.rotate', 'usage.read', 'execution.read', 'audit.read',
-  'oauth_provider.read', 'oauth_provider.set', 'oauth_provider.delete', 'connection.read', 'connection.start', 'connection.rename', 'connection.delete',
+  'oauth_provider.read', 'oauth_provider.set', 'oauth_provider.delete', 'connection.read', 'connection.start', 'connection.rename', 'connection.scopes.set', 'connection.delete',
   'integration.read', 'integration.key.set', 'integration.key.delete', 'workspace.integration.set',
   'workspace.approval_policy.read', 'workspace.approval_policy.set', 'connection.approval_signin.set', 'workspace.approval.read', 'workspace.approval.decide',
   'workspace.oauth_app.read', 'workspace.oauth_app.set', 'workspace.oauth_app.delete', 'member.read', 'member.invite', 'member.remove',
@@ -19,7 +19,7 @@ export const MEMBER_ACTIONS = Object.freeze([
   'workspace.read', 'api_key.read', 'api_key.create', 'api_key.revoke', 'credential.read', 'credential.set', 'credential.delete',
   'workspace.oauth_app.read', 'workspace.oauth_app.set', 'workspace.oauth_app.delete', 'workspace.integration.set',
   'workspace.approval_policy.read', 'workspace.approval_policy.set', 'connection.approval_signin.set', 'workspace.approval.read', 'workspace.approval.decide',
-  'connection.read', 'connection.start', 'connection.rename', 'connection.delete', 'member.read', 'member.invite', 'member.remove',
+  'connection.read', 'connection.start', 'connection.rename', 'connection.scopes.set', 'connection.delete', 'member.read', 'member.invite', 'member.remove',
   'execution.read', 'provider.read', 'oauth_provider.read', 'workspace.mcp_server.read', 'workspace.mcp_server.set', 'workspace.mcp_server.delete',
   'webhook.read', 'webhook.set', 'webhook.delete', 'webhook.rotate', 'webhook.test',
 ]);

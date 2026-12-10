@@ -1,9 +1,10 @@
-import { oauthProviders, isOAuthProvider } from './providers.js';
+import { oauthProviders, isOAuthProvider, baseScopesOf } from './providers.js';
 import { OAuthError } from './errors.js';
 import { chooseTarget, clientAuth, mcpServerOf, recordedTarget } from './targets.js';
 import { discoverTools } from '../custom-mcp.js';
 import { atConnectionLimit } from '../limits.js';
 import { emitConnectionEvent } from '../webhooks.js';
+import { integrations, oauthProviderOf, connectionTarget, connectableScopes, clipScopes, integrationScopes } from '../integrations.js';
 
 export const STATE_TTL_MS = 10 * 60 * 1000;
 // Abandoned and failed connections are deleted at the next start (and by the daily background task) once this old, so an app can still poll them as expired or failed for a day.
@@ -31,28 +32,45 @@ export function redirectUri(env = {}) {
 // Returns the URL to send the person's browser to. The state is random and stored only as a hash; the PKCE verifier is stored encrypted.
 // `source` is 'api' (a workspace key; the URL is usually handed to a person who is not a dashboard user), 'dashboard' (an admin; the browser
 // returns to /admin) or 'member' (a workspace member; the browser returns to /dashboard).
+// `provider` is the connection's name: an oauth integration (gmail, youtube, kakao…) or `mcp:<server id>`; never the provider an
+// integration borrows ('google'). `scopes` are the integration's permissions to ask for (default: every one the OAuth app allows); the
+// provider's base scopes are always added. A custom MCP server asks for its own scopes and takes none.
 // `userId` is the end user the connection belongs to; '' (the default) is a workspace account.
 // The connection exists at once as `pending`, so the caller can poll it by the returned connectionId.
 // A custom MCP server (`mcp:<server id>`) cannot say who signed in, so its connections need a label, and a label in use is refused.
 // At the connection limit (a plugin's `admit`) only a reconnect starts: `reconnectId` names one of this user's usable connections to the
-// same provider. A custom server's connection cannot be reconnected in place, so it never qualifies.
-export async function startAuthorization({ store, env, workspaceId, provider, label, source = 'api', userId = '', reconnectId, oauthApp }) {
+// same integration. A custom server's connection cannot be reconnected in place, so it never qualifies.
+export async function startAuthorization({ store, env, workspaceId, provider: name, scopes, label, source = 'api', userId = '', reconnectId, oauthApp }) {
   if (!['api', 'dashboard', 'member'].includes(source)) throw new OAuthError('invalid_input', 'source must be api, dashboard or member');
-  if (!isOAuthProvider(provider) && !mcpServerOf(provider)) throw new OAuthError('invalid_input', `Unknown provider; expected one of: ${Object.keys(oauthProviders).join(', ')}, or mcp:<server id>`);
+  const named = connectionTarget(name);
+  if (!named || (named.integration === 'mcp' && !mcpServerOf(name))) {
+    throw new OAuthError('invalid_input', `Unknown provider; expected one of: ${Object.keys(integrations).filter(oauthProviderOf).join(', ')}, or mcp:<server id>`);
+  }
+  const { integration, provider } = named;
   if (label !== undefined && (typeof label !== 'string' || label.trim().length > 100 || /[\u0000-\u001f\u007f]/.test(label.trim()))) throw new OAuthError('invalid_input', 'label must be text of at most 100 characters without control characters');
   const custom = mcpServerOf(provider) !== null;
   if (custom && !label?.trim()) throw new OAuthError('invalid_input', 'label is required for a custom MCP server connection');
+  if (scopes !== undefined && (custom || !Array.isArray(scopes) || !scopes.every(scope => typeof scope === 'string'))) {
+    throw new OAuthError('invalid_input', custom ? 'scopes are not accepted for a custom MCP server connection' : 'scopes must be an array of strings');
+  }
   if (reconnectId !== undefined && (typeof reconnectId !== 'string' || !reconnectId)) throw new OAuthError('invalid_input', 'connection_id must be a connection id');
   if (oauthApp !== undefined && oauthApp !== 'platform' && oauthApp !== 'own') throw new OAuthError('invalid_input', 'oauth_app must be platform or own');
   if (await atConnectionLimit(store, workspaceId)) {
     if (reconnectId === undefined) throw new OAuthError('connection_limit_reached', 'This workspace has reached its connection limit');
     const known = !custom && (await store.listConnections(workspaceId, { userId }))
-      .some(row => row.id === reconnectId && row.provider === provider && (row.status === 'active' || row.status === 'needs_reauth'));
-    if (!known) throw new OAuthError('invalid_input', 'connection_id must name one of this user\'s connections to that provider');
+      .some(row => row.id === reconnectId && row.provider === provider && row.integration === integration && (row.status === 'active' || row.status === 'needs_reauth'));
+    if (!known) throw new OAuthError('invalid_input', 'connection_id must name one of this user\'s connections to that integration');
   }
   const redirect = redirectUri(env);
   if (!redirect) throw new OAuthError('oauth_not_configured', 'GORI_PUBLIC_URL is not set on this deployment');
   const target = await chooseTarget({ store, workspaceId, provider, oauthApp });
+  const allowed = custom ? target.scopes : connectableScopes(integration, target.scopes);
+  const chosen = scopes ?? allowed;
+  const outside = chosen.find(scope => !allowed.includes(scope));
+  if (outside !== undefined) throw new OAuthError('invalid_input', `Scope not allowed for ${integration} by this OAuth app: ${outside.slice(0, 100)}`);
+  // A connection holds at least one of its integration's permissions, when the integration has any (Naver's list is empty).
+  if (!custom && !chosen.length && integrationScopes(integration).length) throw new OAuthError('invalid_input', `Choose at least one of ${integration}'s permissions this OAuth app allows`);
+  const requested = custom ? chosen : [...new Set([...baseScopesOf(provider), ...chosen])];
   if (custom && (await store.listConnections(workspaceId, { userId })).some(row => row.provider === provider && row.label === label.trim())) {
     throw new OAuthError('label_taken', 'Another of this user\'s connections to that server has the label');
   }
@@ -62,12 +80,12 @@ export async function startAuthorization({ store, env, workspaceId, provider, la
   const now = Date.now();
   const expiresAt = new Date(now + STATE_TTL_MS).toISOString();
   await store.pruneStaleConnections(workspaceId, new Date(now - STALE_CONNECTION_MS).toISOString());
-  const { id: connectionId } = await store.createPendingConnection({ workspaceId, userId, provider, requestedLabel: (label ?? '').trim() || null, expiresAt, ...recorded });
-  await store.createOAuthState({ stateHash: hex(await sha256(state)), workspaceId, provider, label: (label ?? '').trim(), source, verifier, expiresAt, connectionId, ...recorded });
+  const { id: connectionId } = await store.createPendingConnection({ workspaceId, userId, provider, integration, requestedLabel: (label ?? '').trim() || null, expiresAt, ...recorded });
+  await store.createOAuthState({ stateHash: hex(await sha256(state)), workspaceId, provider, integration, scopes: requested, label: (label ?? '').trim(), source, verifier, expiresAt, connectionId, ...recorded });
   const url = new URL(target.authUrl);
   // Keeps any query the authorization endpoint already has.
   for (const [key, value] of Object.entries({
-    client_id: target.clientId, redirect_uri: redirect, response_type: 'code', ...(target.scopes.length ? { scope: target.scopes.join(target.scopeSeparator ?? ' ') } : {}), state,
+    client_id: target.clientId, redirect_uri: redirect, response_type: 'code', ...(requested.length ? { scope: requested.join(target.scopeSeparator ?? ' ') } : {}), state,
     ...(target.pkce === false ? {} : { code_challenge: base64url(await sha256(verifier)), code_challenge_method: 'S256' }), ...target.authParams,
   })) url.searchParams.set(key, value);
   return { authorizeUrl: url.href, connectionId, expiresAt };
@@ -116,7 +134,7 @@ const styleOf = target => STYLES[target.style] ?? STYLES.oidc;
 const unwrap = body => (Array.isArray(body?.data) ? body.data[0] : body) ?? null;
 
 // Instagram Login (#35): the code gives a short-lived token, swapped for a long-lived one; the account comes from /me.
-// Returns { accessToken, expiresIn, account, username, scopes } or { failed: <step> }. No refresh token exists.
+// Returns { accessToken, expiresIn, account, username, scopes } (scopes null when Meta lists none) or { failed: <step> }. No refresh token exists.
 async function instagramGrant(target, code, redirect, fetcher) {
   const exchanged = await tokenRequest(target, { grant_type: 'authorization_code', code, redirect_uri: redirect }, fetcher);
   const short = unwrap(exchanged.body);
@@ -132,30 +150,26 @@ async function instagramGrant(target, code, redirect, fetcher) {
   if (!account) return { failed: 'me' };
   const username = unwrap(me.body)?.username;
   const permissions = typeof short.permissions === 'string' ? short.permissions.split(',').map(scope => scope.trim()).filter(Boolean) : [];
-  return { accessToken: long.body.access_token, expiresIn: long.body.expires_in, account, username: typeof username === 'string' && username ? username : null, scopes: permissions.length ? permissions : target.scopes };
+  return { accessToken: long.body.access_token, expiresIn: long.body.expires_in, account, username: typeof username === 'string' && username ? username : null, scopes: permissions.length ? permissions : null };
 }
 
 // A token request to the target's token endpoint, with its client credentials.
 const tokenRequest = (target, values, fetcher) => { const auth = clientAuth(target); return postForm(target.tokenUrl, { ...values, ...target.tokenParams, ...auth.values }, fetcher, auth.headers); };
 
-// Turns a successful callback into an active connection. Returns { saved: { id, label, reconnected }, userId } (userId null for an old state).
+// Turns a successful callback into an active connection. Returns { saved: { id, label, reconnected }, userId }.
 // An account this user already has: a flow started with a key keeps the pending id the app is polling (the old row goes, its label stays);
 // a dashboard flow keeps the old id agents already use (updated in place) and drops the pending row. Each is two statements, ordered so a
 // crash between them leaves something the person can recover by connecting again.
 async function settle({ store, row, account, defaultLabel, scopes, tokens, recorded }) {
-  const { workspaceId, provider } = row;
-  if (!row.connectionId) {
-    if (!await store.findConnectionByAccount({ workspaceId, userId: '', provider, accountRef: account }) && await atConnectionLimit(store, workspaceId)) return { saved: null, userId: null, refused: true };
-    return { saved: await store.upsertConnection({ workspaceId, provider, label: row.label || defaultLabel || account, accountRef: account, scopes, tokens, ...recorded }), userId: null };
-  }
+  const { workspaceId, provider, integration } = row;
   const pending = await store.getConnectionSummary(workspaceId, row.connectionId);
   // The app deleted the flow before the person approved: connect nothing, and never fall back to another user's rows.
   if (!pending || (pending.status !== 'pending' && pending.status !== 'expired')) return { saved: null, userId: null };
   const userId = pending.user_id;
   // Without an account (custom MCP servers) nothing can be recognised as already connected: every flow is a new connection.
-  const existing = account === null ? null : await store.findConnectionByAccount({ workspaceId, userId, provider, accountRef: account });
+  const existing = account === null ? null : await store.findConnectionByAccount({ workspaceId, userId, provider, integration, accountRef: account });
   if (existing && (row.source === 'dashboard' || row.source === 'member')) {
-    const saved = await store.upsertConnection({ workspaceId, provider, label: existing.label, accountRef: account, scopes, tokens, ...recorded });
+    const saved = await store.upsertConnection({ workspaceId, provider, integration, label: existing.label, accountRef: account, scopes, tokens, ...recorded });
     await store.deleteConnection(workspaceId, row.connectionId);
     return { saved, userId };
   }
@@ -167,11 +181,12 @@ async function settle({ store, row, account, defaultLabel, scopes, tokens, recor
   // A new connection: the limit may have filled since the flow started.
   if (await atConnectionLimit(store, workspaceId)) return { saved: null, userId, refused: true };
   // A label taken since the flow started is numbered rather than failing a sign-in the person already approved.
-  const label = await store.chooseLabel({ workspaceId, userId, provider, base: row.label || defaultLabel || account });
+  const label = await store.chooseLabel({ workspaceId, userId, provider, integration, base: row.label || defaultLabel || account });
   return { saved: await store.activateConnection({ workspaceId, connectionId: row.connectionId, accountRef: account, scopes, tokens, label }), userId };
 }
 
 // The code exchange and user-info step shared by connecting and verifying. Returns { account, defaultLabel, scopes, tokens } or { failed }.
+// `scopes` is what the provider says it granted, null when it does not say.
 // `requireRefresh`: Google must issue a refresh token (Gori asks for offline access); a custom server may not, and verifying never needs one.
 async function identify({ target, provider, code, redirect, state, verifier, fetcher, log, requireRefresh }) {
   const custom = Boolean(target.serverId);
@@ -203,7 +218,7 @@ async function identify({ target, provider, code, redirect, state, verifier, fet
       }
     }
     accessToken = token.access_token;
-    scopes = typeof token.scope === 'string' && token.scope ? token.scope.split(' ') : target.scopes;
+    scopes = typeof token.scope === 'string' && token.scope ? token.scope.split(' ') : null;
     refreshToken = typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : undefined;
     // A custom server's token without expires_in has no known expiry (null): it is used until the server refuses it.
     expiresAt = custom && !(Number(token.expires_in) > 0) ? null : expiryOf(token.expires_in, now);
@@ -230,12 +245,14 @@ export async function completeAuthorization({ store, env, code, state, error, fe
   const row = await store.consumeOAuthState(hex(await sha256(state)), new Date().toISOString());
   if (!row) return { workspaceId: null, result: 'invalid_state' };
   if (row.purpose === 'verify') return completeVerification({ store, env, row, code, state, error, fetcher, log });
-  const outcome = result => ({ workspaceId: row.workspaceId, provider: row.provider, result, source: row.source });
-  // A state from before end-user connections has no pending row; its connection is made the old way.
+  const outcome = result => ({ workspaceId: row.workspaceId, provider: row.provider, integration: row.integration, result, source: row.source });
+  // A state from before end-user connections has no pending row to mark (it has no integration either, so it fails below).
   const fail = async reason => {
     if (row.connectionId) await store.failConnection(row.workspaceId, row.connectionId, reason);
     return outcome(reason === 'denied' || reason === 'connection_limit_reached' ? reason : 'failed');
   };
+  // A state made before per-integration connections does not say which integration the connection is for.
+  if (!row.integration) return fail('exchange_failed');
   if (error) return fail('denied');
   const redirect = redirectUri(env);
   // The client the sign-in started with; one replaced or removed since then fails the flow instead of exchanging with another client.
@@ -247,7 +264,11 @@ export async function completeAuthorization({ store, env, code, state, error, fe
   if (custom && await atConnectionLimit(store, row.workspaceId)) return fail('connection_limit_reached');
   const identified = await identify({ target, provider: row.provider, code, redirect, state, verifier: row.verifier, fetcher, log, requireRefresh: !custom });
   if (identified.failed) return fail('exchange_failed');
-  const { account, defaultLabel, scopes, tokens } = identified;
+  const { account, defaultLabel, tokens } = identified;
+  // A Google grant can carry scopes granted earlier to the same app (another integration's, or ones this connection deselected): only those
+  // this integration asked for in this flow are kept. A custom server keeps what it reports: its requested list can be empty, and gates no tool.
+  const granted = clipScopes(row.integration, identified.scopes ?? row.scopes);
+  const scopes = custom ? granted : granted.filter(scope => row.scopes.includes(scope));
   const accessToken = tokens.accessToken;
   let settled;
   try {
@@ -260,9 +281,8 @@ export async function completeAuthorization({ store, env, code, state, error, fe
   const { saved, userId, refused } = settled;
   if (refused) {
     // Best effort, like disconnecting; a Google revoke ends the grant everywhere, so only when no other connection uses the account.
-    // exceptId must be a real value: the store's `id <> ?` matches nothing for null.
     // shortcut: a custom server refused here (its limit filled after the check above) keeps its grant; revoke it if that shows up.
-    if (!custom && (await store.countAccountCopies({ provider: row.provider, accountRef: account, exceptId: row.connectionId ?? '' })) === 0) {
+    if (!custom && (await store.countAccountCopies({ provider: row.provider, accountRef: account, exceptId: row.connectionId })) === 0) {
       await revokeAtProvider({ provider: row.provider, tokens, target, fetcher });
     }
     return fail('connection_limit_reached');
@@ -278,7 +298,7 @@ export async function completeAuthorization({ store, env, code, state, error, fe
     } catch (error) { log(`mcp_tools_refresh_failed server=${target.serverId} error=${error?.reason ?? error?.name ?? 'Error'}`); }
   }
   try {
-    const details = { provider: row.provider, label: saved.label, ...(userId === null ? {} : { user_id: userId }) };
+    const details = { provider: row.provider, integration: row.integration, label: saved.label, user_id: userId };
     await store.recordAuditEvent({ workspaceId: row.workspaceId, action: saved.reconnected ? 'connection.reconnect' : 'connection.create', targetId: saved.id, actor: 'oauth', details });
   } catch { log(`oauth_audit_failed provider=${row.provider}`); }
   return outcome(saved.reconnected ? 'reconnected' : 'connected');

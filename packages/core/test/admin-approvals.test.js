@@ -24,7 +24,7 @@ async function setup(t) {
   const other = await store.createWorkspace('Other');
   const { user: { id: userId } } = await store.addMember(ws.id, 'm@x.test', { addedBy: 'test' });
   const member = { kind: 'member', actor: `user:${userId}`, userId, email: 'm@x.test' };
-  const { id: connectionId } = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', label: 'me', accountRef: 'k-1', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  const { id: connectionId } = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', integration: 'kakao', label: 'me', accountRef: 'k-1', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   const audits = async action => (await store.listAuditEvents({ workspaceId: ws.id })).filter(event => event.action === action);
   return { store, service, ws, other, member, connectionId, audits };
 }

@@ -90,7 +90,7 @@ export async function emitConnectionEvent(store, workspaceId, connectionId, type
   }
   if (!row) return;
   await emitWebhook(store, workspaceId, type, {
-    connection_id: row.id, provider: row.provider, user_id: row.user_id, label: row.label ?? null, status: row.status, ...(row.status_reason ? { status_reason: row.status_reason } : {}),
+    connection_id: row.id, provider: row.provider, integration: row.integration, user_id: row.user_id, label: row.label ?? null, status: row.status, ...(row.status_reason ? { status_reason: row.status_reason } : {}),
   }, log);
 }
 
