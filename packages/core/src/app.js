@@ -30,6 +30,7 @@ import { renderApprovalPage, renderContinuePage } from './approval-page.js';
 import { tools } from './tools.js';
 import { limitsFor } from './plugins.js';
 import { emitApprovalEvent } from './webhooks.js';
+import { availableTriggers, prepareTrigger, triggerView } from './triggers.js';
 const json = (data, status = 200, headers) =>
   Response.json(data, { status, headers });
 const OAUTH_STATUS = {
@@ -703,6 +704,7 @@ export async function handleRequest(
     userError &&
     (path === '/mcp' ||
       path.startsWith('/v1/connections') ||
+      path.startsWith('/v1/triggers') ||
       path.startsWith('/v1/approvals/') ||
       /^\/v1\/tools\/[^/]+\/execute$/.test(path))
   )
@@ -782,6 +784,86 @@ export async function handleRequest(
         return json({ error: error.code }, OAUTH_STATUS[error.code] ?? 400);
       throw error;
     }
+  }
+  // Polling triggers (#13) for the end user in Gori-User-Id: list (with the triggers the key may use), create, read, enable or disable,
+  // and delete. A key reaches the triggers of the integrations whose tools its scope allows.
+  const triggerOne = path.match(/^\/v1\/triggers\/([^/]+)$/);
+  if (path === '/v1/triggers' || triggerOne) {
+    if (!store) return json({ error: 'not_found' }, 404);
+    if (principal.kind !== 'workspace')
+      return json({ error: 'forbidden' }, 403);
+    const { workspaceId } = principal;
+    const allowed = [...principal.integrations].filter((id) =>
+      tools.some(
+        (tool) => tool.provider === id && allowsTool(principal.scope, tool.id),
+      ),
+    );
+    const audit = (action, targetId, details) =>
+      store.recordAuditEvent({
+        workspaceId,
+        action,
+        targetId,
+        actor: 'api',
+        details: { ...details, user_id: userId },
+      });
+    if (!triggerOne) {
+      if (request.method === 'GET')
+        return json({
+          triggers: availableTriggers(allowed),
+          instances: (
+            await store.listTriggerInstances(workspaceId, { userId })
+          ).map(triggerView),
+        });
+      if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
+      const body = await readJsonBody(request, 4096);
+      if (body.error) return json({ error: body.error }, body.status);
+      const prepared = await prepareTrigger({
+        store,
+        workspaceId,
+        userId,
+        body: body.input,
+        allowed,
+        fetcher,
+        log,
+      });
+      if (prepared.error) {
+        const { status, ...rest } = prepared;
+        return json(rest, status);
+      }
+      const made = await store.createTriggerInstance(prepared.instance);
+      await audit('trigger.create', made.id, { trigger_id: made.trigger_id });
+      return json(triggerView(made), 201);
+    }
+    const found = await store.getTriggerInstance(workspaceId, triggerOne[1]);
+    // Another end user's instance answers as a missing one.
+    if (!found || found.user_id !== userId)
+      return json({ error: 'trigger_instance_not_found' }, 404);
+    if (request.method === 'GET') return json(triggerView(found));
+    if (request.method === 'DELETE') {
+      await store.deleteTriggerInstance(workspaceId, found.id);
+      await audit('trigger.delete', found.id, { trigger_id: found.trigger_id });
+      return json({ id: found.id });
+    }
+    if (request.method !== 'PATCH') return json({ error: 'not_found' }, 404);
+    const body = await readJsonBody(request, 1024);
+    if (body.error) return json({ error: body.error }, body.status);
+    const { enabled, ...rest } = body.input ?? {};
+    if (typeof enabled !== 'boolean' || Object.keys(rest).length > 0)
+      return json({ error: 'invalid_input' }, 400);
+    if (
+      await store.setTriggerInstanceStatus(
+        workspaceId,
+        found.id,
+        enabled ? 'enabled' : 'disabled',
+        enabled ? null : 'disabled_by_user',
+      )
+    )
+      await audit(enabled ? 'trigger.enable' : 'trigger.disable', found.id, {
+        trigger_id: found.trigger_id,
+      });
+    return json(
+      triggerView(await store.getTriggerInstance(workspaceId, found.id)),
+    );
   }
   // Where the account owner reviews a held write. The origin is the one the OAuth callback uses.
   // Members decide on the dashboard (#77): their link is the dashboard's page for the approval, which needs a signed-in member.

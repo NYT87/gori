@@ -23,6 +23,7 @@ export const STATUS = {
   name_taken: 409,
   mcp_server_unavailable: 502,
   webhook_not_found: 404,
+  trigger_instance_not_found: 404,
 };
 
 const respond = (data, status = 200, headers = {}) =>
@@ -162,6 +163,7 @@ const ROUTES = [
       service.deleteMcpServer(principal, params.id, params.serverId),
   ],
   ...webhookRoutes(),
+  ...triggerRoutes(),
   [
     'GET',
     'integrations',
@@ -369,6 +371,25 @@ export function toRoute([method, pattern, options, handler]) {
     ...(handler ? options : {}),
     handler: handler ?? options,
   };
+}
+
+// A workspace's trigger instances (#13), the same under /v1/admin and /v1/dashboard: list them all, and enable or disable one.
+export function triggerRoutes() {
+  return [
+    [
+      'GET',
+      'workspaces/:id/triggers',
+      ({ service, principal, params }) =>
+        service.listTriggers(principal, params.id),
+    ],
+    [
+      'PATCH',
+      'workspaces/:id/triggers/:triggerId',
+      { body: true },
+      ({ service, principal, params, body }) =>
+        service.setTriggerStatus(principal, params.id, params.triggerId, body),
+    ],
+  ];
 }
 
 // The workspace webhook routes (#37), the same under /v1/admin and /v1/dashboard. DELETE answers 204.

@@ -182,6 +182,27 @@ const webhookDeliveryOf = (row) =>
     created_at: row.created_at,
     delivered_at: row.delivered_at ?? null,
   };
+const TRIGGER_COLUMNS =
+  'id, workspace_id, user_id, trigger_id, credential_id, connection_id, config, interval_minutes, poll_cursor, status, status_reason, last_error_code, last_polled_at, next_poll_at, created_at, updated_at';
+const triggerInstanceOf = (row) =>
+  row && {
+    id: row.id,
+    workspace_id: row.workspace_id,
+    user_id: row.user_id,
+    trigger_id: row.trigger_id,
+    credential_id: row.credential_id ?? null,
+    connection_id: row.connection_id ?? null,
+    config: JSON.parse(row.config),
+    interval_minutes: Number(row.interval_minutes),
+    cursor: row.poll_cursor ?? null,
+    status: row.status,
+    status_reason: row.status_reason ?? null,
+    last_error_code: row.last_error_code ?? null,
+    last_polled_at: row.last_polled_at ?? null,
+    next_poll_at: row.next_poll_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
 const webhookSubscriptionOf = (row) =>
   row && {
     url: row.url,
@@ -2412,6 +2433,152 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       return prune(
         "DELETE FROM webhook_deliveries WHERE status IN ('delivered', 'failed') AND created_at < ?",
         before,
+      );
+    },
+    // Polling triggers (#13). Core checks the trigger, its config and the binding (triggers.js); the store checks shapes only.
+    // An instance is bound to exactly one of a saved key (`credentialId`: a provider_credentials id or 'platform') or an OAuth
+    // connection (`connectionId`). It is due at once, so its first poll takes the baseline.
+    async createTriggerInstance({
+      workspaceId,
+      userId = '',
+      triggerId,
+      credentialId = null,
+      connectionId = null,
+      config,
+      intervalMinutes,
+    }) {
+      if ((credentialId === null) === (connectionId === null))
+        throw new TypeError('exactly one of credentialId and connectionId');
+      if (
+        config === null ||
+        typeof config !== 'object' ||
+        Array.isArray(config)
+      )
+        throw new TypeError('config must be an object');
+      if (integer(intervalMinutes, 'intervalMinutes') < 1)
+        throw new TypeError('intervalMinutes must be at least 1');
+      if (typeof userId !== 'string')
+        throw new TypeError('userId must be a string');
+      const instanceId = id();
+      const stamp = now();
+      await adapter.run(
+        `INSERT INTO trigger_instances (id, workspace_id, user_id, trigger_id, credential_id, connection_id, config, interval_minutes, status, next_poll_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'enabled', ?, ?, ?)`,
+        [
+          instanceId,
+          text(workspaceId, 'workspaceId'),
+          userId,
+          text(triggerId, 'triggerId'),
+          credentialId === null ? null : text(credentialId, 'credentialId'),
+          connectionId === null ? null : text(connectionId, 'connectionId'),
+          JSON.stringify(config),
+          intervalMinutes,
+          stamp,
+          stamp,
+          stamp,
+        ],
+      );
+      return store.getTriggerInstance(workspaceId, instanceId);
+    },
+    async getTriggerInstance(workspaceId, instanceId) {
+      return triggerInstanceOf(
+        await adapter.first(
+          `SELECT ${TRIGGER_COLUMNS} FROM trigger_instances WHERE workspace_id = ? AND id = ?`,
+          [workspaceId, instanceId],
+        ),
+      );
+    },
+    // Oldest first. `userId` limits the list to one end user's instances.
+    async listTriggerInstances(workspaceId, { userId } = {}) {
+      const rows = await adapter.all(
+        `SELECT ${TRIGGER_COLUMNS} FROM trigger_instances WHERE workspace_id = ?${userId === undefined ? '' : ' AND user_id = ?'} ORDER BY created_at, id`,
+        userId === undefined ? [workspaceId] : [workspaceId, userId],
+      );
+      return rows.map(triggerInstanceOf);
+    },
+    // A compare-and-set: true only when the status changed, so a disable is reported (one trigger.disabled event) once.
+    // Enabling clears the cursor and makes the instance due, so it takes a new baseline instead of sending what it missed.
+    async setTriggerInstanceStatus(
+      workspaceId,
+      instanceId,
+      status,
+      reason = null,
+    ) {
+      if (!['enabled', 'disabled'].includes(status))
+        throw new TypeError('status must be enabled or disabled');
+      const stamp = now();
+      const result =
+        status === 'enabled'
+          ? await adapter.run(
+              `UPDATE trigger_instances SET status = 'enabled', status_reason = NULL, last_error_code = NULL, poll_cursor = NULL, next_poll_at = ?,
+              claimed_until = NULL, updated_at = ? WHERE workspace_id = ? AND id = ? AND status = 'disabled'`,
+              [stamp, stamp, workspaceId, instanceId],
+            )
+          : await adapter.run(
+              `UPDATE trigger_instances SET status = 'disabled', status_reason = ?, claimed_until = NULL, updated_at = ?
+              WHERE workspace_id = ? AND id = ? AND status = 'enabled'`,
+              [optionalText(reason), stamp, workspaceId, instanceId],
+            );
+      return changed(result) > 0;
+    },
+    async deleteTriggerInstance(workspaceId, instanceId) {
+      return (
+        changed(
+          await adapter.run(
+            'DELETE FROM trigger_instances WHERE workspace_id = ? AND id = ?',
+            [workspaceId, instanceId],
+          ),
+        ) > 0
+      );
+    },
+    // Claims up to `limit` enabled instances due at `nowIso`, oldest due first, until `untilIso`. Each is taken by a compare-and-set on
+    // claimed_until, so two instances of Gori sharing a database never poll it twice. Instances past the limit wait for a later run.
+    async claimDueTriggerInstances({ nowIso, untilIso, limit = 25 }) {
+      text(nowIso, 'now');
+      text(untilIso, 'until');
+      const due =
+        "status = 'enabled' AND next_poll_at <= ? AND (claimed_until IS NULL OR claimed_until < ?)";
+      const candidates = await adapter.all(
+        `SELECT id FROM trigger_instances WHERE ${due} ORDER BY next_poll_at, id LIMIT ?`,
+        [nowIso, nowIso, limitOf(limit)],
+      );
+      const claimed = [];
+      for (const candidate of candidates) {
+        if (
+          !changed(
+            await adapter.run(
+              `UPDATE trigger_instances SET claimed_until = ? WHERE id = ? AND ${due}`,
+              [untilIso, candidate.id, nowIso, nowIso],
+            ),
+          )
+        )
+          continue;
+        const row = await adapter.first(
+          `SELECT ${TRIGGER_COLUMNS} FROM trigger_instances WHERE id = ?`,
+          [candidate.id],
+        );
+        if (row) claimed.push(triggerInstanceOf(row));
+      }
+      return claimed;
+    },
+    // Stores one poll's outcome and releases the claim. `cursor` undefined keeps the stored one (a failed poll); `errorCode` is a
+    // stable code, never a provider body.
+    async recordTriggerPoll(
+      instanceId,
+      { cursor, nextPollAt, errorCode = null },
+    ) {
+      const stamp = now();
+      await adapter.run(
+        `UPDATE trigger_instances SET ${cursor === undefined ? '' : 'poll_cursor = ?, '}last_error_code = ?, last_polled_at = ?, next_poll_at = ?,
+        claimed_until = NULL, updated_at = ? WHERE id = ?`,
+        [
+          ...(cursor === undefined ? [] : [optionalText(cursor)]),
+          optionalText(errorCode),
+          stamp,
+          text(nextPollAt, 'nextPollAt'),
+          stamp,
+          text(instanceId, 'instanceId'),
+        ],
       );
     },
     // Member dashboard: users, memberships, invites, sign-in codes and sessions. Emails are trimmed and lowercased everywhere.

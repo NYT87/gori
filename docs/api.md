@@ -179,6 +179,20 @@ Calls work like any tool call, through `POST /v1/tools/{id}/execute` or MCP `too
 
 The URL must use `https` and name a public host: IP addresses and local names (`localhost`, `*.local`, `*.internal`, names without a dot) are refused. Hostnames that resolve to private addresses are not checked, so on a self-hosted Node deployment keep Gori's outbound network away from internal services. Local servers started by a command (stdio) are not supported.
 
+## Triggers
+
+A [trigger](operations.md#triggers) watches a provider for an end user and sends each new item to the workspace [webhook](#webhooks) as a `trigger.fired` event (subscribe to it). The first is `dart.new_disclosures`: new OpenDART filings by up to 10 companies. Like the connection routes, these take the end user from `Gori-User-Id` (none means the workspace accounts), see only that user's instances, and need a workspace key; a key reaches the triggers of the integrations its scope allows a tool of.
+
+| Route | Body | Result |
+| --- | --- | --- |
+| `GET /v1/triggers` |  | `{ triggers: [{ id, integration, config }], instances: [...] }`: the triggers the key may use (`config` is the JSON schema of an instance's config) and the user's instances, oldest first |
+| `POST /v1/triggers` | `{ "trigger_id", "config", "interval_minutes"?, "connection"? }` | `201` and the instance. `interval_minutes` is 5–1440 (default 15). `connection` names a saved key or OAuth connection by label or id, as on a tool call; with one, omit it (several give `409 connection_required` with the labels). The instance is bound to that key or connection. Audited as `trigger.create` (actor `api`) |
+| `GET /v1/triggers/{id}` |  | The instance: `{ id, trigger_id, user_id, credential_id \| connection_id, config, interval_minutes, status, status_reason, last_error_code, last_polled_at, next_poll_at, created_at, updated_at }`. `status` is `enabled` or `disabled`; `credential_id` is a saved key's id or `platform` |
+| `PATCH /v1/triggers/{id}` | `{ "enabled": true \| false }` | The instance. Disabling sets `status_reason` `disabled_by_user`; enabling clears it and takes a new baseline, so nothing missed while it was off is sent. Audited as `trigger.enable` or `trigger.disable` when it changed |
+| `DELETE /v1/triggers/{id}` |  | `{ id }`. Audited as `trigger.delete` |
+
+Errors: `400 invalid_input` (bad config, interval, `connection` or `Gori-User-Id`), `404 trigger_not_found` (no such trigger), `403 integration_not_enabled` (the key may not use its integration), `503 provider_not_configured` (no key to bind), `404 connection_not_found`, `409 connection_required`, and `404 trigger_instance_not_found` for an id that is missing or another user's.
+
 ## Webhooks
 
 A workspace can have one webhook: an `https` URL that Gori sends signed events to, so an app learns that a connection became usable or expired, or that an approval was decided, without polling. Its admins and members set it on the dashboard (the **Webhook** tab) or through the [admin](#admin-api) and [member](#member-dashboard-api) APIs; there is no workspace-key route for it.
@@ -193,6 +207,8 @@ A workspace can have one webhook: an `https` URL that Gori sends signed events t
 | `approval.failed` | An approved write never reached the provider (`error` is the refusal's code). |
 | `approval.denied` | The owner denied the approval. |
 | `approval.expired` | The approval reached its 15 minutes without a decision. |
+| `trigger.fired` | A [trigger](operations.md#triggers) found a new item, for example a new OpenDART filing. One event per item. |
+| `trigger.disabled` | A trigger instance was turned off because its key or connection is gone or expired, its integration is no longer available to the workspace, or its config is no longer valid. |
 | `webhook.test` | Sent only by the test action. It cannot be subscribed to. |
 
 The body is JSON:
@@ -205,6 +221,7 @@ The body is JSON:
 
 - `connection.*`: `workspace_id`, `connection_id`, `provider`, `integration`, `user_id` (`""` for a workspace account), `label`, `status`, and `status_reason` when set (for example `oauth_app_changed`). Never `account_ref`.
 - `approval.*`: `workspace_id`, `approval_id`, `tool_id`, `user_id`, `status`, and when present `execution_id`, `http_status` and `error`. These are the facts [`GET /v1/approvals/{id}`](#get-v1approvalsid) returns plus `user_id` and `http_status`, which is sent on every settled run that produced one (a successful 200 too).
+- `trigger.*`: `workspace_id`, `trigger_instance_id`, `trigger_id` (for example `dart.new_disclosures`) and `user_id`. `trigger.fired` adds `event`, the item's ids only (for `dart.new_disclosures`, `rcept_no` and `corp_code`: read the filing with `dart.list_disclosures`); `trigger.disabled` adds `status` (`disabled`) and `status_reason` (`connection_not_found`, `connection_expired`, `provider_not_configured`, `trigger_unavailable`, `config_invalid`, ...). Delivery is at least once: dedupe `trigger.fired` on the event's ids.
 - `webhook.test`: `workspace_id` only.
 
 ### Signing
@@ -347,6 +364,8 @@ Authenticate with `Authorization: Bearer <GORI_ADMIN_KEY>`. This key is separate
 | `POST /v1/admin/workspaces/{id}/webhook/test` |  | `{ delivery_id, status, last_status, last_error }`: stores a `webhook.test` delivery and sends it at once. A failed test is retried like any delivery (`status` `pending`); a disabled webhook gives `failed` with `subscription_disabled` |
 | `GET /v1/admin/workspaces/{id}/webhook/deliveries?limit` |  | `[{ id, event_type, status, attempts, next_attempt_at, last_status, last_error, created_at, delivered_at }]`, newest first, `limit` 1–100 (default 20). No payloads |
 | `DELETE /v1/admin/workspaces/{id}/webhook` |  | `204`; pending deliveries are dropped. Audited as `webhook.delete` |
+| `GET /v1/admin/workspaces/{id}/triggers` |  | `{ triggers, instances }` as [`GET /v1/triggers`](#triggers), with every end user's instances. Action `trigger.read` |
+| `PATCH /v1/admin/workspaces/{id}/triggers/{triggerId}` | `{ "enabled": true \| false }` | The instance, as `PATCH /v1/triggers/{id}`. Audited as `trigger.enable` or `trigger.disable` when it changed. Action `trigger.set` |
 | `POST /v1/admin/workspaces/{id}/connections/start` | `{ "provider", "scopes"?, "label"?, "connection_id"?, "oauth_app"? }` | `{ connection_id, authorize_url, expires_at }`, as for a workspace key, for the workspace accounts (`connection_id` may only name a workspace account; `403 connection_limit_reached` when a plugin's limit refuses it). `403 integration_not_enabled` when the workspace may not use the named integration; `409 oauth_app_not_configured` when its key source is `own` and it has no OAuth app |
 | `PATCH /v1/admin/workspaces/{id}/connections/{connectionId}` | `{ "label"?, "scopes"? }` (at least one) | `{ id }` with the `label` and `scopes` set; `scopes` narrows as on `PATCH /v1/connections/{id}` (`400 invalid_input` otherwise). Audited as `connection.rename` and `connection.scopes.set` (`{ scopes }`); actions `connection.rename`, plus `connection.scopes.set` when `scopes` is sent |
 | `DELETE /v1/admin/workspaces/{id}/connections/{connectionId}` |  | `{ id }`; revokes the grant at the provider (best effort), then deletes; audited as `connection.delete` with `{ provider, integration, label }` |
@@ -385,6 +404,8 @@ Admin errors use `{ "error": code, "message": … }`; the message never includes
 | 403 | `member_limit_reached` | Inviting someone or adding a member: a plugin's people limit refused it (core sets none). Nothing is stored. |
 | 409 | `name_taken` | Another custom MCP server in the workspace already has the name. |
 | 404 | `webhook_not_found` | The workspace has no webhook. |
+| 404 | `trigger_not_found` | Creating a trigger instance: no installed trigger has that id. |
+| 404 | `trigger_instance_not_found` | The trigger instance is missing, or belongs to another end user or workspace. |
 | 502 | `mcp_server_unavailable` | Saving a custom MCP server: it could not be reached, refused the key (401 or 403), answered with an error, or did not answer as MCP. The message says which, in fixed words; the server's own answer is never shown. |
 | 500 | `credential_unavailable` | Stored credentials cannot be decrypted. |
 | 500 | `internal_error` | Unexpected failure; no detail is returned. |
@@ -414,7 +435,7 @@ Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`, sign-in included
 | `POST /v1/dashboard/invites/{token}/accept` |  | `{ workspace }`; the person becomes a member. Same errors. Audited as `workspace.invite.accept`. |
 | `GET /v1/dashboard/providers`, `tools`, `oauth/providers` |  | The provider and tool catalogs (tools as in `GET /v1/admin/tools`, `scope` included) and the OAuth providers (without client ids). |
 | `GET /v1/dashboard/workspaces/{id}` |  | The member's overview: `{ id, name, quota, rate_limits, integrations }`, with only the integrations the workspace may use. |
-| `keys`, `credentials`, `oauth-apps`, `integrations/{provider}`, `connections`, `tool-policies`, `approval-default`, `connections/{connectionId}/approval-signin`, `mcp-servers`, `webhook` (and its `rotate-secret`, `test` and `deliveries`) under `/v1/dashboard/workspaces/{id}/` |  | The same operations, bodies and results as the matching [admin routes](#admin-api): API keys, workspace credentials, the workspace's own OAuth apps, its key source, OAuth connections, [custom MCP servers](#custom-mcp-servers) (adding one answers `200`, not `201`) and the [webhook](#webhooks). |
+| `keys`, `credentials`, `oauth-apps`, `integrations/{provider}`, `connections`, `tool-policies`, `approval-default`, `connections/{connectionId}/approval-signin`, `mcp-servers`, `webhook` (and its `rotate-secret`, `test` and `deliveries`), `triggers` under `/v1/dashboard/workspaces/{id}/` |  | The same operations, bodies and results as the matching [admin routes](#admin-api): API keys, workspace credentials, the workspace's own OAuth apps, its key source, OAuth connections, [custom MCP servers](#custom-mcp-servers) (adding one answers `200`, not `201`), the [webhook](#webhooks) and [trigger](#triggers) instances. |
 | `GET /v1/dashboard/workspaces/{id}/members` |  | `{ members, invites }` as for the admin route, without `code`. Invite `url`s are included. |
 | `GET /v1/dashboard/workspaces/{id}/approvals?status=pending\|all&limit=&cursor=` |  | `{ approvals: [{ approval_id, status, tool_id, tool_title, approver, connection_id, connection_label, created_at, expires_at, decided_by, execution_id?, error? }], next_cursor }`: writes on the workspace's saved keys that wait for a member, newest first, never with their input. `pending` (the default) leaves out expired ones. Signed-in members only: the admin key has no approval routes. Action `workspace.approval.read`. |
 | `GET /v1/dashboard/workspaces/{id}/approvals/{approvalId}` |  | One approval as above, plus `input` (the exact call) while it is pending. An expired one is settled `expired` on read. |

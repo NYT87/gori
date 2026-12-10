@@ -8,6 +8,8 @@ export const WEBHOOK_EVENTS = Object.freeze([
   'approval.failed',
   'approval.denied',
   'approval.expired',
+  'trigger.fired',
+  'trigger.disabled',
 ]);
 export const TEST_EVENT = 'webhook.test';
 // Minutes to wait after each failed attempt; after the 8th failed attempt the delivery is failed.

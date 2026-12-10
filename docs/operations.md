@@ -79,13 +79,26 @@ One job does Gori's background work. On the Worker it is the cron trigger in `wr
 
 1. once a day, at the first run at or after 03:17 UTC (recorded in the `background_runs` table, so a missed minute never skips a day and only one instance runs it): deletes pending and failed connection rows older than 24 hours in every workspace, deletes delivered and failed webhook deliveries older than 7 days, and applies `GORI_RETENTION_DAYS` when it is set. The day is claimed before this work, and each of these is separate: one that fails is logged as `background_task_failed task=daily.<name> error=<name>`, the others still run, and the failed one runs again the next day;
 2. sends due [webhook](api.md#webhooks) deliveries, up to 20 (each row is claimed with a compare-and-set, so several Node replicas or Worker invocations sharing one database never send it twice);
-3. settles up to 50 pending approvals past their expiry as `expired` (audited as `approval.expired`, actor `system`, and sent as the `approval.expired` event).
+3. settles up to 50 pending approvals past their expiry as `expired` (audited as `approval.expired`, actor `system`, and sent as the `approval.expired` event);
+4. polls the due [triggers](#triggers), within 25 provider requests.
 
 A failing task is logged as `background_task_failed task=<name> error=<name>` and the others still run. Nothing else is logged unless retention deleted rows. The webhook tables and `background_runs` hold this state.
 
 ## Webhooks
 
 Each workspace can have one signed webhook (see [api.md](api.md#webhooks)). Audit actions: `webhook.set` (details `{ host, events, enabled, created }`, the URL's host only), `webhook.rotate` and `webhook.delete`; never the secret. Admin actions `webhook.read`, `webhook.set`, `webhook.delete`, `webhook.rotate` and `webhook.test` are available to admins and members of the workspace. Without `GORI_ENCRYPTION_KEYS` a webhook cannot be saved (`409 credentials_not_configured`), as for credentials. Receivers see `user-agent: Gori-Webhooks`; on a self-hosted deployment keep Gori's outbound network away from internal services, because hostnames are not resolved before sending.
+
+## Triggers
+
+A trigger watches a provider and sends each new item as a `trigger.fired` [webhook event](api.md#events). Triggers poll; there are no provider push subscriptions. The first one is `dart.new_disclosures`: new OpenDART filings by up to 10 companies (`config: { "corp_codes": ["00126380"] }`), on the workspace's own OpenDART key.
+
+- **Instances.** A trigger instance belongs to a workspace and the end user it serves, and is bound to one saved key or OAuth connection. It polls every `interval_minutes` (5 to 1440). Instances live in the `trigger_instances` table.
+- **Baseline.** An instance's first poll records where the provider is and sends nothing, so it never sends a backlog. Enabling a disabled instance takes a new baseline.
+- **State.** Only the trigger's cursor is stored (for `dart.new_disclosures`, the newest `rcept_no` seen). No provider response is stored, logged or sent; a failed poll records a stable code in `last_error_code` and retries at the next interval without moving the cursor.
+- **Disabling.** At each poll the instance's key or connection is checked. When it is gone or expired, or the integration is no longer available to the workspace, the instance is disabled with a reason and a `trigger.disabled` event is sent once.
+- **Limits.** One background run spends at most 25 provider requests on triggers (a `dart.new_disclosures` instance costs one per company), oldest due first, so with the webhook sends it stays within the Workers free plan's 50 per run; instances past that wait for a later run. Two replicas sharing a database never poll the same instance twice (each is claimed with a compare-and-set).
+
+Apps create and manage an end user's instances through [`/v1/triggers`](api.md#triggers); admins and members see every instance of a workspace on its **Triggers** tab in the dashboard and turn them off or on there, or through the admin and member APIs. Audit actions: `trigger.create` and `trigger.delete` (actor `api`), `trigger.enable` and `trigger.disable` (the caller); an automatic disable is not audited, it sends `trigger.disabled`. Triggers are internal to Gori's built-in integrations for now: they are not part of the integration contract, and an outside integration that declares them is refused at startup.
 
 ## Write approvals
 

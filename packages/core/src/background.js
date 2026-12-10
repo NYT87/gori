@@ -4,6 +4,7 @@ import { parseRetentionDays } from './config.js';
 import { expireIfDue } from './approvals.js';
 import { STALE_CONNECTION_MS } from './oauth/flow.js';
 import { drainWebhooks } from './webhooks.js';
+import { runTriggers } from './triggers.js';
 
 const DAY_MS = 86400000;
 const DELIVERY_KEEP_MS = 7 * DAY_MS;
@@ -95,6 +96,10 @@ export async function runBackgroundTasks({
     }
     return { expired };
   });
+  // After the drain, so the events a poll adds go out on the next run and the two together stay within the Workers free plan's requests.
+  await task('triggers', () =>
+    runTriggers({ store, fetch: fetcher, now, log }),
+  );
   for (const plugin of plugins)
     if (plugin.background)
       await task(`plugin.${plugin.name}`, () =>

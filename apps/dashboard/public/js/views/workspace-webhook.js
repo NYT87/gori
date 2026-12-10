@@ -11,6 +11,8 @@ const EVENTS = [
   'approval.failed',
   'approval.denied',
   'approval.expired',
+  'trigger.fired',
+  'trigger.disabled',
 ];
 const STATUS_KIND = { delivered: 'ok', pending: 'warn', failed: 'danger' };
 

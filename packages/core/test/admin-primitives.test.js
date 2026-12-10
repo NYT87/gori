@@ -69,6 +69,8 @@ test('the action list covers every service method', () => {
     'oauth_provider.set',
     'provider.read',
     'quota.set',
+    'trigger.read',
+    'trigger.set',
     'usage.read',
     'webhook.delete',
     'webhook.read',
