@@ -7,13 +7,13 @@ const G = 'https://www.googleapis.com/auth/';
 const [MODIFY, READ, SEND] = ['gmail.modify', 'gmail.readonly', 'gmail.send'].map(name => G + name);
 const connection = over => ({ id: 'c1', user_id: '', provider: 'google', integration: 'gmail', label: 'work', account_ref: 'work@example.com', status: 'active', scopes: ['openid'], last_error_code: null, created_at: '2026-11-20T10:00:00.000Z', ...over });
 
-function setup({ connections = [connection()], googleAllowed = true, uses = 'platform', hash = '#/workspaces/w1/integrations/gmail', startUrl = 'https://accounts.google.com/o/oauth2/v2/auth?state=abc', failRename, platformScopes = [], ownScopes = [] } = {}) {
+function setup({ connections = [connection()], googleAllowed = true, uses = 'platform', hash = '#/workspaces/w1/integrations/gmail', startUrl = 'https://accounts.google.com/o/oauth2/v2/auth?state=abc', failRename, platformScopes = [], ownScopes = [], platformEnabled = true } = {}) {
   const state = { connections, starts: [], renames: [], deletes: [], redirects: [] };
   const routes = {
     'GET workspaces/w1': () => ({ id: 'w1', name: 'Acme', created_at: '2026-11-20T10:00:00.000Z', integrations: [{ id: 'gmail', kind: 'oauth', oauth_provider: 'google', allowed: googleAllowed, key_source: null, uses, platform_available: uses === 'platform' }] }),
     'GET workspaces/w1/connections': () => state.connections,
     'GET workspaces/w1/oauth-apps': () => [{ id: 'google', title: 'Google', configured: false, client_id: null, scopes: ['openid', 'email', ...ownScopes], allowed_scopes: ['openid'], redirect_uri: 'https://gori.example/v1/oauth/callback', connections: 0 }],
-    'GET oauth/providers': () => [{ id: 'google', title: 'Google', configured: true, scopes: ['openid', 'email', ...platformScopes], allowed_scopes: ['openid', 'email', ...platformScopes] }],
+    'GET oauth/providers': () => [{ id: 'google', title: 'Google', configured: true, enabled: platformEnabled, scopes: ['openid', 'email', ...platformScopes], allowed_scopes: ['openid', 'email', ...platformScopes] }],
     'GET tools': () => [{ id: 'gmail.send_email', provider: 'gmail', title: 'Send email', scope: [SEND] }, { id: 'gmail.search_messages', provider: 'gmail', title: 'Search messages', scope: [READ] }, { id: 'gmail.get_message', provider: 'gmail', title: 'Read message', scope: [READ] }],
     'GET workspaces/w1/tool-policies': () => ({ policies: [] }),
     'POST workspaces/w1/connections/start': (url, options) => { state.starts.push(JSON.parse(options.body)); return { authorize_url: startUrl }; },
@@ -230,4 +230,21 @@ test('Reconnect keeps the permissions it holds and uses the app it was made with
   act(document, 'reconnect');
   await waitFor(() => state.starts.length === 1, 'start');
   assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1', scopes: [READ, SEND], oauth_app: 'platform' }]);
+});
+
+test('Reconnect after the connection\'s own app was removed sends no app, so the key source falls back to the Gori app', async () => {
+  // A removed own app lists no scopes; nothing is kept, so neither scopes nor oauth_app is sent.
+  const { app, document, state } = setup({ platformScopes: [READ, SEND], connections: [connection({ oauth_app: 'workspace', status: 'needs_reauth', scopes: ['openid', 'email', READ, SEND] })] });
+  await app.start();
+  act(document, 'reconnect');
+  await waitFor(() => state.starts.length === 1, 'start');
+  assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1' }]);
+});
+
+test('Reconnect of a Gori-app connection while the Gori app is disabled sends no app either', async () => {
+  const { app, document, state } = setup({ uses: 'own', platformEnabled: false, platformScopes: [READ, SEND], ownScopes: [READ], connections: [connection({ oauth_app: 'platform', scopes: ['openid', 'email', READ, SEND] })] });
+  await app.start();
+  act(document, 'reconnect');
+  await waitFor(() => state.starts.length === 1, 'start');
+  assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1' }]);
 });

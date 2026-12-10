@@ -37,8 +37,8 @@ export async function renderWorkspaceIntegration(ctx, route) {
     ctx.api.get(`workspaces/${encodeURIComponent(workspace.id)}/tool-policies`, { signal: ctx.signal }).catch(() => ({ policies: [] })),
     appsOf('oauth/providers'), appsOf(`workspaces/${encodeURIComponent(workspace.id)}/oauth-apps`),
   ]);
-  // The integration's permissions an app ('platform' or 'own') allows.
-  const appScopes = app => ((app === 'own' ? ownApps : platformApps).find(item => item.id === via)?.scopes ?? []);
+  // The integration's permissions an app ('platform' or 'own') allows. A removed app lists none; a disabled Gori app counts as none.
+  const appScopes = app => ((app === 'own' ? ownApps : platformApps).find(item => item.id === via && item.enabled !== false)?.scopes ?? []);
   const allowedBy = app => (integrationOf(ctx, provider)?.scopes ?? []).filter(scope => appScopes(app).includes(scope));
 
   // The operator's allowed badge and access link; members only ever see integrations their workspace may use.
@@ -226,11 +226,11 @@ function connectionsSection(ctx, workspace, entry, all, result, { allowedBy = ()
         named ? ['rename', t('connections.rename'), () => openRename(ctx, workspace, connection, settle)] : null,
         // Workspace accounts only: start names a connection only for those. Pending rows cannot be changed yet.
         named && connection.user_id === '' && !entry.custom && allowedBy(appOf(connection)).length > 1 ? ['permissions', t('connections.permissions.edit'), () => editPermissions(connection)] : null,
-        // A reconnect uses the connection's own app (the key source may point elsewhere now) and keeps the permissions it holds
-        // that the app still allows; with none, the server's default.
+        // A reconnect keeps the permissions it holds that its own app still allows, asking that app (the key source may point
+        // elsewhere now). With none (its app removed or disabled, or nothing to keep), the key source picks the app and the default.
         entry.custom ? null : ['reconnect', t('integration.reconnect'), () => {
           const keep = own(connection.scopes ?? []).filter(scope => allowedBy(appOf(connection)).includes(scope));
-          return start({ provider: entry.id, ...(connection.user_id === '' ? { connection_id: connection.id } : {}), ...(keep.length ? { scopes: keep } : {}), oauth_app: appOf(connection) });
+          return start({ provider: entry.id, ...(connection.user_id === '' ? { connection_id: connection.id } : {}), ...(keep.length ? { scopes: keep, oauth_app: appOf(connection) } : {}) });
         }],
         ['disconnect', t('connections.disconnect'), () => openDisconnect(ctx, workspace, connection, settle), { danger: true }],
       ].filter(Boolean) }),

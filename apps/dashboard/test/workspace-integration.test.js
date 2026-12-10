@@ -152,7 +152,7 @@ for (const mode of ['member', 'admin']) {
     again.querySelector('button[data-action=connection-menu]').click();
     again.querySelector('[data-action=reconnect]').click();
     await waitFor(() => state.redirects.length === 1, 'redirect');
-    assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1', oauth_app: 'platform' }], 'a reconnect names the connection so the connection limit lets it through');
+    assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1' }], 'a reconnect names the connection so the connection limit lets it through');
 
     again.querySelector('button[data-action=connection-menu]').click();
     again.querySelector('[data-action=disconnect]').click();
@@ -282,7 +282,7 @@ test('reconnecting an end user\'s row sends no connection_id, and a refused sign
   row.querySelector('button[data-action=connection-menu]').click();
   row.querySelector('[data-action=reconnect]').click();
   await waitFor(() => state.redirects.length === 1, 'redirect');
-  assert.deepEqual(state.starts, [{ provider: 'gmail', oauth_app: 'platform' }]);
+  assert.deepEqual(state.starts, [{ provider: 'gmail' }]);
   const refused = setup('member', { hash: '#/workspaces/w1/integrations/gmail?oauth=connection_limit_reached' });
   await refused.app.start();
   const notice = await waitFor(() => refused.document.querySelector('[data-notice=oauth]'), 'notice');
