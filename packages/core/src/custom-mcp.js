@@ -109,8 +109,9 @@ const authHeaders = (server) =>
       }
     : {};
 
-// Reads at most MAX_RESPONSE_BYTES of a response body as text.
-async function readCapped(response, onChunk) {
+// Reads at most MAX_RESPONSE_BYTES of a response body as text. Every answer from a server a member chose is read through this,
+// the OAuth ones included, so none of them can fill memory.
+export async function readCapped(response, onChunk) {
   const reader = response.body?.getReader();
   if (!reader) return '';
   const decoder = new TextDecoder();
