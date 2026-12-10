@@ -33,11 +33,18 @@ export function openSqliteStore(path, { keyRing, extend, migrations } = {}) {
         throw error;
       }
     }
+    // Prepared once per SQL text: the store's SQL is a fixed set of strings, so this stays small.
+    const statements = new Map();
+    const prepared = (sql) => {
+      let statement = statements.get(sql);
+      if (!statement) statements.set(sql, (statement = db.prepare(sql)));
+      return statement;
+    };
     return createStore(
       {
-        run: async (sql, values) => db.prepare(sql).run(...values),
-        first: async (sql, values) => db.prepare(sql).get(...values) ?? null,
-        all: async (sql, values) => db.prepare(sql).all(...values),
+        run: async (sql, values) => prepared(sql).run(...values),
+        first: async (sql, values) => prepared(sql).get(...values) ?? null,
+        all: async (sql, values) => prepared(sql).all(...values),
         close: async () => db.close(),
       },
       { keyRing, extend },

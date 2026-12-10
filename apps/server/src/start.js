@@ -122,6 +122,8 @@ export async function startServer({ plugins = [], dashboards } = {}) {
     } catch (error) {
       // The error name only, as on the Worker: messages can carry provider or database detail.
       console.error(`server_request_failed error=${error?.name ?? 'Error'}`);
+      // The response had started (the body read failed): a second writeHead would throw, so drop the connection.
+      if (res.headersSent) return res.destroy();
       res.writeHead(500, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal_error' }));
     }

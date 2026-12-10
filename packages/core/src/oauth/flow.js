@@ -22,6 +22,10 @@ export const STATE_TTL_MS = 10 * 60 * 1000;
 // Abandoned and failed connections are deleted at the next start (and by the daily background task) once this old, so an app can still poll them as expired or failed for a day.
 export const STALE_CONNECTION_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MARGIN_MS = 60 * 1000;
+// A custom MCP server's token without expires_in has no expiry (null) and stays valid until the server refuses it.
+const stillValid = (tokens, now) =>
+  tokens.expiresAt === null ||
+  Date.parse(tokens.expiresAt) - REFRESH_MARGIN_MS > now;
 // Instagram's long-lived token lasts 60 days and can be refreshed once it is 24 hours old: refresh well before it ends.
 const INSTAGRAM_REFRESH_MARGIN_MS = 30 * 24 * 60 * 60 * 1000;
 const INSTAGRAM_GRAPH = 'https://graph.instagram.com';
@@ -883,7 +887,7 @@ export function createTokenRefresher() {
         current.status === 'active' &&
         current.token_version !== connection.token_version
       ) {
-        return Date.parse(current.tokens.expiresAt) - REFRESH_MARGIN_MS > now
+        return stillValid(current.tokens, now)
           ? { accessToken: current.tokens.accessToken }
           : { error: 'provider_unavailable' };
       }
@@ -959,7 +963,7 @@ export function createTokenRefresher() {
     const current = await store.getConnection(workspaceId, connection.id);
     if (!current || current.status !== 'active')
       return { error: 'connection_expired' };
-    return Date.parse(current.tokens.expiresAt) - REFRESH_MARGIN_MS > now
+    return stillValid(current.tokens, now)
       ? { accessToken: current.tokens.accessToken }
       : { error: 'provider_unavailable' };
   }
