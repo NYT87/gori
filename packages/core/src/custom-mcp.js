@@ -1,4 +1,5 @@
 import { SERVER_VERSION, SUPPORTED_VERSIONS } from './mcp.js';
+import { isLocalName } from './webhooks.js';
 
 // A workspace's own remote MCP servers (issue #51): input rules, a minimal Streamable HTTP client, and the catalog entries
 // their tools become. Remote replies are data: error bodies are never forwarded, only fixed reasons.
@@ -50,14 +51,11 @@ export function parseMcpUrl(value) {
   }
   if (url.protocol !== 'https:' || url.username || url.password)
     throw new RangeError('url must be an https URL without credentials');
-  const host = url.hostname.toLowerCase();
+  // A trailing dot names the same host (db.internal. is db.internal).
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '');
   // URL normalizes every IPv4 spelling (decimal, hex, short forms) to dotted form, and IPv6 to brackets.
   const literal = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
-  if (
-    literal ||
-    !host.includes('.') ||
-    /(^|\.)(localhost|local|internal|localdomain|home\.arpa)$/.test(host)
-  ) {
+  if (literal || isLocalName(host)) {
     throw new RangeError(
       'url must name a public host, not an IP address or a local name',
     );

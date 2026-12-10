@@ -115,6 +115,8 @@ test('parseMcpUrl accepts public https URLs only', () => {
     'https://api.localhost',
     'https://printer.local',
     'https://db.internal',
+    'https://db.internal./mcp',
+    'https://intranet./',
     'https://127.0.0.1/mcp',
     'https://10.0.0.5',
     'https://2130706433/',
