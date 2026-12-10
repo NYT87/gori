@@ -113,7 +113,10 @@ test('the first poll takes a baseline and sends nothing; later polls send each n
   assert.equal(report.fired, 2);
   row = await store.getTriggerInstance(ws.id, made.id);
   assert.equal(row.cursor, `${DAY}000300`);
-  const sent = await events();
+  // The outbox does not keep the order events were added in, so compare them by rcept_no.
+  const sent = (await events()).sort((a, b) =>
+    a.data.event.rcept_no < b.data.event.rcept_no ? -1 : 1,
+  );
   assert.deepEqual(
     sent.map((event) => [event.type, event.data]),
     [
