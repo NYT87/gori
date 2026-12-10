@@ -269,10 +269,17 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       [address],
     );
     if (!row) return false;
-    const stored = await ring().decrypt(
-      { keyId: row.key_id, ciphertext: row.code_ciphertext },
-      signInCodeAad(address),
-    );
+    // A code sealed with a key no longer in the ring matches nothing: a wrong code, not a failed request. It expires on its own.
+    let stored;
+    try {
+      stored = await ring().decrypt(
+        { keyId: row.key_id, ciphertext: row.code_ciphertext },
+        signInCodeAad(address),
+      );
+    } catch (error) {
+      if (error?.name !== 'CredentialUnavailableError') throw error;
+      return false;
+    }
     // Hashed so the comparison takes the same time wherever the two differ.
     if ((await hash(stored)) !== (await hash(code))) return false;
     return (

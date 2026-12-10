@@ -243,6 +243,10 @@ for (const [name, open] of [
       // No hash of the code is stored or used: a hash of 8 digits could be reversed by anyone who reads the table.
       await exec("UPDATE sign_in_codes SET code_hash = 'unused'");
       assert.equal(await store.verifySignInCode('a@x.com', '00000000'), false);
+      // A code sealed with a key that has left the ring is a wrong code, not a throw.
+      await exec("UPDATE sign_in_codes SET key_id = 'gone'");
+      assert.equal(await store.verifySignInCode('a@x.com', code), false);
+      await exec("UPDATE sign_in_codes SET key_id = 'k1'");
       assert.equal(await store.verifySignInCode('a@x.com', code), true);
       assert.equal(await store.verifySignInCode('a@x.com', code), false);
       assert.equal(await store.currentSignInCode('a@x.com'), null);
