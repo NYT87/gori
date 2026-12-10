@@ -11,7 +11,7 @@ const defaultRefresher = createTokenRefresher();
 //   resolve({ provider, integration, scope, name }) -> only the connections of the tool's integration;
 //             { ok: true, connectionId, accessToken, accountRef } or { ok: false, status, error, connections? }
 // A name matches a label first, then an id; other workspaces' and other users' connections are never searched, so they cannot be told apart from missing ones.
-export function createConnectionResolver({ store, env, workspaceId, userId = '', fetcher = fetch, log = console.error, refresher = defaultRefresher }) {
+export function createConnectionResolver({ store, workspaceId, userId = '', fetcher = fetch, log = console.error, refresher = defaultRefresher }) {
   const refuse = (status, error, extra) => ({ ok: false, status, error, ...extra });
   const safe = ({ id, provider, integration, label, account_ref, status, status_reason, scopes, expires_at, approval_signin }) => ({ id, provider, integration, label, account_ref, status, status_reason, scopes, expires_at, approval_signin });
   return {

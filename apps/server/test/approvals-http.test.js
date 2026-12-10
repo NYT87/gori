@@ -33,7 +33,7 @@ async function world(file) {
 }
 
 test('a held write answers 202 with a review link, runs nothing, and a replay shows the approval only', async () => {
-  const { store, ws, request, call, calls } = await world('http.sqlite');
+  const { store, ws, request, calls } = await world('http.sqlite');
   try {
     const res = await request();
     const body = await res.json();

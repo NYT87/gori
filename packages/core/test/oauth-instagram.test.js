@@ -10,6 +10,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const igStore = extra => fakeStore({ app: IG_APP, ...extra });
 const form = init => Object.fromEntries(new URLSearchParams(String(init.body)));
 const logger = () => { const lines = []; const log = line => lines.push(String(line)); log.lines = lines; return log; };
+// Deliberately past double precision, like the numeric user_id Instagram sends.
+// eslint-disable-next-line no-loss-of-precision
 const shortLived = (extra = {}) => jsonResponse({ access_token: 'short-1', user_id: 17841400000000001, permissions: 'instagram_business_basic,instagram_business_manage_insights', ...extra });
 const longLived = (extra = {}) => jsonResponse({ access_token: 'long-1', token_type: 'bearer', expires_in: 5183944, ...extra });
 const me = (body = { data: [{ user_id: '17841400000000001', username: 'gori.shop' }] }) => jsonResponse(body);

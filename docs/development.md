@@ -7,10 +7,15 @@ npm ci                       # install workspace links from the lockfile
 npm run dev                  # Node server with --watch, loads .env
 npm test                     # all workspace test suites (node --test)
 npm run check                # syntax check every entry point
+npm run lint                 # ESLint across every workspace
+npm run format               # rewrite JS files with Prettier
+npm run format:check         # report unformatted files without changing them
 npm test --workspace=@gorihq/storage
 ```
 
-No build step, bundler, formatter, or linter is configured. Use ES modules, two-space indentation, and descriptive names.
+No build step or bundler. Prettier formats every `.js` and `.mjs` file (`.prettierrc.json`: single quotes, two-space indentation, 80 columns) and ESLint (`eslint.config.js`) checks them; both are root dev dependencies, and CI fails on any lint error or unformatted file. ESLint also rejects `node:*` and `pg` imports in `packages/core/src`, `packages/integrations/src`, `apps/worker/src`, the storage modules the Worker loads and `gori.config.js`. Vendored files in `apps/dashboard/public/vendor/` are left alone. Use ES modules and descriptive names.
+
+The one-time reformat is listed in `.git-blame-ignore-revs`. To skip it in `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once; GitHub's blame view skips it already.
 
 ## Layout
 

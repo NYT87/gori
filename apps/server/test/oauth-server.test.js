@@ -169,7 +169,7 @@ test('a YouTube connection started from the dashboard returns to the YouTube pag
 });
 
 test('the result page says denied and failed in plain words and carries nothing from the request', async () => {
-  const { store, ws, call } = await world('denied.sqlite');
+  const { store, call } = await world('denied.sqlite');
   try {
     await configureGoogle(store);
     const { authorize_url } = await (await call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } })).json();

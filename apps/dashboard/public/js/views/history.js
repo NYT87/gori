@@ -2,7 +2,7 @@ import { h, icon } from '../dom.js';
 import { buildHash } from '../router.js';
 import { openSheet } from './dialog.js';
 import { emptyState, errorState } from './states.js';
-import { isAbortOrAuth, table, time } from './common.js';
+import { isAbortOrAuth, table } from './common.js';
 
 const RANGES = ['24h', '7d', '30d'];
 

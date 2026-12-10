@@ -66,7 +66,7 @@ test('approval sign-in is set, listed and audited', async t => {
 });
 
 test('required is refused on a write tool that cannot be approved', async t => {
-  const { store, ws, member, audits } = await setup(t);
+  const { store, ws, member } = await setup(t);
   // An OAuth connection whose provider has no forced sign-in: nobody can approve it.
   const fixture = { ...tools.find(tool => tool.id === 'kakao_search.search_places'), id: 'kakao_search.fixture_write', access: 'write', approval: 'none', connection: { provider: 'nobody' } };
   // A write on a saved key: workspace members approve it (#77).

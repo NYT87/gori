@@ -28,7 +28,6 @@ function oneOf(rest, patterns) {
 const id = pattern => value => typeof value === 'string' && pattern.test(value);
 const str = (max, min = 1) => value => typeof value === 'string' && value.length >= min && value.length <= max;
 const oneOfValues = values => value => values.includes(value);
-const optional = check => value => value === undefined || check(value);
 // Keys of `shape` are the fields: each must pass its check (a `required` one must be present). Extra keys, or none of `atLeastOne`, fail.
 function fields(shape, required, atLeastOne = false) {
   return rest => {

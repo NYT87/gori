@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { heatmapWeeks, mostUsedProvider, summarizeOverview } from '../public/js/overview-model.js';
 
 const day = (key, count, error, avg) => ({ key, count, success: count - error, error, avg_duration_ms: avg });
-const exec = (id, outcome) => ({ id, outcome, tool_id: 'kakao_search.search_places', started_at: `2026-11-2${id}T10:00:00.000Z` });
 const base = { byDay: [], byTool: [], executions: [], workspaces: { items: [], next_cursor: null } };
 
 test('totals, error rate and latency weighted by count', () => {

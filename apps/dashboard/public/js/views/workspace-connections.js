@@ -1,7 +1,6 @@
 import { h, icon } from '../dom.js';
-import { buildHash } from '../router.js';
 import { openDialog } from './dialog.js';
-import { badge, providerName, showFormError, table } from './common.js';
+import { badge, providerName, showFormError } from './common.js';
 import { infoTip } from './menu.js';
 
 // The results the OAuth callback hands back in ?oauth=, each shown once on the integration's page.

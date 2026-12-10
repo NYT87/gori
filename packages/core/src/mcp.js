@@ -9,7 +9,6 @@ import { approvalBody } from './approvals.js';
 // No sessions, no SSE. Authentication happens before this module runs (see app.js); it holds no auth or storage code.
 export const SERVER_VERSION = '1.1.0'; // x-release-please-version: release-please bumps it with package.json; a test keeps them equal
 export const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-const DEFAULT_VERSION = '2025-03-26'; // assumed when a client sends no MCP-Protocol-Version header
 const MAX_BODY_BYTES = 262144;
 const METHODS = ['initialize', 'ping', 'tools/list', 'tools/call'];
 
@@ -110,7 +109,7 @@ function instructionsFor(principal, custom) {
 }
 
 // The text of a tool error: always `<code>: <fixed sentence>`. Provider bodies, inputs and secrets never appear.
-export function toolErrorText({ error, status, quota, connections, retryAfter }, found) {
+export function toolErrorText({ error, quota, connections, retryAfter }, found) {
   // A custom tool's errors name its server, as the operator named it in the dashboard.
   const tool = found?.server ? { ...found, provider: found.server.name } : found;
   const writes = tool && accessOf(tool) === 'write';

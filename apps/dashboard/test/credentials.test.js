@@ -252,7 +252,7 @@ test('a save that worked but whose reload failed is not reported as a failed sav
 });
 
 test('a saved key row has Rename in its menu; the box has no + Connect, and the own-key row opens the consent card', async () => {
-  const { app, document, window, state } = setup({}, { provider: 'kakao_search' });
+  const { app, document } = setup({}, { provider: 'kakao_search' });
   await app.start();
   const section = await waitFor(() => document.querySelector('[data-section=key-connections]'), 'section');
   assert.ok(section.querySelector('[data-menu=credential] [data-action=rename]'));

@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSqliteStore } from '../src/sqlite.js';
 import { createD1Store } from '../src/d1.js';
-import { loadMigrations } from '../src/migrations.js';
 import { generateKey, parseKeyRing } from '../src/crypto.js';
 import { d1Binding } from './d1-double.js';
 

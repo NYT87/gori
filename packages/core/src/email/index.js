@@ -16,7 +16,7 @@ export function createMailer(env, { fetcher = fetch, log = console.error } = {})
         const res = await adapter(message, { env, fetcher });
         if (res.ok) return true;
         status = res.status;
-      } catch {}
+      } catch { /* network error: logged below with status=network */ }
       log(`email_failed provider=${provider} status=${status}`);
       return false;
     },

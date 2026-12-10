@@ -178,7 +178,6 @@ const COMMENT = 'Ugx1234567890abcdef';
 const sent = (fetcher, index = 0) => ({ method: fetcher.calls[index].init.method, path: url(fetcher, index).pathname.replace('/youtube/v3/', ''), params: Object.fromEntries(url(fetcher, index).searchParams),
   body: fetcher.calls[index].init.body === undefined ? undefined : JSON.parse(fetcher.calls[index].init.body) });
 const empty = () => new Response(null, { status: 204 });
-const FORCE_SSL = 'https://www.googleapis.com/auth/youtube.force-ssl';
 
 test('write parsers accept valid input, default privacy to private, and reject bad input', () => {
   const parse = (id, input) => parseYoutubeInput(id, input)?.input ?? null;

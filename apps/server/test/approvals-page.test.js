@@ -307,7 +307,7 @@ test('a run that throws after approval stays approved with internal_error, never
 });
 
 test('a store failure after approval but before the run fails it with internal_error and sends nothing', async () => {
-  const { store, ws, hold, approve, callback, poll, kakao } = await world('prerun.sqlite');
+  const { store, hold, approve, callback, poll, kakao } = await world('prerun.sqlite');
   try {
     const { id, token } = await hold();
     const redirect = await approve(id, token);
