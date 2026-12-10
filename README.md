@@ -202,7 +202,7 @@ For local Workers development, copy `.dev.vars.example` to `.dev.vars` (ignored)
 - `docs/`: [connecting agents](docs/agents.md), [architecture and roadmap](docs/architecture.md), [HTTP API](docs/api.md), [configuration reference](docs/configuration.md), [operations](docs/operations.md), and the [development guide](docs/development.md).
 - Root `gori.config.js`: the startup config (the integrations and their access). Root `Dockerfile` and `wrangler.jsonc`: deployment configuration.
 
-Run commands from the repository root. `npm ci` installs workspace links from the lockfile; `npm test` and `npm run check` run checks across workspaces. To target one package, use `npm test --workspace=@gorihq/core`. Root `npm run dev` and `npm start` load the root `.env` file and run the Node app.
+Run commands from the repository root. `npm ci` installs workspace links from the lockfile; `npm test`, `npm run check`, `npm run lint` and `npm run format:check` run checks across workspaces. To target one package, use `npm test --workspace=@gorihq/core`. Root `npm run dev` and `npm start` load the root `.env` file and run the Node app.
 
 Both apps import `@gorihq/core` through its public exports. Keep shared code independent of deployment apps. The dashboard lives in `apps/dashboard` (plain static files, English with Korean localization). Usage and billing modules will be separated when implemented, without requiring separate deployments.
 
@@ -216,7 +216,7 @@ Use ES modules, two-space indentation, and descriptive names. Keep provider call
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run check` and `npm test` against PostgreSQL 18 on every push to `main` and every pull request, forks included.
+CI (`.github/workflows/ci.yml`) runs two jobs on every push to `main` and every pull request, forks included: `lint` (`npm run lint` and `npm run format:check`) and `test` (`npm run check` and `npm test` against PostgreSQL 18). A repository ruleset on `main` requires a pull request with both checks passing and blocks direct and force pushes. Release-please's pull requests get no CI run (they are opened with the workflow's own token), so a repository admin merges them with the ruleset's pull-request bypass.
 
 Every package has its own semver version, all starting at 1.0.0. `.github/workflows/release.yml` runs release-please on every push to `main`; the npm and Docker jobs run only when that push created a release, that is the merge of a release pull request:
 

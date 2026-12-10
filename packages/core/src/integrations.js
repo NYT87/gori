@@ -9,11 +9,16 @@ import { baseScopesOf } from './oauth/providers.js';
 
 export { integrations };
 
-export const isIntegration = id => typeof id === 'string' && Object.hasOwn(integrations, id);
+export const isIntegration = (id) =>
+  typeof id === 'string' && Object.hasOwn(integrations, id);
 // The OAuth provider an oauth integration connects through: the one it borrows, else its own id. null for any other kind.
-export const oauthProviderOf = id => (isIntegration(id) && integrations[id].kind === 'oauth' ? integrations[id].provider ?? id : null);
+export const oauthProviderOf = (id) =>
+  isIntegration(id) && integrations[id].kind === 'oauth'
+    ? (integrations[id].provider ?? id)
+    : null;
 // The integrations whose accounts are connected through this OAuth provider (google: gmail and youtube).
-export const integrationsUsing = provider => Object.keys(integrations).filter(id => oauthProviderOf(id) === provider);
+export const integrationsUsing = (provider) =>
+  Object.keys(integrations).filter((id) => oauthProviderOf(id) === provider);
 
 // The permissions an integration's connection may hold: the scopes its tools need. A provider that serves one integration (kakao,
 // naver, instagram) keeps its whole allowed list instead, so its default request stays the app's list (Kakao's profile_image is no
@@ -21,26 +26,36 @@ export const integrationsUsing = provider => Object.keys(integrations).filter(id
 export function integrationScopes(id) {
   const provider = oauthProviderOf(id);
   if (!provider) return [];
-  const own = integrationsUsing(provider).length === 1
-    ? oauthProviders[provider].allowedScopes.filter(scope => !baseScopesOf(provider).includes(scope))
-    : tools.filter(tool => tool.provider === id && tool.connection?.scope).flatMap(tool => [tool.connection.scope].flat());
+  const own =
+    integrationsUsing(provider).length === 1
+      ? oauthProviders[provider].allowedScopes.filter(
+          (scope) => !baseScopesOf(provider).includes(scope),
+        )
+      : tools
+          .filter((tool) => tool.provider === id && tool.connection?.scope)
+          .flatMap((tool) => [tool.connection.scope].flat());
   return [...new Set(own)].sort();
 }
 
 // The integration's permissions the configured OAuth app grants.
-export const connectableScopes = (id, appScopes) => integrationScopes(id).filter(scope => appScopes.includes(scope));
+export const connectableScopes = (id, appScopes) =>
+  integrationScopes(id).filter((scope) => appScopes.includes(scope));
 
 // Drops scopes outside the integration's base and own permissions (a Google grant can carry another integration's). mcp: unchanged.
 export function clipScopes(id, scopes) {
   if (id === 'mcp') return scopes;
   const provider = oauthProviderOf(id);
-  const keep = new Set([...(provider ? baseScopesOf(provider) : []), ...integrationScopes(id)]);
-  return scopes.filter(scope => keep.has(scope));
+  const keep = new Set([
+    ...(provider ? baseScopesOf(provider) : []),
+    ...integrationScopes(id),
+  ]);
+  return scopes.filter((scope) => keep.has(scope));
 }
 
 // The integration and provider a connection name stands for: an oauth integration id, or 'mcp:<server>'. null otherwise ('google').
 export function connectionTarget(name) {
-  if (typeof name === 'string' && name.startsWith('mcp:')) return { integration: 'mcp', provider: name };
+  if (typeof name === 'string' && name.startsWith('mcp:'))
+    return { integration: 'mcp', provider: name };
   const provider = oauthProviderOf(name);
   return provider ? { integration: name, provider } : null;
 }
@@ -50,7 +65,20 @@ export function connectionTarget(name) {
 // (Naver, custom MCP servers).
 export function narrowScopes(id, held, requested) {
   const own = integrationScopes(id);
-  if (!own.length || !Array.isArray(requested) || !requested.every(scope => typeof scope === 'string' && held.includes(scope)) || !requested.some(scope => own.includes(scope))) return null;
+  if (
+    !own.length ||
+    !Array.isArray(requested) ||
+    !requested.every(
+      (scope) => typeof scope === 'string' && held.includes(scope),
+    ) ||
+    !requested.some((scope) => own.includes(scope))
+  )
+    return null;
   const base = baseScopesOf(oauthProviderOf(id));
-  return [...new Set([...held.filter(scope => base.includes(scope)), ...clipScopes(id, requested)])];
+  return [
+    ...new Set([
+      ...held.filter((scope) => base.includes(scope)),
+      ...clipScopes(id, requested),
+    ]),
+  ];
 }
