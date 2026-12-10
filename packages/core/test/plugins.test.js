@@ -530,7 +530,7 @@ test("background: a plugin's task runs after core's, and its failure is logged a
   assert.ok(report.approvals && report.webhooks);
   assert.deepEqual(
     Object.keys(await runBackgroundTasks({ store, log: () => {} })).sort(),
-    ['approvals', 'daily', 'webhooks'],
+    ['approvals', 'daily', 'triggers', 'webhooks'],
   );
 });
 

@@ -525,6 +525,8 @@ export default {
   'webhook.event.approval.failed': 'Approved run failed',
   'webhook.event.approval.denied': 'Approval denied',
   'webhook.event.approval.expired': 'Approval expired',
+  'webhook.event.trigger.fired': 'Trigger fired',
+  'webhook.event.trigger.disabled': 'Trigger disabled',
   'webhook.enabled': 'Send events',
   'webhook.secret.title': 'Copy your signing secret',
   'webhook.secret.warning':

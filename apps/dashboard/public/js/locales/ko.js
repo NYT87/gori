@@ -523,6 +523,8 @@ export default {
   'webhook.event.approval.failed': '승인된 실행 실패',
   'webhook.event.approval.denied': '승인 거부됨',
   'webhook.event.approval.expired': '승인 만료됨',
+  'webhook.event.trigger.fired': '트리거 실행됨',
+  'webhook.event.trigger.disabled': '트리거 비활성화됨',
   'webhook.enabled': '이벤트 보내기',
   'webhook.secret.title': '서명 비밀값을 복사하세요',
   'webhook.secret.warning':

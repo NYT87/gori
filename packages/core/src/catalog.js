@@ -46,7 +46,17 @@ export let integrationInfo = { integrations: {}, oauth_providers: {} };
 // The integrations every workspace and the operator key may use: the config's public ones, sorted.
 export let publicIntegrations = Object.freeze(['mcp']);
 let runners = new Map();
+let triggers = new Map();
 let installed;
+
+// Marks an integration as one of Gori's own (@gorihq/integrations). Only those may declare `triggers`: polling triggers (#13) are
+// internal, not part of the integration contract, and may change in any release. A trigger is { id: '<integration id>.<event>',
+// config (object schema), parse(config) -> validated config | null, cost(config) -> provider requests per poll,
+// poll({ config, cursor, secrets | token, fetch, now }) -> { cursor (a non-empty string, also on the first poll), events: [ids only] }
+// | { error } }. See triggers.js.
+export const BUILT_IN = Symbol.for('gori.built_in');
+// A trigger by id, with its integration's id, kind and OAuth provider added; undefined when no installed integration declares it.
+export const triggerOf = (id) => triggers.get(id);
 
 // A built-in tool's { parse, run }, by tool id.
 export const runnerOf = (id) => runners.get(id);
@@ -65,6 +75,7 @@ export function useIntegrations(config) {
     oauthProviders,
     providers,
     runners,
+    triggers,
     info: integrationInfo,
     publicIntegrations,
   } = built);
@@ -287,6 +298,7 @@ function buildCatalog(config) {
   const open = mcp === 'public' ? ['mcp'] : [];
   const tools = [];
   const runners = new Map();
+  const triggers = new Map();
   const integrations = {};
   const oauthProviders = {};
   const sources = new Map(); // OAuth provider id -> the object that defined it
@@ -457,11 +469,48 @@ function buildCatalog(config) {
         outputSchema: output,
       });
     }
+    if (integration.triggers !== undefined) {
+      check(
+        integration[BUILT_IN] === true,
+        where,
+        'triggers are internal to built-in integrations',
+      );
+      check(
+        Array.isArray(integration.triggers),
+        where,
+        'triggers must be an array',
+      );
+      for (const trigger of integration.triggers) {
+        const at = `Trigger ${String(trigger?.id)}`;
+        check(
+          isObject(trigger) &&
+            typeof trigger.id === 'string' &&
+            trigger.id.startsWith(`${id}.`) &&
+            ID.test(trigger.id.slice(id.length + 1)),
+          at,
+          `id must be ${id}.<event>`,
+        );
+        check(!triggers.has(trigger.id), at, 'duplicate trigger id');
+        check(
+          isObject(trigger.config) &&
+            ['parse', 'cost', 'poll'].every(
+              (key) => typeof trigger[key] === 'function',
+            ),
+          at,
+          'needs config (an object schema), parse, cost and poll',
+        );
+        triggers.set(
+          trigger.id,
+          Object.freeze({ ...trigger, integration: id, kind, provider }),
+        );
+      }
+    }
   }
   integrations.mcp = Object.freeze({ kind: 'custom_mcp' });
   return {
     tools,
     runners,
+    triggers,
     integrations: Object.freeze(integrations),
     oauthProviders: Object.freeze(oauthProviders),
     providers,

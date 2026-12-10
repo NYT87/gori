@@ -193,6 +193,8 @@ A workspace can have one webhook: an `https` URL that Gori sends signed events t
 | `approval.failed` | An approved write never reached the provider (`error` is the refusal's code). |
 | `approval.denied` | The owner denied the approval. |
 | `approval.expired` | The approval reached its 15 minutes without a decision. |
+| `trigger.fired` | A [trigger](operations.md#triggers) found a new item, for example a new OpenDART filing. One event per item. |
+| `trigger.disabled` | A trigger instance was turned off because its key or connection is gone or expired, its integration is no longer available to the workspace, or its config is no longer valid. |
 | `webhook.test` | Sent only by the test action. It cannot be subscribed to. |
 
 The body is JSON:
@@ -205,6 +207,7 @@ The body is JSON:
 
 - `connection.*`: `workspace_id`, `connection_id`, `provider`, `integration`, `user_id` (`""` for a workspace account), `label`, `status`, and `status_reason` when set (for example `oauth_app_changed`). Never `account_ref`.
 - `approval.*`: `workspace_id`, `approval_id`, `tool_id`, `user_id`, `status`, and when present `execution_id`, `http_status` and `error`. These are the facts [`GET /v1/approvals/{id}`](#get-v1approvalsid) returns plus `user_id` and `http_status`, which is sent on every settled run that produced one (a successful 200 too).
+- `trigger.*`: `workspace_id`, `trigger_instance_id`, `trigger_id` (for example `dart.new_disclosures`) and `user_id`. `trigger.fired` adds `event`, the item's ids only (for `dart.new_disclosures`, `rcept_no` and `corp_code`: read the filing with `dart.list_disclosures`); `trigger.disabled` adds `status` (`disabled`) and `status_reason` (`connection_not_found`, `connection_expired`, `provider_not_configured`, `trigger_unavailable`, `config_invalid`, ...). Delivery is at least once: dedupe `trigger.fired` on the event's ids.
 - `webhook.test`: `workspace_id` only.
 
 ### Signing
