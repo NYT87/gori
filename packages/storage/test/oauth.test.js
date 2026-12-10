@@ -8,6 +8,7 @@ import { openSqliteStore } from '../src/sqlite.js';
 import { createD1Store } from '../src/d1.js';
 import { d1Binding } from './d1-double.js';
 import { generateKey, parseKeyRing, CredentialUnavailableError } from '../src/crypto.js';
+import { loadMigrations } from '../src/migrations.js';
 
 // The same contract runs on SQLite and on the D1 API double (real SQLite behind the D1 interface).
 // Each fixture gives the store, a raw SQL helper on the same database, and reopen(ring) for key rotation.
@@ -24,6 +25,29 @@ function sqliteFixture(keyRing) {
   return { store, raw: (sql, values = []) => side.prepare(sql).all(...values), reopen: ring => openSqliteStore(path, { keyRing: ring }) };
 }
 const adapters = { sqlite: sqliteFixture, d1: d1Fixture };
+// A database with only 0001 applied: `seed(db)` writes rows into it, then the rest of the migrations apply as each runtime would apply them.
+const [initial, ...later] = loadMigrations();
+const legacy = {
+  sqlite: async (keyRing, seed) => {
+    const path = join(mkdtempSync(join(tmpdir(), 'gori-oauth-')), 'gori.sqlite');
+    const db = new DatabaseSync(path);
+    db.exec('PRAGMA synchronous = OFF'); // test-only: skip an fsync per statement while building the old database
+    db.exec(initial.sql);
+    db.exec('CREATE TABLE gori_migrations (name TEXT PRIMARY KEY, checksum TEXT NOT NULL)');
+    db.prepare('INSERT INTO gori_migrations (name, checksum) VALUES (?, ?)').run(initial.name, initial.checksum);
+    await seed(db);
+    db.close();
+    return openSqliteStore(path, { keyRing });
+  },
+  d1: async (keyRing, seed) => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec(initial.sql);
+    await seed(db);
+    for (const migration of later) db.exec(migration.sql);
+    return createD1Store(d1Binding({ db }), { keyRing });
+  },
+};
 const tokens = (n = 1) => ({ accessToken: `access-${n}`, refreshToken: `refresh-${n}`, expiresAt: '2030-01-01T00:00:00.000Z' });
 
 for (const [name, open] of Object.entries(adapters)) {
@@ -34,7 +58,7 @@ for (const [name, open] of Object.entries(adapters)) {
     return { store, ws, raw, reopen };
   };
   const connect = (store, ws, extra = {}) => store.upsertConnection({
-    workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: ['openid', 'email'], tokens: tokens(), ...extra });
+    workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: ['openid', 'email'], tokens: tokens(), ...extra });
 
   test(`${name}: provider app round trip`, async () => {
     const { store } = await fresh();
@@ -62,7 +86,7 @@ for (const [name, open] of Object.entries(adapters)) {
     const { store, ws } = await fresh();
     const base = { workspaceId: ws.id, provider: 'google', label: 'work', verifier: 'v-secret' };
     await store.createOAuthState({ ...base, stateHash: 'h1', expiresAt: '2030-01-01T00:00:00.000Z' });
-    assert.deepEqual(await store.consumeOAuthState('h1', '2029-01-01T00:00:00.000Z'), { workspaceId: ws.id, provider: 'google', label: 'work', verifier: 'v-secret', source: 'api', connectionId: null, oauthApp: null, oauthClientId: null, purpose: null, approvalId: null });
+    assert.deepEqual(await store.consumeOAuthState('h1', '2029-01-01T00:00:00.000Z'), { workspaceId: ws.id, provider: 'google', label: 'work', verifier: 'v-secret', source: 'api', connectionId: null, oauthApp: null, oauthClientId: null, purpose: null, approvalId: null, integration: null, scopes: [] });
     await store.createOAuthState({ ...base, stateHash: 'h3', source: 'dashboard', expiresAt: '2030-01-01T00:00:00.000Z' });
     assert.equal((await store.consumeOAuthState('h3', '2029-01-01T00:00:00.000Z')).source, 'dashboard');
     await store.createOAuthState({ ...base, stateHash: 'h5', source: 'member', expiresAt: '2030-01-01T00:00:00.000Z' });
@@ -196,10 +220,10 @@ for (const [name, open] of Object.entries(adapters)) {
 
   // End users (#31): pending rows, per-user uniqueness, copies across workspaces.
   const iso = offsetMs => new Date(Date.now() + offsetMs).toISOString();
-  const pending = (store, ws, userId = 'u1', extra = {}) => store.createPendingConnection({ workspaceId: ws.id, userId, provider: 'google', requestedLabel: null, expiresAt: iso(600000), ...extra });
+  const pending = (store, ws, userId = 'u1', extra = {}) => store.createPendingConnection({ workspaceId: ws.id, userId, provider: 'google', integration: 'gmail', requestedLabel: null, expiresAt: iso(600000), ...extra });
   const activate = async (store, ws, id, userId = 'u1', accountRef = 'me@example.com', base = 'work') => store.activateConnection({
     workspaceId: ws.id, connectionId: id, accountRef, scopes: ['openid', 'email'], tokens: tokens(),
-    label: await store.chooseLabel({ workspaceId: ws.id, userId, provider: 'google', base }) });
+    label: await store.chooseLabel({ workspaceId: ws.id, userId, provider: 'google', integration: 'gmail', base }) });
 
   test(`${name}: a pending connection is listed, reported expired when due, and pruned after a day`, async () => {
     const { store, ws } = await fresh();
@@ -223,8 +247,8 @@ for (const [name, open] of Object.entries(adapters)) {
     const row = await store.getConnectionSummary(ws.id, id);
     assert.deepEqual([row.status, row.expires_at, row.account_ref, row.label], ['active', null, 'me@example.com', 'work']);
     assert.deepEqual((await store.getConnection(ws.id, id)).tokens, tokens());
-    assert.deepEqual(await store.findConnectionByAccount({ workspaceId: ws.id, userId: 'u1', provider: 'google', accountRef: 'me@example.com' }), { id, label: 'work' });
-    assert.equal(await store.findConnectionByAccount({ workspaceId: ws.id, userId: 'u2', provider: 'google', accountRef: 'me@example.com' }), null);
+    assert.deepEqual(await store.findConnectionByAccount({ workspaceId: ws.id, userId: 'u1', provider: 'google', integration: 'gmail', accountRef: 'me@example.com' }), { id, label: 'work' });
+    assert.equal(await store.findConnectionByAccount({ workspaceId: ws.id, userId: 'u2', provider: 'google', integration: 'gmail', accountRef: 'me@example.com' }), null);
     const other = await pending(store, ws);
     await store.failConnection(ws.id, other.id, 'denied');
     const failed = await store.getConnectionSummary(ws.id, other.id);
@@ -243,8 +267,8 @@ for (const [name, open] of Object.entries(adapters)) {
     const { store, ws } = await fresh();
     await activate(store, ws, (await pending(store, ws, 'u1')).id, 'u1');
     await activate(store, ws, (await pending(store, ws, 'u2')).id, 'u2');
-    assert.equal(await store.chooseLabel({ workspaceId: ws.id, userId: 'u1', provider: 'google', base: 'work' }), 'work 2');
-    assert.equal(await store.chooseLabel({ workspaceId: ws.id, userId: 'u3', provider: 'google', base: 'work' }), 'work');
+    assert.equal(await store.chooseLabel({ workspaceId: ws.id, userId: 'u1', provider: 'google', integration: 'gmail', base: 'work' }), 'work 2');
+    assert.equal(await store.chooseLabel({ workspaceId: ws.id, userId: 'u3', provider: 'google', integration: 'gmail', base: 'work' }), 'work');
     assert.deepEqual((await store.listConnections(ws.id)).map(row => [row.user_id, row.label]).sort(), [['u1', 'work'], ['u2', 'work']]);
   });
 
@@ -288,6 +312,80 @@ for (const [name, open] of Object.entries(adapters)) {
     assert.deepEqual([row.id, row.user_id, row.status], [id, '', 'active']);
     assert.deepEqual(await store.listConnections(ws.id, { userId: 'u1' }), []);
   });
+
+  // Per-integration connections (migration 0002).
+  test(`${name}: migration 0002 assigns integrations to existing connections`, async () => {
+    const keyRing = await parseKeyRing(`k1:${generateKey()}`);
+    const g = 'https://www.googleapis.com/auth/';
+    const rows = [
+      ['c1', 'google', `${g}gmail.readonly ${g}youtube.readonly`],
+      ['c2', 'google', `${g}youtube.readonly`],
+      ['c3', 'google', 'openid email'],
+      ['c4', 'kakao', 'profile'],
+      ['c5', 'mcp:srv1', ''],
+    ];
+    const store = await legacy[name](keyRing, async db => {
+      db.prepare("INSERT INTO workspaces (id, name, created_at) VALUES ('w1', 'Acme', '2026-01-01T00:00:00.000Z')").run();
+      for (const [id, provider, scopes] of rows) {
+        const sealed = await keyRing.encrypt(JSON.stringify(tokens()), `gori:oauth_connections:v1:w1:${id}`);
+        db.prepare(`INSERT INTO oauth_connections (id, workspace_id, provider, label, account_ref, status, scopes, key_id, tokens_ciphertext, created_at, updated_at)
+          VALUES (?, 'w1', ?, ?, ?, 'active', ?, ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`).run(id, provider, id, `${id}@example.com`, scopes, sealed.keyId, sealed.ciphertext);
+      }
+    });
+    const listed = await store.listConnections('w1');
+    assert.deepEqual(listed.map(row => [row.id, row.integration, row.scopes.join(' ')]).sort(),
+      rows.map(([id, , scopes], i) => [id, ['gmail', 'youtube', 'gmail', 'kakao', 'mcp'][i], scopes]));
+    const row = await store.getConnection('w1', 'c2');
+    assert.equal(row.integration, 'youtube');
+    assert.deepEqual(row.tokens, tokens());
+  });
+
+  test(`${name}: one account can be connected once per integration`, async () => {
+    const { store, ws } = await fresh();
+    const gmail = await connect(store, ws);
+    const youtube = await connect(store, ws, { integration: 'youtube' });
+    assert.notEqual(gmail.id, youtube.id);
+    assert.deepEqual([gmail.reconnected, youtube.reconnected, youtube.label], [false, false, 'work']);
+    assert.equal((await connect(store, ws, { integration: 'youtube', tokens: tokens(2) })).id, youtube.id);
+    assert.equal((await store.getConnectionSummary(ws.id, youtube.id)).integration, 'youtube');
+    assert.deepEqual(await store.findConnectionByAccount({ workspaceId: ws.id, userId: '', provider: 'google', integration: 'youtube', accountRef: 'a@example.com' }), { id: youtube.id, label: 'work' });
+    assert.equal(await store.countAccountCopies({ provider: 'google', accountRef: 'a@example.com', exceptId: gmail.id }), 1);
+  });
+
+  test(`${name}: labels are unique per integration`, async () => {
+    const { store, ws } = await fresh();
+    await activate(store, ws, (await pending(store, ws)).id);
+    const choose = integration => store.chooseLabel({ workspaceId: ws.id, userId: 'u1', provider: 'google', integration, base: 'work' });
+    assert.deepEqual([await choose('gmail'), await choose('youtube')], ['work 2', 'work']);
+    const yt = await pending(store, ws, 'u1', { integration: 'youtube' });
+    assert.equal((await store.getConnectionSummary(ws.id, yt.id)).integration, 'youtube');
+    const other = await connect(store, ws, { accountRef: 'b@example.com', label: 'home', integration: 'youtube' });
+    assert.deepEqual(await store.renameConnection(ws.id, other.id, 'work'), { previous: 'home' });
+    const second = await connect(store, ws, { accountRef: 'c@example.com', label: 'x', integration: 'youtube' });
+    await assert.rejects(() => store.renameConnection(ws.id, second.id, 'work'), /Label already used/);
+  });
+
+  test(`${name}: oauth state carries integration and scopes`, async () => {
+    const { store, ws } = await fresh();
+    const scopes = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'];
+    await store.createOAuthState({ workspaceId: ws.id, provider: 'google', label: 'w', verifier: 'v', expiresAt: iso(600000), stateHash: 'i1', integration: 'gmail', scopes });
+    const state = await store.consumeOAuthState('i1', iso(0));
+    assert.deepEqual([state.integration, state.scopes], ['gmail', scopes]);
+  });
+
+  test(`${name}: narrowConnectionScopes replaces the scopes`, async () => {
+    const { store, ws } = await fresh();
+    const c = await connect(store, ws, { scopes: ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'] });
+    const before = (await store.getConnectionSummary(ws.id, c.id)).updated_at;
+    await new Promise(resolve => setTimeout(resolve, 2));
+    assert.equal(await store.narrowConnectionScopes({ workspaceId: ws.id, connectionId: c.id, scopes: ['openid'] }), true);
+    const row = await store.getConnection(ws.id, c.id);
+    assert.deepEqual(row.scopes, ['openid']);
+    assert.ok(row.updated_at > before);
+    assert.equal(row.tokens.accessToken, 'access-1');
+    const other = await store.createWorkspace('Other');
+    assert.equal(await store.narrowConnectionScopes({ workspaceId: other.id, connectionId: c.id, scopes: [] }), false);
+  });
 }
 
 test('provider secret is bound to its provider', async () => {
@@ -301,7 +399,7 @@ test('the verifier and tokens are not readable in the raw tables', async () => {
   const { store, raw } = sqliteFixture(await parseKeyRing(`k1:${generateKey()}`));
   const ws = await store.createWorkspace('Acme');
   await store.createOAuthState({ stateHash: 'h', workspaceId: ws.id, provider: 'google', label: 'w', verifier: 'plain-verifier', expiresAt: '2030-01-01T00:00:00.000Z' });
-  await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'w', accountRef: 'a', scopes: [], tokens: tokens() });
+  await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'w', accountRef: 'a', scopes: [], tokens: tokens() });
   const dump = JSON.stringify([raw('SELECT * FROM oauth_states'), raw('SELECT * FROM oauth_connections')]);
   assert.ok(!dump.includes('plain-verifier') && !dump.includes('access-1') && !dump.includes('refresh-1'));
 });

@@ -30,7 +30,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
   const fresh = async () => {
     const fx = open(await parseKeyRing(`k1:${generateKey()}`));
     const w = await fx.store.createWorkspace('Acme');
-    const conn = await fx.store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
+    const conn = await fx.store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
     const make = (extra = {}) => fx.store.createApproval({ workspaceId: w.id, userId: 'u1', apiKeyId: 'k1', toolId: 'gmail.send', connectionId: conn.id, input: INPUT,
       idempotencyKey: 'idem', fingerprint: 'fp', ttlMs: 15 * 60 * 1000, ...extra });
     return { ...fx, w, conn, make };
@@ -152,7 +152,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
     try {
       assert.equal((await store.getConnectionSummary(w.id, conn.id)).approval_signin, 'restricted');
       assert.equal(await store.setConnectionApprovalSignin(w.id, conn.id, 'quick'), 'restricted');
-      const again = await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
+      const again = await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
       assert.equal(again.reconnected, true);
       assert.equal((await store.getConnectionSummary(w.id, conn.id)).approval_signin, 'quick');
       assert.equal((await store.getConnection(w.id, conn.id)).approval_signin, 'quick');

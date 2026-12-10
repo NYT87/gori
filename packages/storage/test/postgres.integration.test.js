@@ -183,7 +183,7 @@ test('live PostgreSQL: approvals seal, settle once, keep approval sign-in and ca
     store = await openPostgresStore({ connectionString, options: `-c search_path=${schema}` }, { keyRing: await parseKeyRing(`k1:${generateKey()}`) });
     const w = await store.createWorkspace('A');
     const tokens = { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' };
-    const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
+    const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
     const made = await store.createApproval({ workspaceId: w.id, userId: 'u1', apiKeyId: 'k1', toolId: 'gmail.send', connectionId: conn.id, input: { body: 'secret-body-text' },
       idempotencyKey: 'i', fingerprint: 'f', ttlMs: 900000 });
     const raw = await admin.query(`SELECT input_ciphertext FROM ${schema}.approvals WHERE id = $1`, [made.id]);
@@ -199,7 +199,7 @@ test('live PostgreSQL: approvals seal, settle once, keep approval sign-in and ca
     assert.deepEqual((await store.listApprovals(w.id)).map(row => [row.id, row.accountRef, row.decidedBy]), [[member.id, null, 'usr_1']]);
     assert.equal(await store.setToolPolicy(w.id, 'gmail.send', 'required'), null);
     assert.equal(await store.setConnectionApprovalSignin(w.id, conn.id, 'quick'), 'restricted');
-    await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
+    await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
     assert.equal((await store.getConnectionSummary(w.id, conn.id)).approval_signin, 'quick');
     await admin.query(`DELETE FROM ${schema}.workspaces WHERE id = $1`, [w.id]);
     assert.equal((await admin.query(`SELECT 1 FROM ${schema}.approvals`)).rowCount, 0);

@@ -168,7 +168,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
   test(`${name}: expired approvals are listed for the sweep, stale connections are pruned everywhere, daily runs are claimed once`, async () => {
     const { store, w, raw, cleanup } = await fresh();
     try {
-      const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
+      const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: ['openid'], tokens });
       const make = () => store.createApproval({ workspaceId: w.id, userId: 'u1', apiKeyId: 'k1', toolId: 'gmail.send', connectionId: conn.id, input: {}, idempotencyKey: 'i', fingerprint: 'f', ttlMs: 60000 });
       const due = await make();
       await make();
@@ -177,7 +177,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
       assert.deepEqual(expired.map(row => [row.id, row.workspaceId, row.status]), [[due.id, w.id, 'pending']]);
 
       const other = await store.createWorkspace('Other');
-      for (const workspace of [w, other]) await store.createPendingConnection({ workspaceId: workspace.id, userId: '', provider: 'google', expiresAt: iso(Date.now()) });
+      for (const workspace of [w, other]) await store.createPendingConnection({ workspaceId: workspace.id, userId: '', provider: 'google', integration: 'gmail', expiresAt: iso(Date.now()) });
       assert.equal(await store.pruneAllStaleConnections(iso(Date.now() + 1000)), 2);
       assert.equal((await store.listConnections(w.id)).length, 1);
 
@@ -191,7 +191,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
     const { store, w, cleanup } = await fresh();
     try {
       await store.setWorkspaceOAuthApp(w.id, 'google', { clientId: 'one', clientSecret: 's', scopes: [] });
-      const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
+      const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
       const changedApp = await store.setWorkspaceOAuthApp(w.id, 'google', { clientId: 'two', scopes: [] });
       assert.deepEqual([changedApp.reconnect, changedApp.expired], [1, [conn.id]]);
       assert.deepEqual(await store.deleteWorkspaceOAuthApp(w.id, 'google'), { reconnect: 0, expired: [] });
@@ -203,7 +203,7 @@ for (const [name, open] of [['SQLite', sqliteFixture], ['D1 contract', d1Fixture
     const prepare = DatabaseSync.prototype.prepare;
     try {
       await store.setWorkspaceOAuthApp(w.id, 'google', { clientId: 'one', clientSecret: 's', scopes: [] });
-      const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
+      const conn = await store.upsertConnection({ workspaceId: w.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
       // The reconnect lands between the store reading the connections to expire and moving each one.
       let reconnected = false;
       DatabaseSync.prototype.prepare = function (sql) {

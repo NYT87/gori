@@ -110,7 +110,7 @@ test('OAuth admin actions audit their documented details and never a secret', as
   const ws = await admin.createWorkspace('Acme');
   await admin.setOAuthProvider('google', { clientId: 'cid', clientSecret: 'top-secret-value', scopes: ['openid', 'email'], enabled: true });
   await admin.setOAuthProvider('google', { clientId: 'cid', scopes: ['openid'], enabled: false });
-  const c = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'work', accountRef: 'a@example.com', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  const c = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   await admin.renameConnection(ws.id, c.id, 'office');
   await admin.deleteConnection(ws.id, c.id);
   await admin.deleteOAuthProvider('google');
@@ -156,7 +156,7 @@ test('workspace OAuth app actions audit client id, scopes and reconnect count, n
   const { store, admin } = await fixture();
   const ws = await admin.createWorkspace('Acme');
   await admin.setWorkspaceOAuthApp(ws.id, 'google', { clientId: 'c1', clientSecret: 'APP-SECRET', scopes: ['openid'] });
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', label: 'a', accountRef: 'a@x', scopes: ['openid'], tokens: { accessToken: 'a', refreshToken: 'r' }, oauthApp: 'workspace', oauthClientId: 'c1' });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'a', accountRef: 'a@x', scopes: ['openid'], tokens: { accessToken: 'a', refreshToken: 'r' }, oauthApp: 'workspace', oauthClientId: 'c1' });
   assert.deepEqual(await admin.setWorkspaceOAuthApp(ws.id, 'google', { clientId: 'c2', scopes: ['openid'] }), { previous: { client_id: 'c1' }, reconnect: 1, expired: [conn.id] });
   assert.deepEqual(await admin.deleteWorkspaceOAuthApp(ws.id, 'google'), { reconnect: 0, expired: [] });
   assert.equal(await admin.deleteWorkspaceOAuthApp(ws.id, 'google'), null);
