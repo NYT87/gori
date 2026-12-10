@@ -65,3 +65,12 @@ section { padding-block: 88px; border-top: 1px solid var(--border); }
 .doc-card:hover { border-color: var(--border-strong); }
 .doc-card strong { font-size: 18px; font-weight: 600; }
 .doc-card span { color: var(--fg-muted); font-size: 15px; }
+
+/* Theme icon from the first paint: sun in dark, moon in light. client.js only keeps the aria-label in step. */
+svg[data-theme-icon='light'] { display: none; }
+html[data-theme='light'] svg[data-theme-icon='dark'] { display: none; }
+html[data-theme='light'] svg[data-theme-icon='light'] { display: inline; }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) svg[data-theme-icon='dark'] { display: none; }
+  html:not([data-theme]) svg[data-theme-icon='light'] { display: inline; }
+}

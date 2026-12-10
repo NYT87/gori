@@ -4,7 +4,13 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from '../src/build.js';
-import { PUBLIC_DOCS, REPO, renderDoc, rewriteDocLink } from '../src/render.js';
+import {
+  PUBLIC_DOCS,
+  REPO,
+  layout,
+  renderDoc,
+  rewriteDocLink,
+} from '../src/render.js';
 
 const FILES = PUBLIC_DOCS.map((d) => d.file);
 
@@ -48,6 +54,42 @@ test('renderDoc: title from the first h1, outline from h2, heading ids', () => {
   );
   assert.match(html, /<h3 id="detail">/);
   assert.doesNotMatch(html, /id="my-title"/);
+});
+
+test('renderDoc: heading ids stay unique when a suffixed slug already exists', () => {
+  const { html } = renderDoc('# T\n\n## Foo\n\n## Foo\n\n## Foo-1\n', 'x.md');
+  const ids = [...html.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, 3);
+  assert.deepEqual(ids, ['foo', 'foo-1', 'foo-1-1']);
+});
+
+test('rewriteDocLink: root-relative links stay as written', () => {
+  assert.equal(rewriteDocLink('/gori/api.html', 'api.md'), '/gori/api.html');
+  assert.equal(rewriteDocLink('/', 'api.md'), '/');
+});
+
+test('layout: the theme icon is chosen by CSS, not by the deferred script', async () => {
+  const css = await readFile(
+    new URL('../src/site.css', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    css,
+    /html\[data-theme='light'\] svg\[data-theme-icon='light'\]/,
+  );
+  assert.match(
+    css,
+    /html:not\(\[data-theme\]\) svg\[data-theme-icon='light'\]/,
+  );
+  const html = layout({
+    title: 't',
+    description: 'd',
+    root: '',
+    page: 'docs',
+    body: '',
+    path: '',
+  });
+  assert.doesNotMatch(html, /data-theme-icon="[a-z]+" hidden/);
 });
 
 test('renderDoc: tables scroll inside their own container', () => {
@@ -94,11 +136,19 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
     }
     assert.doesNotMatch(html, /<form\b/);
   }
-  const css =
-    (await readFile(join(out, 'assets/fonts.css'), 'utf8')) +
-    (await readFile(join(out, 'assets/site.css'), 'utf8'));
-  assert.doesNotMatch(css, /url\(\s*['"]?(?:https?:)?\/\//);
-  assert.doesNotMatch(css, /@import/);
+  // Every shipped stylesheet and script, including the copied tokens, UI and theme files.
+  for (const f of (await readdir(join(out, 'assets'))).filter((f) =>
+    /\.(css|js)$/.test(f),
+  )) {
+    const src = await readFile(join(out, 'assets', f), 'utf8');
+    if (f.endsWith('.css')) {
+      assert.doesNotMatch(src, /url\(\s*['"]?(?:https?:)?\/\//, f);
+      assert.doesNotMatch(src, /@import/, f);
+    } else {
+      assert.doesNotMatch(src, /https?:\/\//, `${f}: remote host`);
+      assert.doesNotMatch(src, /\b(?:fetch|XMLHttpRequest|WebSocket)\b/, f);
+    }
+  }
   assert.ok(
     (await readdir(join(out, 'assets/fonts'))).every((f) =>
       f.endsWith('.woff2'),

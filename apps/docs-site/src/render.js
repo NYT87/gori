@@ -68,7 +68,7 @@ export function rewriteDocLink(
   fromFile = '',
   publicFiles = PUBLIC_DOCS.map((d) => d.file),
 ) {
-  if (!href || /^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(href)) return href;
+  if (!href || /^([a-z][a-z0-9+.-]*:|#|\/)/i.test(href)) return href;
   const [path, hash = ''] = href.split('#');
   const anchor = hash ? `#${hash}` : '';
   const fromDir = fromFile.includes('/')
@@ -90,6 +90,7 @@ export function renderDoc(markdown, fromFile) {
   let title = '';
   const outline = [];
   const ids = new Map();
+  const used = new Set();
   const marked = new Marked({
     gfm: true,
     walkTokens(token) {
@@ -105,9 +106,12 @@ export function renderDoc(markdown, fromFile) {
         }
         // Repeated headings get -1, -2 ... like GitHub, so anchors stay unique.
         const base = slugify(text);
-        const n = ids.get(base) ?? 0;
+        let n = ids.get(base) ?? 0;
+        let id = n ? `${base}-${n}` : base;
+        // A suffixed id may collide with a heading that already has that slug.
+        while (used.has(id)) id = `${base}-${++n}`;
         ids.set(base, n + 1);
-        const id = n ? `${base}-${n}` : base;
+        used.add(id);
         if (depth === 2) outline.push({ id, text: inner });
         return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${depth}>\n`;
       },
@@ -122,7 +126,7 @@ export function renderDoc(markdown, fromFile) {
 }
 
 // The theme toggle carries both icons; client.js only shows the one for the current theme.
-const THEME_ICONS = `${icon('sun').replace('<svg ', '<svg data-theme-icon="dark" ')}${icon('moon').replace('<svg ', '<svg data-theme-icon="light" hidden ')}`;
+const THEME_ICONS = `${icon('sun').replace('<svg ', '<svg data-theme-icon="dark" ')}${icon('moon').replace('<svg ', '<svg data-theme-icon="light"')}`;
 export const ARROW = icon('arrow-right');
 
 /** Full HTML document around a body. `root` is the relative path back to the site root ('', '../', or '/gori/'). */
