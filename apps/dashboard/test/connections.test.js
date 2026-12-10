@@ -7,12 +7,12 @@ const G = 'https://www.googleapis.com/auth/';
 const [MODIFY, READ, SEND] = ['gmail.modify', 'gmail.readonly', 'gmail.send'].map(name => G + name);
 const connection = over => ({ id: 'c1', user_id: '', provider: 'google', integration: 'gmail', label: 'work', account_ref: 'work@example.com', status: 'active', scopes: ['openid'], last_error_code: null, created_at: '2026-11-20T10:00:00.000Z', ...over });
 
-function setup({ connections = [connection()], googleAllowed = true, uses = 'platform', hash = '#/workspaces/w1/integrations/gmail', startUrl = 'https://accounts.google.com/o/oauth2/v2/auth?state=abc', failRename, platformScopes = [] } = {}) {
+function setup({ connections = [connection()], googleAllowed = true, uses = 'platform', hash = '#/workspaces/w1/integrations/gmail', startUrl = 'https://accounts.google.com/o/oauth2/v2/auth?state=abc', failRename, platformScopes = [], ownScopes = [] } = {}) {
   const state = { connections, starts: [], renames: [], deletes: [], redirects: [] };
   const routes = {
     'GET workspaces/w1': () => ({ id: 'w1', name: 'Acme', created_at: '2026-11-20T10:00:00.000Z', integrations: [{ id: 'gmail', kind: 'oauth', oauth_provider: 'google', allowed: googleAllowed, key_source: null, uses, platform_available: uses === 'platform' }] }),
     'GET workspaces/w1/connections': () => state.connections,
-    'GET workspaces/w1/oauth-apps': () => [{ id: 'google', title: 'Google', configured: false, client_id: null, scopes: [], allowed_scopes: ['openid'], redirect_uri: 'https://gori.example/v1/oauth/callback', connections: 0 }],
+    'GET workspaces/w1/oauth-apps': () => [{ id: 'google', title: 'Google', configured: false, client_id: null, scopes: ['openid', 'email', ...ownScopes], allowed_scopes: ['openid'], redirect_uri: 'https://gori.example/v1/oauth/callback', connections: 0 }],
     'GET oauth/providers': () => [{ id: 'google', title: 'Google', configured: true, scopes: ['openid', 'email', ...platformScopes], allowed_scopes: ['openid', 'email', ...platformScopes] }],
     'GET tools': () => [{ id: 'gmail.send_email', provider: 'gmail', title: 'Send email', scope: [SEND] }, { id: 'gmail.search_messages', provider: 'gmail', title: 'Search messages', scope: [READ] }, { id: 'gmail.get_message', provider: 'gmail', title: 'Read message', scope: [READ] }],
     'GET workspaces/w1/tool-policies': () => ({ policies: [] }),
@@ -221,4 +221,13 @@ test('the Gmail page lists only Gmail connections, not a YouTube connection of t
   await app.start();
   assert.ok(row(document, 'c1'));
   assert.equal(row(document, 'c2'), null);
+});
+
+test('Reconnect keeps the permissions it holds and uses the app it was made with, even after the workspace sets its own app', async () => {
+  // Made with the Gori app, holding gmail.send; the workspace's own app (now the automatic choice) does not allow gmail.send.
+  const { app, document, state } = setup({ uses: 'own', platformScopes: [READ, SEND], ownScopes: [READ], connections: [connection({ oauth_app: 'platform', scopes: ['openid', 'email', READ, SEND] })] });
+  await app.start();
+  act(document, 'reconnect');
+  await waitFor(() => state.starts.length === 1, 'start');
+  assert.deepEqual(state.starts, [{ provider: 'gmail', connection_id: 'c1', scopes: [READ, SEND], oauth_app: 'platform' }]);
 });

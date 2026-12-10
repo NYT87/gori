@@ -226,10 +226,11 @@ function connectionsSection(ctx, workspace, entry, all, result, { allowedBy = ()
         named ? ['rename', t('connections.rename'), () => openRename(ctx, workspace, connection, settle)] : null,
         // Workspace accounts only: start names a connection only for those. Pending rows cannot be changed yet.
         named && connection.user_id === '' && !entry.custom && allowedBy(appOf(connection)).length > 1 ? ['permissions', t('connections.permissions.edit'), () => editPermissions(connection)] : null,
-        // A reconnect keeps the permissions it holds (those its app still allows); with none, the server's default.
+        // A reconnect uses the connection's own app (the key source may point elsewhere now) and keeps the permissions it holds
+        // that the app still allows; with none, the server's default.
         entry.custom ? null : ['reconnect', t('integration.reconnect'), () => {
           const keep = own(connection.scopes ?? []).filter(scope => allowedBy(appOf(connection)).includes(scope));
-          return start({ provider: entry.id, ...(connection.user_id === '' ? { connection_id: connection.id } : {}), ...(keep.length ? { scopes: keep } : {}) });
+          return start({ provider: entry.id, ...(connection.user_id === '' ? { connection_id: connection.id } : {}), ...(keep.length ? { scopes: keep } : {}), oauth_app: appOf(connection) });
         }],
         ['disconnect', t('connections.disconnect'), () => openDisconnect(ctx, workspace, connection, settle), { danger: true }],
       ].filter(Boolean) }),
