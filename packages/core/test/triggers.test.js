@@ -199,6 +199,38 @@ test('a failure to queue an event keeps the cursor and records a code, so the ne
   );
 });
 
+test('an instance that throws is a failed poll that waits for its interval, and the instances claimed with it are still polled', async (t) => {
+  const { store, ws, key, watch } = await setup(t);
+  const other = await store.addProviderCredentials(ws.id, 'dart', 'Other', {
+    apiKey: 'dart-key-2',
+  });
+  const bad = await watch();
+  const good = await watch(['00164779'], { credentialId: other.id });
+  const logs = [];
+  const broken = {
+    ...store,
+    getProviderCredentials: async (workspaceId, id) => {
+      if (id === key.id) throw new Error('secret detail');
+      return store.getProviderCredentials(workspaceId, id);
+    },
+  };
+  const { calls, fetcher } = dart();
+  const report = await run(broken, fetcher, NOW, {
+    log: (line) => logs.push(line),
+  });
+  assert.deepEqual([report.failed, report.polled], [1, 1]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(logs, [
+    'trigger_instance_failed trigger=dart.new_disclosures error=Error',
+  ]);
+  const failed = await store.getTriggerInstance(ws.id, bad.id);
+  assert.equal(failed.last_error_code, 'internal_error');
+  assert.equal(failed.next_poll_at, iso(NOW + 15 * MINUTE));
+  const polled = await store.getTriggerInstance(ws.id, good.id);
+  assert.equal(polled.last_error_code, null);
+  assert.notEqual(polled.last_polled_at, null);
+});
+
 test('a removed key disables the instance with a reason and sends trigger.disabled once', async (t) => {
   const { store, ws, key, watch, events } = await setup(t);
   const made = await watch();
@@ -293,7 +325,8 @@ test('the background job runs the triggers task', async (t) => {
   const report = await runBackgroundTasks({
     store,
     fetch: dart({ '00126380': [`${DAY}000100`] }).fetcher,
-    now: NOW,
+    // Read here, not NOW: the instance is due from its creation, which is after NOW when this file has run for over a minute.
+    now: Date.now() + MINUTE,
     log: () => {},
   });
   assert.equal(report.triggers.polled, 1);

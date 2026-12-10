@@ -192,7 +192,7 @@ export async function runTriggers({
     limit: budget,
   });
   let spent = 0;
-  for (const instance of claimed) {
+  const poll = async (instance) => {
     const trigger = triggerOf(instance.trigger_id);
     const allowed =
       trigger &&
@@ -202,20 +202,20 @@ export async function runTriggers({
     if (!allowed) {
       await disable(store, instance, 'trigger_unavailable', log);
       report.disabled += 1;
-      continue;
+      return;
     }
     // Checked again at each poll: the stored config was valid for the trigger as it was when the instance was made.
     const config = trigger.parse(instance.config);
     if (!config) {
       await disable(store, instance, 'config_invalid', log);
       report.disabled += 1;
-      continue;
+      return;
     }
     const cost = trigger.cost(config);
     if (spent + cost > budget) {
       // shortcut: the claim is left to lapse, so a deferred instance waits up to CLAIM_MS; release it explicitly if that delay matters.
       report.deferred += 1;
-      continue;
+      return;
     }
     spent += cost;
     const nextPollAt = new Date(
@@ -228,7 +228,7 @@ export async function runTriggers({
     if (auth.gone) {
       await disable(store, instance, auth.gone, log);
       report.disabled += 1;
-      continue;
+      return;
     }
     let result = auth.error ? { error: auth.error } : null;
     if (!result) {
@@ -254,7 +254,7 @@ export async function runTriggers({
         errorCode: result.error,
         nextPollAt,
       });
-      continue;
+      return;
     }
     // The first poll is the baseline: it sends no backlog. Events are sent before the cursor moves, so a crash in between repeats
     // them on the next poll rather than losing them (at least once; each event carries the provider's own id to dedupe on).
@@ -279,12 +279,34 @@ export async function runTriggers({
           errorCode: 'webhook_enqueue_failed',
           nextPollAt,
         });
-        continue;
+        return;
       }
     await store.recordTriggerPoll(instance.id, {
       cursor: result.cursor ?? instance.cursor,
       nextPollAt,
     });
+  };
+  // One instance that throws (its key cannot be decrypted, a store call fails) is a failed poll, logged by error name only, and waits
+  // for its next interval: it must not stop the instances claimed with it, which would then never be polled again.
+  for (const instance of claimed) {
+    try {
+      await poll(instance);
+    } catch (error) {
+      log(
+        `trigger_instance_failed trigger=${instance.trigger_id} error=${error?.name ?? 'Error'}`,
+      );
+      report.failed += 1;
+      try {
+        await store.recordTriggerPoll(instance.id, {
+          errorCode: 'internal_error',
+          nextPollAt: new Date(
+            now + instance.interval_minutes * MINUTE_MS,
+          ).toISOString(),
+        });
+      } catch {
+        /* the store is failing: the claim lapses and the instance is tried again */
+      }
+    }
   }
   return report;
 }
