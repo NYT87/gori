@@ -616,7 +616,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         oauthApp: row.oauth_app ?? null, oauthClientId: row.oauth_client_id ?? null, purpose: row.purpose ?? null, approvalId: row.approval_id ?? null,
         integration: row.integration ?? null, scopes: splitScopes(row.scopes) };
     },
-    // Connects an account: an account already connected in this workspace is refreshed (tokens and scopes replaced, status active, label kept);
+    // Connects an account: an account already connected in this workspace for this integration is refreshed (tokens and scopes replaced, status active, label kept);
     // a new one takes `label`, or `label 2`, `label 3`… when taken. Two connects racing on the same account or label are settled by the unique
     // constraints: the loser looks again and retries once, so neither fails.
     async upsertConnection({ workspaceId, provider, integration, label, accountRef, scopes, tokens, oauthApp = null, oauthClientId = null }) {
@@ -657,7 +657,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     // `userId` undefined lists every user's connections (admin); '' is the workspace accounts.
     async listConnections(workspaceId, { userId } = {}) {
       const byUser = userId === undefined ? '' : ' AND user_id = ?';
-      const rows = await adapter.all(`SELECT ${SUMMARY} FROM oauth_connections WHERE workspace_id = ?${byUser} ORDER BY provider, user_id, label`,
+      const rows = await adapter.all(`SELECT ${SUMMARY} FROM oauth_connections WHERE workspace_id = ?${byUser} ORDER BY provider, integration, user_id, label`,
         userId === undefined ? [workspaceId] : [workspaceId, userId]);
       return rows.map(summaryOf);
     },

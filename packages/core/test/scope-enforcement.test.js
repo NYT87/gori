@@ -12,7 +12,7 @@ const principal = scope => ({ kind: 'workspace', workspaceId: 'w1', apiKeyId: 'k
 // A store whose one key has the given scope, with a Gmail connection so connection-backed calls could succeed.
 async function world(scope) {
   const store = withAccess({ ...oauthStore(), authenticate: async token => (token === TOKEN ? { id: 'key1', workspace_id: 'A', monthly_call_limit: null, scope } : null), getProviderCredentials: async () => ({ restApiKey: 'r' }) });
-  await store.upsertConnection({ workspaceId: 'A', provider: 'google', label: 'work', accountRef: 'w@example.com', scopes: ['openid', 'email', GMAIL],
+  await store.upsertConnection({ workspaceId: 'A', provider: 'google', integration: 'gmail', label: 'work', accountRef: 'w@example.com', scopes: ['openid', 'email', GMAIL],
     tokens: { accessToken: 'access-work', refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
   const events = [];
   const fetched = [];

@@ -8,11 +8,12 @@ const defaultRefresher = createTokenRefresher();
 // Everything it can say is a stable error, never a provider body.
 //   list()    -> the user's connections, pending and failed ones included (safe fields only, never tokens)
 //   get(id)   -> one of the user's connections in the same shape, or null
-//   resolve() -> { ok: true, connectionId, accessToken, accountRef } or { ok: false, status, error, connections? }
+//   resolve({ provider, integration, scope, name }) -> only the connections of the tool's integration;
+//             { ok: true, connectionId, accessToken, accountRef } or { ok: false, status, error, connections? }
 // A name matches a label first, then an id; other workspaces' and other users' connections are never searched, so they cannot be told apart from missing ones.
 export function createConnectionResolver({ store, env, workspaceId, userId = '', fetcher = fetch, log = console.error, refresher = defaultRefresher }) {
   const refuse = (status, error, extra) => ({ ok: false, status, error, ...extra });
-  const safe = ({ id, provider, label, account_ref, status, status_reason, scopes, expires_at, approval_signin }) => ({ id, provider, label, account_ref, status, status_reason, scopes, expires_at, approval_signin });
+  const safe = ({ id, provider, integration, label, account_ref, status, status_reason, scopes, expires_at, approval_signin }) => ({ id, provider, integration, label, account_ref, status, status_reason, scopes, expires_at, approval_signin });
   return {
     async list() {
       return (await store.listConnections(workspaceId, { userId })).map(safe);
@@ -21,9 +22,9 @@ export function createConnectionResolver({ store, env, workspaceId, userId = '',
       const row = await store.getConnectionSummary(workspaceId, connectionId);
       return row && row.user_id === userId ? safe(row) : null;
     },
-    async resolve({ provider, scope, name }) {
+    async resolve({ provider, integration, scope, name }) {
       try {
-        const all = (await store.listConnections(workspaceId, { userId })).filter(connection => connection.provider === provider);
+        const all = (await store.listConnections(workspaceId, { userId })).filter(connection => connection.provider === provider && connection.integration === integration);
         // Pending, failed and expired rows hold no account yet: they are never chosen implicitly.
         const settled = all.filter(connection => connection.status === 'active' || connection.status === 'needs_reauth');
         let chosen;

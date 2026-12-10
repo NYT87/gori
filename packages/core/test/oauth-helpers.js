@@ -24,6 +24,8 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
   const view = ({ tokens, workspaceId, accountRef, userId = '', requestedLabel, ...row }) => ({
     status_reason: null, expires_at: null, ...row, user_id: userId, account_ref: accountRef ?? null, label: row.label ?? null,
     status: row.status === 'pending' && row.expires_at < new Date().toISOString() ? 'expired' : row.status });
+  // Like the real store: a connection always belongs to one integration.
+  const requireIntegration = value => { if (typeof value !== 'string' || !value) throw new TypeError('integration must be a non-empty string'); };
   const mine = (workspaceId, id) => { const c = connections.get(id); return c && c.workspaceId === workspaceId ? c : null; };
   const store = {
     reserveRate: async () => ({ allowed: true, used: 1 }),
@@ -65,6 +67,7 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
       return row && row.expiresAt >= nowIso ? { workspaceId: row.workspaceId, provider: row.provider, label: row.label, verifier: row.verifier, source: row.source ?? 'api', connectionId: row.connectionId ?? null, oauthApp: row.oauthApp ?? null, oauthClientId: row.oauthClientId ?? null, purpose: row.purpose ?? null, approvalId: row.approvalId ?? null, integration: row.integration ?? null, scopes: row.scopes ?? [] } : null;
     },
     upsertConnection: async ({ workspaceId, provider, integration, label, accountRef, scopes, tokens, oauthApp = null, oauthClientId = null }) => {
+      requireIntegration(integration);
       const found = [...connections.values()].find(c => c.workspaceId === workspaceId && (c.userId ?? '') === '' && c.provider === provider && c.integration === integration && c.accountRef === accountRef);
       if (found) { Object.assign(found, { scopes, tokens, status: 'active', status_reason: null, last_error_code: null, token_version: found.token_version + 1, oauth_app: oauthApp, oauth_client_id: oauthClientId }); return { id: found.id, label: found.label, reconnected: true }; }
       const id = `conn-${++counter}`;
@@ -78,6 +81,7 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
     listConnections: async (workspaceId, { userId } = {}) => [...connections.values()].filter(c => c.workspaceId === workspaceId && (userId === undefined || (c.userId ?? '') === userId)).map(view),
     getConnectionSummary: async (workspaceId, id) => { const c = mine(workspaceId, id); return c ? view(c) : null; },
     createPendingConnection: async ({ workspaceId, userId, provider, integration, requestedLabel, expiresAt, oauthApp = null, oauthClientId = null }) => {
+      requireIntegration(integration);
       const id = `conn-${++counter}`;
       connections.set(id, { id, workspaceId, userId, provider, integration, label: null, requestedLabel, accountRef: null, scopes: [], tokens: null, status: 'pending',
         status_reason: null, expires_at: expiresAt, last_error_code: null, token_version: 0, oauth_app: oauthApp, oauth_client_id: oauthClientId, created_at: new Date().toISOString() });

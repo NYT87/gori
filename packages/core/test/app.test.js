@@ -314,10 +314,10 @@ test("quota: POST /v1/tools/unknown/execute is a plain 404 unknown_tool, even fo
 const gmailWorld = async ({ labels = ['work'], other = false } = {}) => {
   const store = withAccess({ ...oauthStore(), authenticate: async token => (token === TOKEN ? { id: 'key1', workspace_id: 'A', monthly_call_limit: null } : null), getProviderCredentials: async () => null });
   for (const label of labels) {
-    await store.upsertConnection({ workspaceId: 'A', provider: 'google', label, accountRef: `${label}@example.com`, scopes: ['openid', 'email', GMAIL],
+    await store.upsertConnection({ workspaceId: 'A', provider: 'google', integration: 'gmail', label, accountRef: `${label}@example.com`, scopes: ['openid', 'email', GMAIL],
       tokens: { accessToken: `access-${label}`, refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
   }
-  if (other) await store.upsertConnection({ workspaceId: 'B', provider: 'google', label: 'theirs', accountRef: 't@example.com', scopes: ['openid', 'email', GMAIL], tokens: { accessToken: 'access-theirs', refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
+  if (other) await store.upsertConnection({ workspaceId: 'B', provider: 'google', integration: 'gmail', label: 'theirs', accountRef: 't@example.com', scopes: ['openid', 'email', GMAIL], tokens: { accessToken: 'access-theirs', refreshToken: 'r', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
   const calls = [];
   const fetcher = async (url, init) => {
     calls.push({ url: String(url), auth: init.headers.Authorization });

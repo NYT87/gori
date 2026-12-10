@@ -5,11 +5,12 @@ import { createTokenRefresher } from '../src/oauth/flow.js';
 import { GMAIL, GOOGLE_APP, fakeStore, scriptedFetcher, jsonResponse } from './oauth-helpers.js';
 
 const env = {};
-const connect = (store, { workspaceId = 'w1', label, accountRef = `${label}@example.com`, scopes = ['openid', 'email', GMAIL], expiresInMs = 3_600_000, status } = {}) =>
-  store.upsertConnection({ workspaceId, provider: 'google', label, accountRef, scopes, tokens: { accessToken: `access-${label}`, refreshToken: `refresh-${label}`, expiresAt: new Date(Date.now() + expiresInMs).toISOString() } })
+const YOUTUBE = 'https://www.googleapis.com/auth/youtube.readonly';
+const connect = (store, { workspaceId = 'w1', integration = 'gmail', label, accountRef = `${label}@example.com`, scopes = ['openid', 'email', GMAIL], expiresInMs = 3_600_000, status } = {}) =>
+  store.upsertConnection({ workspaceId, provider: 'google', integration, label, accountRef, scopes, tokens: { accessToken: `access-${label}`, refreshToken: `refresh-${label}`, expiresAt: new Date(Date.now() + expiresInMs).toISOString() } })
     .then(async saved => { if (status) await store.markConnection(workspaceId, saved.id, status, 'invalid_grant'); return saved; });
 const resolver = (store, extra = {}) => createConnectionResolver({ store, env, workspaceId: 'w1', fetcher: scriptedFetcher(() => jsonResponse({})), log: () => {}, refresher: createTokenRefresher(), ...extra });
-const want = { provider: 'google', scope: GMAIL };
+const want = { provider: 'google', integration: 'gmail', scope: GMAIL };
 
 test('one connection and no name: it is used', async () => {
   const store = fakeStore();
@@ -100,7 +101,7 @@ test('list returns the safe fields of this workspace only', async () => {
   await connect(store, { workspaceId: 'w2', label: 'other' });
   const listed = await resolver(store).list();
   assert.equal(listed.length, 1);
-  assert.deepEqual(Object.keys(listed[0]).sort(), ['account_ref', 'approval_signin', 'expires_at', 'id', 'label', 'provider', 'scopes', 'status', 'status_reason']);
+  assert.deepEqual(Object.keys(listed[0]).sort(), ['account_ref', 'approval_signin', 'expires_at', 'id', 'integration', 'label', 'provider', 'scopes', 'status', 'status_reason']);
 });
 
 test('markRejected marks the connection needs_reauth with token_rejected and audits it', async () => {
@@ -135,6 +136,28 @@ test('markRejected leaves a connection whose token changed since the call (refre
 test('an array of scopes needs every one', async () => {
   const store = fakeStore();
   await connect(store, { label: 'work', scopes: ['openid', 'email', GMAIL] });
-  assert.equal((await resolver(store).resolve({ provider: 'google', scope: [GMAIL, 'openid'] })).ok, true);
-  assert.deepEqual(await resolver(store).resolve({ provider: 'google', scope: [GMAIL, 'missing'] }), { ok: false, status: 409, error: 'connection_scope_missing' });
+  assert.equal((await resolver(store).resolve({ ...want, scope: [GMAIL, 'openid'] })).ok, true);
+  assert.deepEqual(await resolver(store).resolve({ ...want, scope: [GMAIL, 'missing'] }), { ok: false, status: 409, error: 'connection_scope_missing' });
+});
+
+test('resolve only considers the tool\'s integration', async () => {
+  const store = fakeStore();
+  await connect(store, { label: 'work', integration: 'gmail' });
+  const youtube = await connect(store, { label: 'work', integration: 'youtube', scopes: ['openid', 'email', YOUTUBE] });
+  assert.deepEqual(await resolver(store).resolve({ provider: 'google', integration: 'youtube', scope: YOUTUBE }), { ok: true, connectionId: youtube.id, accessToken: 'access-work', accountRef: 'work@example.com' });
+});
+
+test('the same label on two integrations resolves by integration', async () => {
+  const store = fakeStore();
+  const gmail = await connect(store, { label: 'work', integration: 'gmail' });
+  const youtube = await connect(store, { label: 'work', integration: 'youtube', scopes: ['openid', 'email', YOUTUBE] });
+  assert.equal((await resolver(store).resolve({ ...want, name: 'work' })).connectionId, gmail.id);
+  assert.equal((await resolver(store).resolve({ provider: 'google', integration: 'youtube', scope: YOUTUBE, name: 'work' })).connectionId, youtube.id);
+});
+
+test('safe connections include integration', async () => {
+  const store = fakeStore();
+  const { id } = await connect(store, { label: 'work', integration: 'gmail' });
+  assert.equal((await resolver(store).list())[0].integration, 'gmail');
+  assert.equal((await resolver(store).get(id)).integration, 'gmail');
 });
