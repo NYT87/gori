@@ -51,7 +51,8 @@ function resultPage(result, headers) {
 
 // The provider sends the person's browser here. No API key is involved: the one-use state is the authority and fixes the workspace.
 // A flow started from a dashboard (admin, or member) returns to that integration's page in that dashboard (a fixed destination; the workspace id and
-// integration come from the stored state, not the request; a state from before per-integration connections names only its provider). A flow started with a workspace key shows a self-contained result page instead.
+// integration come from the stored state, not the request). A custom MCP server's flow returns to that server's page (`mcp:<id>`), and a state
+// from before per-integration connections names only its provider. A flow started with a workspace key shows a self-contained result page instead.
 async function handleOAuthCallback(request, env, { store, fetcher, log, recordExecution, catalog }) {
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
   const base = redirectUri(env);
@@ -67,7 +68,7 @@ async function handleOAuthCallback(request, env, { store, fetcher, log, recordEx
     return page;
   }
   if (source !== 'dashboard' && source !== 'member') return resultPage(result, headers);
-  const location = `${new URL(base).origin}${source === 'member' ? DASHBOARD_PATH : ADMIN_PATH}/#/workspaces/${encodeURIComponent(workspaceId)}/integrations/${encodeURIComponent(integration ?? provider)}?oauth=${result}`;
+  const location = `${new URL(base).origin}${source === 'member' ? DASHBOARD_PATH : ADMIN_PATH}/#/workspaces/${encodeURIComponent(workspaceId)}/integrations/${encodeURIComponent(integration && integration !== 'mcp' ? integration : provider)}?oauth=${result}`;
   return new Response(null, { status: 302, headers: { ...headers, location } });
 }
 

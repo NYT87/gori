@@ -157,6 +157,17 @@ test('a connection started from the dashboard (admin route) returns the browser 
   } finally { await store.close(); }
 });
 
+test('a YouTube connection started from the dashboard returns to the YouTube page', async () => {
+  const { env, store, ws, handler } = await world('dash-youtube.sqlite');
+  try {
+    await store.setOAuthProvider('google', { clientId: 'cid', clientSecret: 'csecret', scopes: ['openid', 'email', GMAIL, 'https://www.googleapis.com/auth/youtube.readonly'], enabled: true });
+    const started = await handler(new Request(`https://gori.test/v1/admin/workspaces/${ws.id}/connections/start`, { method: 'POST', headers: { authorization: `Bearer ${env.GORI_ADMIN_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'youtube' }) }));
+    const state = new URL((await started.json()).authorize_url).searchParams.get('state');
+    const back = await handler(new Request(`https://gori.test/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`));
+    assert.equal(back.headers.get('location'), `${PUBLIC}/admin/#/workspaces/${ws.id}/integrations/youtube?oauth=connected`);
+  } finally { await store.close(); }
+});
+
 test('the result page says denied and failed in plain words and carries nothing from the request', async () => {
   const { store, ws, call } = await world('denied.sqlite');
   try {

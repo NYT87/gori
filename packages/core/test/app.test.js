@@ -389,6 +389,9 @@ test('GET /v1/connections and /v1/connections/{id} say which integration a conne
   const [work] = store.connections.keys();
   assert.deepEqual((await (await handleRequest(connectionRequest(), {}, { store })).json()).connections.map(c => [c.provider, c.integration]), [['google', 'gmail']]);
   assert.equal((await (await handleRequest(connectionRequest(work), {}, { store })).json()).integration, 'gmail');
+  const mcp = await handleRequest(new Request('https://gori.test/mcp', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_connections', arguments: {} } }), duplex: 'half' }), {}, { store });
+  assert.deepEqual((await mcp.json()).result.structuredContent.connections.map(c => [c.provider, c.integration]), [['google', 'gmail']]);
 });
 
 test('PATCH /v1/connections/{id} narrows scopes to ones held, keeping the base scopes, and audits connection.scopes.set', async () => {

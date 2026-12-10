@@ -173,6 +173,7 @@ test('DCR OAuth: the dashboard connects a workspace account; renaming keeps the 
     const state = new URL(started.json.authorize_url).searchParams.get('state');
     const back = await send('GET', `/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`, { key: null });
     assert.equal(back.status, 302, 'a dashboard flow returns to the dashboard');
+    assert.equal(back.headers.get('location'), `${PUBLIC}/admin/#/workspaces/${ws.id}/integrations/${encodeURIComponent(provider)}?oauth=connected`, 'to the server\'s own page');
     assert.equal((await send('POST', '/v1/tools/mcp.acme.echo/execute', { body: { text: 'x' } })).status, 200, 'without Gori-User-Id the workspace account is used');
 
     const renamed = await admin('PATCH', `/${added.id}`, { name: 'Acme renamed' });
