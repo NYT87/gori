@@ -152,6 +152,17 @@ export function parseWebhookInput(input, existing = null) {
   };
 }
 
+// An event as `store.enqueueWebhookEvent` takes it.
+export const webhookEvent = (workspaceId, type, data) => ({
+  workspaceId,
+  type,
+  payload: {
+    type,
+    timestamp: new Date().toISOString(),
+    data: { workspace_id: workspaceId, ...data },
+  },
+});
+
 // Adds an event to the workspace's outbox. Never throws: the request that produced the event must not fail or slow because of webhooks,
 // so a failure is logged by error name only.
 export async function emitWebhook(
@@ -162,15 +173,9 @@ export async function emitWebhook(
   log = console.error,
 ) {
   try {
-    return await store.enqueueWebhookEvent({
-      workspaceId,
-      type,
-      payload: {
-        type,
-        timestamp: new Date().toISOString(),
-        data: { workspace_id: workspaceId, ...data },
-      },
-    });
+    return await store.enqueueWebhookEvent(
+      webhookEvent(workspaceId, type, data),
+    );
   } catch (error) {
     log(`webhook_enqueue_failed type=${type} error=${error?.name ?? 'Error'}`);
     return null;
