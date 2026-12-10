@@ -44,7 +44,7 @@ const fail = (error, status, message) =>
   respond(message ? { error, message } : { error }, status);
 
 // Each route: method, path pattern (":name" captures one segment), options, handler. `public` routes need no session;
-// `body` routes read a JSON body. The handler gets { env, store, service, mailer, log, waitUntil, createAudit, request,
+// `body` routes read a JSON body. The handler gets { env, store, service, mailer, log, waitUntil, clientAddress, createAudit, request,
 // principal, params, query, body } and returns data (200) or a Response. The workspace routes mirror /v1/admin and run on the
 // admin service with the member principal, which answers 404 workspace_not_found for any workspace the user is not a member of.
 // Operator-only routes (quota, adding a member without an invite, renaming, ...) are deliberately absent.
@@ -330,6 +330,7 @@ export async function handleDashboard(
     createAudit,
     log = console.error,
     waitUntil = () => {},
+    clientAddress,
   } = {},
 ) {
   const url = new URL(request.url);
@@ -383,6 +384,7 @@ export async function handleDashboard(
       mailer,
       log,
       waitUntil,
+      clientAddress,
       createAudit,
       request,
       principal,

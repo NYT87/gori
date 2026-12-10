@@ -68,7 +68,7 @@ async function setup(t) {
   };
   const signIn = async (email) => {
     await call('POST', 'sign-in', { body: { email } });
-    const code = /\b(\d{6})\b/.exec(sent.at(-1).Text)[1];
+    const code = /\b(\d{8})\b/.exec(sent.at(-1).Text)[1];
     return (
       await call('POST', 'sign-in/verify', { body: { email, code } })
     ).headers

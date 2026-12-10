@@ -1711,11 +1711,19 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       };
     },
     // Both return true only for the caller that changed the status, so one caller reports the transition (audit, webhook).
-    async markConnection(workspaceId, connectionId, status, errorCode) {
+    // With `tokenVersion` the status changes only while the connection still holds that token version, so a refresh that saved in between wins.
+    async markConnection(
+      workspaceId,
+      connectionId,
+      status,
+      errorCode,
+      tokenVersion,
+    ) {
+      const versioned = tokenVersion !== undefined;
       return (
         changed(
           await adapter.run(
-            'UPDATE oauth_connections SET status = ?, last_error_code = ?, updated_at = ? WHERE workspace_id = ? AND id = ? AND status <> ?',
+            `UPDATE oauth_connections SET status = ?, last_error_code = ?, updated_at = ? WHERE workspace_id = ? AND id = ? AND status <> ?${versioned ? ' AND token_version = ?' : ''}`,
             [
               text(status, 'status'),
               optionalText(errorCode),
@@ -1723,6 +1731,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
               workspaceId,
               connectionId,
               status,
+              ...(versioned ? [tokenVersion] : []),
             ],
           ),
         ) > 0
@@ -1738,7 +1747,8 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         ) > 0
       );
     },
-    // Compare and set: only the caller that saw `expectedVersion` writes; everyone else re-reads.
+    // Compare and set: only the caller that saw `expectedVersion` writes; everyone else re-reads. A save reactivates a connection, except one
+    // an app change expired (status_reason oauth_app_changed): that needs a reconnect, which clears the reason.
     async saveRefreshedTokens(
       workspaceId,
       connectionId,
@@ -1751,7 +1761,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         connectionAad(workspaceId, connectionId),
       );
       const result = await adapter.run(
-        `UPDATE oauth_connections SET key_id = ?, tokens_ciphertext = ?, access_expires_at = ?, token_version = token_version + 1, updated_at = ?
+        `UPDATE oauth_connections SET status = CASE WHEN status_reason = 'oauth_app_changed' THEN status ELSE 'active' END, last_error_code = CASE WHEN status_reason = 'oauth_app_changed' THEN last_error_code ELSE NULL END, key_id = ?, tokens_ciphertext = ?, access_expires_at = ?, token_version = token_version + 1, updated_at = ?
         WHERE id = ? AND workspace_id = ? AND token_version = ?`,
         [
           sealed.keyId,
@@ -2294,7 +2304,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
       return changed(result) ? deliveryId : null;
     },
-    // Claims up to `limit` due deliveries (or only `deliveryId`) until `untilIso`. Each row is taken by a compare-and-set on claimed_until, so two
+    // Claims up to `limit` due deliveries (or only `deliveryId`) until `untilIso` in one UPDATE ... RETURNING that re-checks the row is still due, so two
     // instances sharing one database never both send it. Returns { id, workspace_id, event_type, payload (the JSON text), attempts }.
     async claimWebhookDeliveries({
       nowIso,
@@ -2306,31 +2316,19 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       text(untilIso, 'until');
       const due =
         "status = 'pending' AND next_attempt_at <= ? AND (claimed_until IS NULL OR claimed_until < ?)";
-      const candidates =
+      const returning =
+        'RETURNING id, workspace_id, event_type, payload, attempts';
+      const rows =
         deliveryId === null
           ? await adapter.all(
-              `SELECT id FROM webhook_deliveries WHERE ${due} ORDER BY next_attempt_at, id LIMIT ?`,
-              [nowIso, nowIso, limitOf(limit)],
+              `UPDATE webhook_deliveries SET claimed_until = ? WHERE id IN (SELECT id FROM webhook_deliveries WHERE ${due} ORDER BY next_attempt_at, id LIMIT ?${adapter.skipLocked ?? ''}) AND ${due} ${returning}`,
+              [untilIso, nowIso, nowIso, limitOf(limit), nowIso, nowIso],
             )
-          : [{ id: deliveryId }];
-      const claimed = [];
-      for (const candidate of candidates) {
-        if (
-          !changed(
-            await adapter.run(
-              `UPDATE webhook_deliveries SET claimed_until = ? WHERE id = ? AND ${due}`,
-              [untilIso, candidate.id, nowIso, nowIso],
-            ),
-          )
-        )
-          continue;
-        const row = await adapter.first(
-          'SELECT id, workspace_id, event_type, payload, attempts FROM webhook_deliveries WHERE id = ?',
-          [candidate.id],
-        );
-        if (row) claimed.push({ ...row, attempts: Number(row.attempts) });
-      }
-      return claimed;
+          : await adapter.all(
+              `UPDATE webhook_deliveries SET claimed_until = ? WHERE id = ? AND ${due} ${returning}`,
+              [untilIso, deliveryId, nowIso, nowIso],
+            );
+      return rows.map((row) => ({ ...row, attempts: Number(row.attempts) }));
     },
     // Stores one attempt's outcome and releases the claim. `status`: 'pending' (retry at nextAttemptAt), 'delivered' or 'failed'.
     async recordWebhookAttempt(
@@ -2738,21 +2736,23 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         ).count,
       );
     },
-    async createSignInCode(email) {
+    // Creates a code only when none is usable (unexpired, attempts left) and returns it; null when one is, so concurrent requests cannot replace it.
+    async createSignInCodeIfNone(email) {
       const keys = ring();
       const address = emailOf(email);
       const code = String(
-        crypto.getRandomValues(new Uint32Array(1))[0] % 1000000,
-      ).padStart(6, '0');
+        crypto.getRandomValues(new Uint32Array(1))[0] % 100000000,
+      ).padStart(8, '0');
       const sealed = await keys.encrypt(code, signInCodeAad(address));
       const expires_at = later(CODE_TTL);
       await adapter.run('DELETE FROM sign_in_codes WHERE expires_at < ?', [
         now(),
       ]);
-      await adapter.run(
+      const created = await adapter.run(
         `INSERT INTO sign_in_codes (email, code_hash, key_id, code_ciphertext, created_at, expires_at, attempts) VALUES (?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT (email) DO UPDATE SET code_hash = excluded.code_hash, key_id = excluded.key_id, code_ciphertext = excluded.code_ciphertext,
-          created_at = excluded.created_at, expires_at = excluded.expires_at, attempts = 0`,
+          created_at = excluded.created_at, expires_at = excluded.expires_at, attempts = 0
+          WHERE sign_in_codes.expires_at <= ? OR sign_in_codes.attempts >= ?`,
         [
           address,
           await hash(code),
@@ -2760,9 +2760,18 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           sealed.ciphertext,
           now(),
           expires_at,
+          now(),
+          MAX_CODE_ATTEMPTS,
         ],
       );
-      return { code, expires_at };
+      return changed(created) > 0 ? { code, expires_at } : null;
+    },
+    // Removes the code just created (a failed email), but not one that has replaced it since.
+    async discardSignInCode(email, code) {
+      await adapter.run(
+        'DELETE FROM sign_in_codes WHERE email = ? AND code_hash = ?',
+        [emailOf(email), await hash(code)],
+      );
     },
     async verifySignInCode(email, code) {
       if (typeof code !== 'string' || !code) return false;
