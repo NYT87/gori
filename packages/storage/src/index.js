@@ -1,4 +1,15 @@
 import { CredentialUnavailableError } from './crypto.js';
+import {
+  base64url,
+  changed,
+  emailOf,
+  ensureUser,
+  hash,
+  nameOf,
+  plain,
+  text,
+  userNameOf,
+} from './helpers.js';
 
 const now = () => new Date().toISOString();
 // A stored scope that cannot be read as a list of strings allows nothing (fail closed), never everything.
@@ -15,26 +26,6 @@ function scopeOf(stored) {
   }
 }
 const id = () => crypto.randomUUID();
-async function hash(token) {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(token),
-  );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
-}
-// Every Unicode control character (C0, DEL, C1); NUL also breaks PostgreSQL text.
-const CONTROL = /\p{Cc}/u;
-function nameOf(value) {
-  const name = typeof value === 'string' ? value.trim() : '';
-  if (!name || [...name].length > 100 || CONTROL.test(name))
-    throw new TypeError(
-      'Name must contain 1–100 characters and no control characters',
-    );
-  return name;
-}
-
 function secretsOf(value) {
   const entries =
     value && typeof value === 'object' && !Array.isArray(value)
@@ -61,11 +52,6 @@ const GROUPS = {
 const integer = (value, label) => {
   if (!Number.isInteger(value))
     throw new TypeError(`${label} must be an integer`);
-  return value;
-};
-const text = (value, label) => {
-  if (typeof value !== 'string' || !value)
-    throw new TypeError(`${label} must be a non-empty string`);
   return value;
 };
 const optionalText = (value) =>
@@ -112,28 +98,6 @@ const workspaceOAuthAppAad = (workspaceId, provider) =>
 const signInCodeAad = (email) => `gori:sign_in_codes:v1:${email}`;
 const workspaceInviteAad = (inviteId) =>
   `gori:workspace_invites:v1:${inviteId}`;
-const emailOf = (value) => {
-  if (CONTROL.test(text(value, 'email')))
-    throw new TypeError('email must have no control characters');
-  return value.trim().toLowerCase();
-};
-// A user's display name: trimmed, 1–100 characters, no control characters. Empty, null or missing means none.
-const userNameOf = (value) => {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string' || CONTROL.test(value))
-    throw new TypeError('name must be a string with no control characters');
-  const name = value.trim();
-  if ([...name].length > 100)
-    throw new TypeError('name must contain at most 100 characters');
-  return name || null;
-};
-const base64url = (bytes) =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replace(/=+$/, '');
-// SQLite returns rows with a null prototype.
-const plain = (row) => row && { ...row };
 const DAY = 86400000;
 const CODE_TTL = 10 * 60000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -258,9 +222,6 @@ const appOf = (oauthApp, oauthClientId) => {
   return [oauthApp, text(oauthClientId, 'oauthClientId')];
 };
 const splitScopes = (value) => (value ? value.split(' ') : []);
-// Adapters report the changed-row count differently: SQLite `changes`, PostgreSQL `rowCount`, D1 `meta.changes`.
-const changed = (result) =>
-  Number(result?.changes ?? result?.rowCount ?? result?.meta?.changes ?? 0);
 const optionalNumber = (value) =>
   value === null || value === undefined ? null : Number(value);
 // Part of the stored encryption format: saved keys are sealed with this label as associated data, so changing or removing an
@@ -332,23 +293,6 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         expired.push(connectionId);
     }
     return expired;
-  };
-  // The user for an email, created when new. Racing creators converge on one row. `name` fills only a missing name.
-  const ensureUser = async (email, name = null) => {
-    await adapter.run(
-      'INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING',
-      [id(), email, name, now()],
-    );
-    if (name)
-      await adapter.run(
-        'UPDATE users SET name = ? WHERE email = ? AND name IS NULL',
-        [name, email],
-      );
-    return plain(
-      await adapter.first('SELECT id, email, name FROM users WHERE email = ?', [
-        email,
-      ]),
-    );
   };
   const activeKey = async (column, value) => {
     const row = await adapter.first(
@@ -2578,7 +2522,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     },
     // Member dashboard: users, memberships, invites, sign-in codes and sessions. Emails are trimmed and lowercased everywhere.
     async addMember(workspaceId, email, { addedBy, name }) {
-      const user = await ensureUser(emailOf(email), userNameOf(name));
+      const user = await ensureUser(adapter, emailOf(email), userNameOf(name));
       const result = await adapter.run(
         "INSERT INTO workspace_members (workspace_id, user_id, role, added_by, created_at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT (workspace_id, user_id) DO NOTHING",
         [
@@ -2863,7 +2807,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
     },
     async signIn(email) {
-      const user = await ensureUser(emailOf(email));
+      const user = await ensureUser(adapter, emailOf(email));
       const stamp = now();
       const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
       const expires_at = later(SESSION_MAX);
