@@ -34,6 +34,8 @@ export class McpServerError extends Error {
   }
 }
 
+// The length limits here (url 1000, api_key 2000) keep a valid body under the 4096-byte cap on admin and dashboard requests, so a
+// field that is too long is refused by name and not as payload_too_large.
 // Returns the URL as a string, or throws a RangeError whose message never repeats the value.
 // shortcut: blocks IP literals and local names but not public hostnames that resolve to private addresses (DNS rebinding);
 // upgrade with a resolving check or an egress proxy if self-hosted Node deployments sit on a sensitive network.
@@ -41,7 +43,7 @@ export function parseMcpUrl(value) {
   let url;
   try {
     url = new URL(
-      typeof value === 'string' && value.length <= 2000 ? value.trim() : '',
+      typeof value === 'string' && value.length <= 1000 ? value.trim() : '',
     );
   } catch {
     throw new RangeError('url must be an https URL');
@@ -83,9 +85,9 @@ export function parseHeaderPrefix(value) {
 }
 export function parseApiKey(value) {
   const key = typeof value === 'string' ? value.trim() : '';
-  if (!key || key.length > 4000 || CONTROL.test(key))
+  if (!key || key.length > 2000 || CONTROL.test(key))
     throw new RangeError(
-      'api_key must be 1 to 4000 characters without control characters',
+      'api_key must be 1 to 2000 characters without control characters',
     );
   return key;
 }
