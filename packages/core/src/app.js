@@ -566,6 +566,24 @@ async function announceApproval(
   );
   if (approver !== 'members' || !mailer?.enabled) return;
   const emails = (async () => {
+    // One email per batch of waiting writes: none while an older member approval is still pending, so an agent in a loop cannot
+    // fill every member's inbox. "Older" and not "other", so of two writes held at once the first still sends.
+    const pending = await store.listApprovals(workspaceId, {
+      status: 'pending',
+    });
+    const mine = pending.find((row) => row.id === created.id);
+    const nowIso = new Date().toISOString();
+    if (
+      pending.some(
+        (row) =>
+          row.id !== created.id &&
+          row.expiresAt > nowIso &&
+          (!mine ||
+            row.createdAt < mine.createdAt ||
+            (row.createdAt === mine.createdAt && row.id < mine.id)),
+      )
+    )
+      return;
     const [workspace, members] = await Promise.all([
       store.getWorkspace(workspaceId),
       store.listMembers(workspaceId),

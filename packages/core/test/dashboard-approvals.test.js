@@ -442,4 +442,44 @@ test('a held write on a saved key queues approval.requested and emails every mem
     assert.ok(mail.Text.includes(KEYED));
     assert.ok(!JSON.stringify(mail).includes(INPUT.corp_code));
   }
+  // A second write held while the first still waits sends its event but no more email.
+  const again = await handle(
+    new Request(`${ORIGIN}/v1/tools/${KEYED}/execute`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey.token}`,
+        'content-type': 'application/json',
+        'idempotency-key': 'held-2',
+      },
+      body: JSON.stringify({ input: INPUT }),
+    }),
+    { waitUntil: (promise) => background.push(promise) },
+  );
+  await Promise.all(background);
+  assert.equal(again.status, 202);
+  assert.equal(events.length, 2);
+  assert.equal(sent.length, 2);
+  // Once nothing older waits, the next held write is announced again.
+  await store.settleApproval(ws.id, body.approval_id, {
+    from: 'pending',
+    to: 'denied',
+  });
+  await store.settleApproval(ws.id, (await again.json()).approval_id, {
+    from: 'pending',
+    to: 'denied',
+  });
+  await handle(
+    new Request(`${ORIGIN}/v1/tools/${KEYED}/execute`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey.token}`,
+        'content-type': 'application/json',
+        'idempotency-key': 'held-3',
+      },
+      body: JSON.stringify({ input: INPUT }),
+    }),
+    { waitUntil: (promise) => background.push(promise) },
+  );
+  await Promise.all(background);
+  assert.equal(sent.length, 4);
 });
