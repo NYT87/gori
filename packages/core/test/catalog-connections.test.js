@@ -45,3 +45,30 @@ test('the YouTube write tools need force-ssl, are write with approval none, and 
   const resolver = createConnectionResolver({ store, env: {}, workspaceId: 'w1', fetcher: scriptedFetcher(() => jsonResponse({})), log: () => {} });
   assert.deepEqual(await resolver.resolve(tools.find(tool => tool.id === 'youtube.post_comment').connection), { ok: false, status: 409, error: 'connection_scope_missing' });
 });
+
+const G = 'https://www.googleapis.com/auth/';
+
+test('integrationScopes derives an integration\'s permissions from its tools, or a sole provider\'s allowed list', async () => {
+  const { integrationScopes } = await import('../src/integrations.js');
+  assert.deepEqual(integrationScopes('gmail'), ['compose', 'labels', 'modify', 'readonly', 'send'].map(name => `${G}gmail.${name}`));
+  assert.deepEqual(integrationScopes('youtube'), [`${G}youtube.force-ssl`, `${G}youtube.readonly`]);
+  // Kakao serves one integration: its whole allowed list minus the base scope, so profile_image (no tool needs it) stays.
+  assert.deepEqual(integrationScopes('kakao'), ['friends', 'profile_image', 'talk_calendar', 'talk_message']);
+  assert.deepEqual([integrationScopes('mcp'), integrationScopes('kakao_search'), integrationScopes('nope')], [[], [], []]);
+});
+
+test('connectableScopes and clipScopes keep an integration\'s own permissions', async () => {
+  const { connectableScopes, clipScopes } = await import('../src/integrations.js');
+  assert.deepEqual(connectableScopes('gmail', [`${G}gmail.readonly`, `${G}youtube.readonly`]), [`${G}gmail.readonly`]);
+  assert.deepEqual(clipScopes('youtube', ['openid', 'email', `${G}gmail.readonly`, `${G}youtube.readonly`]), ['openid', 'email', `${G}youtube.readonly`]);
+  assert.deepEqual(clipScopes('mcp', ['anything']), ['anything']);
+});
+
+test('connectionTarget names the integration and provider a connection belongs to', async () => {
+  const { connectionTarget } = await import('../src/integrations.js');
+  assert.deepEqual(connectionTarget('gmail'), { integration: 'gmail', provider: 'google' });
+  assert.deepEqual(connectionTarget('kakao'), { integration: 'kakao', provider: 'kakao' });
+  assert.deepEqual(connectionTarget('mcp:srv1'), { integration: 'mcp', provider: 'mcp:srv1' });
+  assert.equal(connectionTarget('google'), null);
+  assert.equal(connectionTarget('unknown'), null);
+});
