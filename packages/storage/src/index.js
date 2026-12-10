@@ -261,6 +261,36 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       'SELECT id FROM provider_credentials WHERE workspace_id = ? AND provider = ? AND label = ? AND id <> ?',
       [workspaceId, provider, label, except],
     );
+  // Deletes the email's sign-in code when `code` is the one stored; true when it was. The stored code is decrypted to compare: a hash
+  // of so short a code could be reversed by anyone who can read the table. Deleting by the ciphertext read makes one caller win.
+  const deleteSignInCode = async (address, code) => {
+    const row = await adapter.first(
+      'SELECT key_id, code_ciphertext FROM sign_in_codes WHERE email = ?',
+      [address],
+    );
+    if (!row) return false;
+    // A code sealed with a key no longer in the ring matches nothing: a wrong code, not a failed request. It expires on its own.
+    let stored;
+    try {
+      stored = await ring().decrypt(
+        { keyId: row.key_id, ciphertext: row.code_ciphertext },
+        signInCodeAad(address),
+      );
+    } catch (error) {
+      if (error?.name !== 'CredentialUnavailableError') throw error;
+      return false;
+    }
+    // Hashed so the comparison takes the same time wherever the two differ.
+    if ((await hash(stored)) !== (await hash(code))) return false;
+    return (
+      changed(
+        await adapter.run(
+          'DELETE FROM sign_in_codes WHERE email = ? AND code_ciphertext = ?',
+          [address, row.code_ciphertext],
+        ),
+      ) > 0
+    );
+  };
   const prune = async (sql, before) => {
     text(before, 'before');
     return changed(await adapter.run(sql, [before]));
@@ -2755,7 +2785,8 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           WHERE sign_in_codes.expires_at <= ? OR sign_in_codes.attempts >= ?`,
         [
           address,
-          await hash(code),
+          // No hash of the code is kept (see deleteSignInCode); the column stays because an applied migration is never edited.
+          '',
           sealed.keyId,
           sealed.ciphertext,
           now(),
@@ -2768,10 +2799,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     },
     // Removes the code just created (a failed email), but not one that has replaced it since.
     async discardSignInCode(email, code) {
-      await adapter.run(
-        'DELETE FROM sign_in_codes WHERE email = ? AND code_hash = ?',
-        [emailOf(email), await hash(code)],
-      );
+      await deleteSignInCode(emailOf(email), code);
     },
     async verifySignInCode(email, code) {
       if (typeof code !== 'string' || !code) return false;
@@ -2786,14 +2814,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         )
       )
         return false;
-      return (
-        changed(
-          await adapter.run(
-            'DELETE FROM sign_in_codes WHERE email = ? AND code_hash = ?',
-            [address, await hash(code)],
-          ),
-        ) > 0
-      );
+      return deleteSignInCode(address, code);
     },
     async currentSignInCode(email) {
       const keys = ring();
