@@ -60,6 +60,7 @@ import {
   startAuthorization,
 } from '../oauth/flow.js';
 import { DASHBOARD_PATH } from '../dashboard.js';
+import { availableTriggers, triggerView } from '../triggers.js';
 import {
   MCP_AUTH,
   McpServerError,
@@ -1608,6 +1609,53 @@ export function createAdminService({
           'This workspace has no webhook',
         );
       return subscription;
+    },
+
+    // Every trigger instance of the workspace, for every end user (#13), with the triggers it may use.
+    async listTriggers(principal, workspaceId) {
+      await allow(principal, 'trigger.read', workspaceId);
+      const workspace = await requireWorkspace(workspaceId);
+      const instances = await translating(() =>
+        store.listTriggerInstances(workspace.id),
+      );
+      return {
+        triggers: availableTriggers(
+          await allowedIntegrations(store, workspace.id),
+        ),
+        instances: instances.map(triggerView),
+      };
+    },
+
+    // Body: { enabled }. Enabling takes a new baseline; a disable made here has the reason `disabled_by_user`.
+    async setTriggerStatus(principal, workspaceId, instanceId, input) {
+      await allow(principal, 'trigger.set', workspaceId);
+      const workspace = await requireWorkspace(workspaceId);
+      const { enabled, ...rest } = input ?? {};
+      if (typeof enabled !== 'boolean' || Object.keys(rest).length > 0)
+        throw new AdminError('invalid_input', 'enabled must be true or false');
+      const found =
+        typeof instanceId === 'string' &&
+        (await translating(() =>
+          store.getTriggerInstance(workspace.id, instanceId),
+        ));
+      if (!found)
+        throw new AdminError(
+          'trigger_instance_not_found',
+          'Trigger instance not found',
+        );
+      await translating(() =>
+        audit(principal).setTriggerInstanceStatus(
+          workspace.id,
+          found.id,
+          enabled ? 'enabled' : 'disabled',
+          enabled ? null : 'disabled_by_user',
+        ),
+      );
+      return triggerView(
+        await translating(() =>
+          store.getTriggerInstance(workspace.id, found.id),
+        ),
+      );
     },
 
     // Body: `url`, `events`, optional `enabled` (default true, or the current value on an update).

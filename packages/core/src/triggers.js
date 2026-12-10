@@ -3,7 +3,7 @@
 // baseline and sends nothing; later polls send each new item as a `trigger.fired` webhook event, with ids only. When the key or
 // connection is gone or expired, the instance is disabled with a reason and a `trigger.disabled` event is sent.
 // The only state kept is the trigger's cursor; no provider response body is stored, logged or sent.
-import { triggerOf } from './catalog.js';
+import { triggerList, triggerOf } from './catalog.js';
 import { createConnectionResolver } from './connections.js';
 import { allowedIntegrations } from './plugins.js';
 import { emitWebhook } from './webhooks.js';
@@ -16,6 +16,112 @@ export const MAX_INTERVAL_MINUTES = 1440;
 // A claim outlives one run's polls (25 requests, each with its own timeout) with room to spare.
 const CLAIM_MS = 5 * 60 * 1000;
 const MINUTE_MS = 60000;
+export const DEFAULT_INTERVAL_MINUTES = 15;
+
+// The triggers of the integrations in `allowed` (ids), as the API lists them: what each watches and its config schema.
+export const availableTriggers = (allowed) =>
+  triggerList()
+    .filter((trigger) => allowed.includes(trigger.integration))
+    .map(({ id, integration, config }) => ({ id, integration, config }));
+
+// An instance as the APIs return it: never the cursor or the claim.
+export const triggerView = (instance) =>
+  instance && {
+    id: instance.id,
+    trigger_id: instance.trigger_id,
+    user_id: instance.user_id,
+    ...(instance.connection_id === null
+      ? { credential_id: instance.credential_id }
+      : { connection_id: instance.connection_id }),
+    config: instance.config,
+    interval_minutes: instance.interval_minutes,
+    status: instance.status,
+    status_reason: instance.status_reason,
+    last_error_code: instance.last_error_code,
+    last_polled_at: instance.last_polled_at,
+    next_poll_at: instance.next_poll_at,
+    created_at: instance.created_at,
+    updated_at: instance.updated_at,
+  };
+
+// Checks a new instance and binds it to the end user's key or connection. Body: { trigger_id, config, interval_minutes?, connection? },
+// where `connection` names a saved key or an OAuth connection by label or id, as a tool call's does. `allowed` is the integration ids
+// the caller may use. Returns { instance input for store.createTriggerInstance } or { status, error, connections? }.
+export async function prepareTrigger({
+  store,
+  workspaceId,
+  userId,
+  body,
+  allowed,
+  fetcher = fetch,
+  log = console.error,
+}) {
+  const invalid = { status: 400, error: 'invalid_input' };
+  if (body === null || typeof body !== 'object' || Array.isArray(body))
+    return invalid;
+  const {
+    trigger_id: triggerId,
+    config,
+    interval_minutes: intervalMinutes = DEFAULT_INTERVAL_MINUTES,
+    connection,
+    ...rest
+  } = body;
+  if (Object.keys(rest).length > 0) return invalid;
+  const trigger = typeof triggerId === 'string' && triggerOf(triggerId);
+  if (!trigger) return { status: 404, error: 'trigger_not_found' };
+  if (!allowed.includes(trigger.integration))
+    return { status: 403, error: 'integration_not_enabled' };
+  const parsed = trigger.parse(config);
+  if (
+    !parsed ||
+    !Number.isInteger(intervalMinutes) ||
+    intervalMinutes < MIN_INTERVAL_MINUTES ||
+    intervalMinutes > MAX_INTERVAL_MINUTES ||
+    (connection !== undefined &&
+      (typeof connection !== 'string' || !connection))
+  )
+    return invalid;
+  const base = {
+    workspaceId,
+    userId,
+    triggerId: trigger.id,
+    config: parsed,
+    intervalMinutes,
+  };
+  if (trigger.kind === 'oauth') {
+    const found = await createConnectionResolver({
+      store,
+      workspaceId,
+      userId,
+      fetcher,
+      log,
+    }).resolve({
+      provider: trigger.provider,
+      integration: trigger.integration,
+      name: connection,
+    });
+    if (!found.ok)
+      return {
+        status: found.status,
+        error: found.error,
+        ...(found.connections ? { connections: found.connections } : {}),
+      };
+    return { instance: { ...base, connectionId: found.connectionId } };
+  }
+  const picked = await store.credentialRef(
+    workspaceId,
+    trigger.integration,
+    connection,
+  );
+  if (!picked) return { status: 503, error: 'provider_not_configured' };
+  if (picked.error)
+    return {
+      status: picked.error === 'connection_not_found' ? 404 : 409,
+      error: picked.error,
+      ...(picked.connections ? { connections: picked.connections } : {}),
+    };
+  return { instance: { ...base, credentialId: picked.id } };
+}
 
 // The instance's secrets ({ secrets } or { token }), or { gone: reason } when its key or connection no longer works, or { error } for a
 // failure worth retrying.

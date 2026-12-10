@@ -57,6 +57,8 @@ let installed;
 export const BUILT_IN = Symbol.for('gori.built_in');
 // A trigger by id, with its integration's id, kind and OAuth provider added; undefined when no installed integration declares it.
 export const triggerOf = (id) => triggers.get(id);
+// Every installed trigger, in the order the integrations declare them.
+export const triggerList = () => [...triggers.values()];
 
 // A built-in tool's { parse, run }, by tool id.
 export const runnerOf = (id) => runners.get(id);

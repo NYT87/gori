@@ -7,6 +7,7 @@ import {
   segmentsOf,
   toRoute,
   webhookRoutes,
+  triggerRoutes,
 } from '../admin/http.js';
 import { part } from '../plugins.js';
 import { readJsonBody } from '../body.js';
@@ -236,6 +237,7 @@ export const ROUTES = [
       service.deleteConnection(principal, params.id, params.connectionId),
   ],
   ...webhookRoutes(),
+  ...triggerRoutes(),
   // Member approvals (#77): signed-in members only.
   [
     'GET',
