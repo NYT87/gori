@@ -6,7 +6,7 @@ import {
   mcpServerOf,
   recordedTarget,
 } from './targets.js';
-import { discoverTools } from '../custom-mcp.js';
+import { discoverTools, readCapped } from '../custom-mcp.js';
 import { atConnectionLimit } from '../limits.js';
 import { emitConnectionEvent } from '../webhooks.js';
 import {
@@ -266,9 +266,9 @@ async function postForm(url, values, fetcher, headers = {}) {
     });
     let body = null;
     try {
-      body = await response.json();
+      body = JSON.parse(await readCapped(response));
     } catch {
-      /* not JSON */
+      /* not JSON, or larger than the cap */
     }
     return {
       status: response.status,
