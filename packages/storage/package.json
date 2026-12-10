@@ -1,6 +1,6 @@
 {
   "name": "@gorihq/storage",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Gori storage: the store contract, migrations, and SQLite, PostgreSQL and Cloudflare D1 adapters.",
   "keywords": [
     "gori",
