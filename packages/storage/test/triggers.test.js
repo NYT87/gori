@@ -106,10 +106,19 @@ for (const [name, open] of [
     const { store, w, cleanup } = await fresh();
     try {
       const made = await store.createTriggerInstance(base(w.id));
+      const claimNow = () =>
+        store.claimDueTriggerInstances({
+          nowIso: iso(Date.now() + 1000),
+          untilIso: iso(Date.now() + 300000),
+          limit: 5,
+        });
+      await claimNow();
       await store.recordTriggerPoll(made.id, {
         cursor: '20261210000123',
-        nextPollAt: iso(Date.now() + 60000),
+        nextPollAt: iso(Date.now() - 1000),
       });
+      // Claimed again: the poll that is running when the instance is switched off and on.
+      await claimNow();
       assert.equal(
         await store.setTriggerInstanceStatus(
           w.id,
@@ -135,6 +144,14 @@ for (const [name, open] of [
       assert.equal(enabled.status_reason, null);
       assert.equal(enabled.cursor, null);
       assert.ok(enabled.next_poll_at <= new Date().toISOString());
+      // The poll that was running finishes late: its old cursor must not come back, or the next poll would fire the backlog.
+      await store.recordTriggerPoll(made.id, {
+        cursor: '20261210000999',
+        nextPollAt: iso(Date.now() + 60000),
+      });
+      const after = await store.getTriggerInstance(w.id, made.id);
+      assert.equal(after.cursor, null);
+      assert.equal(after.next_poll_at, enabled.next_poll_at);
       await assert.rejects(
         store.setTriggerInstanceStatus(w.id, made.id, 'paused'),
         TypeError,
@@ -166,8 +183,12 @@ for (const [name, open] of [
       assert.deepEqual(await claim(25), []);
       await store.recordTriggerPoll(x.id, {
         cursor: '20261210000001',
-        nextPollAt: iso(nowMs + 900000),
+        nextPollAt: iso(nowMs),
       });
+      assert.deepEqual(
+        (await claim(25, nowMs + 1)).map((row) => row.id),
+        [x.id],
+      );
       await store.recordTriggerPoll(x.id, {
         errorCode: 'provider_error',
         nextPollAt: iso(nowMs + 900000),
