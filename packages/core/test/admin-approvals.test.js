@@ -276,14 +276,14 @@ test('the audit event records tool_id * with old and new values', async (t) => {
   const { service, ws, member, audits } = await setup(t);
   await service.setApprovalDefault(member, ws.id, { approval: 'required' });
   await service.setApprovalDefault(member, ws.id, { approval: null });
-  const [latest, first] = await audits('approval_policy.set');
-  assert.deepEqual(
-    [first.details, latest.details],
-    [
-      { tool_id: '*', from: null, to: 'required' },
-      { tool_id: '*', from: 'required', to: null },
-    ],
-  );
+  // Both events can share a millisecond, and then their order is the ids' (random), so compare them in a fixed order.
+  const details = (await audits('approval_policy.set'))
+    .map((event) => event.details)
+    .sort((a, b) => (a.from === null ? -1 : b.from === null ? 1 : 0));
+  assert.deepEqual(details, [
+    { tool_id: '*', from: null, to: 'required' },
+    { tool_id: '*', from: 'required', to: null },
+  ]);
 });
 
 test('instance_default reflects GORI_APPROVAL_DEFAULT', async (t) => {
