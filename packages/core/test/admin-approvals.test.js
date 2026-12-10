@@ -94,12 +94,13 @@ test('a member sets and reads a tool policy, and the change is audited', async (
     (await service.getToolPolicies(member, ws.id)).policies[0].approval,
     'required',
   );
-  const [latest, first] = await audits('approval_policy.set');
+  // Both events can land in the same millisecond, and audit ids are random, so their order is not fixed: each is found by its change.
+  const events = (await audits('approval_policy.set')).map((e) => e.details);
   assert.deepEqual(
-    [first.details, latest.details],
+    events.sort((a, b) => String(a.from).localeCompare(String(b.from))),
     [
-      { tool_id: TOOL, from: null, to: 'none' },
       { tool_id: TOOL, from: 'none', to: null },
+      { tool_id: TOOL, from: null, to: 'none' },
     ],
   );
 });
