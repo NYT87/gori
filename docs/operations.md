@@ -42,7 +42,7 @@ Rotating the encryption key:
 
 1. `npm run admin -- encryption-key generate k2` and put the new entry **first** in `GORI_ENCRYPTION_KEYS`, keeping the old one.
 2. Restart the server, then run `credential rotate`. It re-encrypts workspace credentials, platform keys, OAuth provider apps, workspace OAuth apps, OAuth connections, pending sign-in codes and open invite links, prints `rotated <n>`, and exits 1, naming the kind (and workspace and provider where there is one), for any row that cannot be decrypted.
-3. Run `credential list <workspaceId>` for each workspace; when every `key` shows the new id, remove the old entry.
+3. Run `credential list <workspaceId>` for each workspace; when every `key` shows the new id, wait 15 minutes, then remove the old entry. Held writes waiting for approval and sign-ins in progress are not re-encrypted: they stay sealed with the old key until they expire, at most 15 minutes later.
 
 Losing every key that encrypted a row makes those credentials unrecoverable: re-enter them with `credential add`. Requests for such a workspace return 500 `credential_unavailable` and the server logs the workspace id, provider and key id, never secrets.
 
@@ -102,7 +102,7 @@ Apps create and manage an end user's instances through [`/v1/triggers`](api.md#t
 
 ## Write approvals
 
-A built-in write tool is held until the owner of the connected account approves it (design: [architecture](architecture.md#write-approvals), API: [api.md](api.md#get-v1approvalsid)). It needs `GORI_PUBLIC_URL`; without it such a write is refused with `409 connection_not_approvable`.
+A built-in write tool whose approval setting is `required` is held until the owner of the connected account approves it; every built-in write defaults to `none`, so nothing is held until a setting below says so (design: [architecture](architecture.md#write-approvals), API: [api.md](api.md#get-v1approvalsid)). It needs `GORI_PUBLIC_URL`; without it such a write is refused with `409 connection_not_approvable`.
 
 - **Policy switch.** On a workspace's page (and `PUT /v1/admin/workspaces/{id}/tool-policies/{toolId}`) each built-in write tool is `required` or `none`, or follows the default. `none` runs the write at once, as for any write. Changing it is audited as `approval_policy.set`.
 - **Workspace default.** Settings (and `PUT /v1/admin/workspaces/{id}/approval-default`, body `{ "approval": "required" | "none" | null }`) sets one default for every write tool without a setting of its own, stored as the `*` policy. `null` removes it. It is audited as `approval_policy.set` with `tool_id` `*`. Order: the tool's setting, the workspace default, `GORI_APPROVAL_DEFAULT` (`required` or `none`, instance-wide; see [configuration](configuration.md)), the tool's own default, else `required`.
