@@ -59,7 +59,7 @@ Every store returned by `openSqliteStore`, `openPostgresStore`, and `createD1Sto
 
 ## Extensions
 
-`extend(adapter)` (an option of `createStore` and every factory above) returns extra methods over the adapter's `run`/`first`/`all`, merged onto the store; replacing an existing method throws. `migrations` (a list of folders, for `openSqliteStore`, `openPostgresStore`, `migratePostgres` and `openStore`) adds migration folders applied after core's, in order; duplicate file names throw. For D1, `scripts/assemble-migrations.js <output-dir> [extra-dir ...]` copies core's and the extra folders' files into one `migrations_dir`. See [docs/development.md](../../docs/development.md#extending-storage).
+`extend(adapter)` (an option of `createStore` and every factory above) returns extra methods over the adapter's `run`/`first`/`all`, merged onto the store; replacing an existing method throws. `@gorihq/storage/helpers` exports the helpers the built-in methods use (`emailOf`, `userNameOf`, `nameOf`, `text`, `hash`, `base64url`, `plain`, `changed`, `ensureUser(adapter, email, name)`) for an extension to reuse. `migrations` (a list of folders, for `openSqliteStore`, `openPostgresStore`, `migratePostgres` and `openStore`) adds migration folders applied after core's, in order; duplicate file names throw. For D1, `scripts/assemble-migrations.js <output-dir> [extra-dir ...]` copies core's and the extra folders' files into one `migrations_dir`. See [docs/development.md](../../docs/development.md#extending-storage).
 
 ## Usage and audit
 
