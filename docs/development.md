@@ -84,7 +84,7 @@ export default {
 
 ## Adding a migration
 
-1. Create the next numbered file in `packages/storage/migrations/` after `0001_initial.sql` (the whole 1.0.0 schema), for example `0002_connections.sql`. Files are applied in sorted name order.
+1. Create the next numbered file in `packages/storage/migrations/` after the last one (`0001_initial.sql` is the whole 1.0.0 schema, `0002_connection_integration.sql` the latest), for example `0003_connections.sql`. Files are applied in sorted name order.
 2. Write dialect-neutral SQL. If one dialect genuinely needs different SQL, add a same-named file under `migrations/<dialect>/`; the loader prefers it for that dialect only.
 3. Never edit a file that has been applied anywhere. Checksums are verified at every open and a change aborts startup.
 4. Run the storage suite. The SQLite tests apply the real file; set `GORI_TEST_POSTGRES_URL` to exercise PostgreSQL. For D1, run `npx wrangler d1 migrations apply DB --local`.
