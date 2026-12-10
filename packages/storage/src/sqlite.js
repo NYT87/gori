@@ -6,7 +6,8 @@ export function openSqliteStore(path, { keyRing, extend, migrations } = {}) {
   const db = new DatabaseSync(path);
   try {
     db.exec(
-      'PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;',
+      // NORMAL in WAL cannot corrupt the database; a power cut may lose the last commits. FULL fsyncs every write on the event loop.
+      'PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;',
     );
     db.exec(
       'CREATE TABLE IF NOT EXISTS gori_migrations (name TEXT PRIMARY KEY, checksum TEXT NOT NULL)',
