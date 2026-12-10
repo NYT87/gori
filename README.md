@@ -216,7 +216,7 @@ Use ES modules, two-space indentation, and descriptive names. Keep provider call
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs two jobs on every push to `main` and every pull request, forks included: `lint` (`npm run lint` and `npm run format:check`) and `test` (`npm run check` and `npm test` against PostgreSQL 18).
+CI (`.github/workflows/ci.yml`) runs two jobs on every push to `main` and every pull request, forks included: `lint` (`npm run lint` and `npm run format:check`) and `test` (`npm run check` and `npm test` against PostgreSQL 18). A repository ruleset on `main` requires a pull request with both checks passing and blocks direct and force pushes. Release-please's pull requests get no CI run (they are opened with the workflow's own token), so a repository admin merges them with the ruleset's pull-request bypass.
 
 Every package has its own semver version, all starting at 1.0.0. `.github/workflows/release.yml` runs release-please on every push to `main`; the npm and Docker jobs run only when that push created a release, that is the merge of a release pull request:
 
