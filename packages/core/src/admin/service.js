@@ -82,6 +82,8 @@ import {
   parseWebhookInput,
 } from '../webhooks.js';
 
+const INVITE_DAILY_LIMIT = 50;
+
 // The admin business layer: validation, authorization, orchestration and pagination. It knows nothing about HTTP.
 // Every method takes the principal first and authorizes before touching anything. A member principal reaches only the
 // methods that call `allow`, and only for its own workspaces.
@@ -1832,6 +1834,20 @@ export function createAdminService({
       const workspace = await requireWorkspace(workspaceId);
       requirePublicUrl();
       await requireMemberRoom(workspace, email);
+      // Each invite sends an email from the operator's address, so a member's are counted per workspace and (UTC) day, in the table
+      // that counts sign-in requests. The operator's are not.
+      if (
+        principal.kind === 'member' &&
+        (await store.noteSignInRequest(
+          `invite:${workspace.id}`,
+          new Date().toISOString().slice(0, 10),
+        )) > INVITE_DAILY_LIMIT
+      )
+        throw new AdminError(
+          'invite_limit_reached',
+          'This workspace has sent its invites for today',
+          429,
+        );
       const { id, token, expires_at } = await translating(() =>
         audit(principal).createInvite(workspace.id, email, { name }),
       );
