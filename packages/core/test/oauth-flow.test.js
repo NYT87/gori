@@ -785,6 +785,30 @@ test('a start label with control characters is invalid_input (NUL breaks Postgre
   }
 });
 
+test("a provider's account name too long for a label is cut to 100 characters, not a failed sign-in", async () => {
+  const store = fakeStore();
+  const started = await startAuthorization({
+    store,
+    env,
+    workspaceId: 'w1',
+    provider: 'gmail',
+  });
+  const email = `${'a'.repeat(120)}@example.com`;
+  const done = await completeAuthorization({
+    store,
+    env,
+    code: 'c',
+    state: new URL(started.authorizeUrl).searchParams.get('state'),
+    fetcher: scriptedFetcher(
+      () => tokenResponse(),
+      () => userinfo(email),
+    ),
+  });
+  assert.equal(done.result, 'connected');
+  const row = await store.getConnectionSummary('w1', started.connectionId);
+  assert.equal(row.label, email.slice(0, 100));
+});
+
 // ---- end users (#31): a pending connection from start to callback -------------------------------------------------------------------
 const begin = async (store, extra = {}) =>
   startAuthorization({

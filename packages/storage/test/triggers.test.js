@@ -152,6 +152,31 @@ for (const [name, open] of [
       const after = await store.getTriggerInstance(w.id, made.id);
       assert.equal(after.cursor, null);
       assert.equal(after.next_poll_at, enabled.next_poll_at);
+      // Nor once the next run has claimed it: a poll writes only under its own claim.
+      const untilIso = iso(Date.now() + 300000);
+      await store.claimDueTriggerInstances({
+        nowIso: iso(Date.now() + 1000),
+        untilIso,
+        limit: 5,
+      });
+      await store.recordTriggerPoll(made.id, {
+        cursor: '20261210000999',
+        nextPollAt: iso(Date.now() + 60000),
+        claimedUntil: iso(Date.now() - 1),
+      });
+      assert.equal(
+        (await store.getTriggerInstance(w.id, made.id)).cursor,
+        null,
+      );
+      await store.recordTriggerPoll(made.id, {
+        cursor: '20261210001000',
+        nextPollAt: iso(Date.now() + 60000),
+        claimedUntil: untilIso,
+      });
+      assert.equal(
+        (await store.getTriggerInstance(w.id, made.id)).cursor,
+        '20261210001000',
+      );
       await assert.rejects(
         store.setTriggerInstanceStatus(w.id, made.id, 'paused'),
         TypeError,

@@ -274,7 +274,7 @@ Backups contain only token hashes, never tokens, but they do contain workspace a
 ## Capacity notes
 
 - The PostgreSQL pool holds at most 10 connections per process with a 10 second connect timeout.
-- SQLite runs in WAL mode with a 5 second busy timeout and is suitable for a single process on a persistent volume.
+- SQLite runs in WAL mode with a 5 second busy timeout and is suitable for a single process on a persistent volume. It uses `synchronous = NORMAL`: a crash of the app loses nothing, but a power cut or operating system crash can lose the last few commits, including the record that a write tool call already ran. Use PostgreSQL where that matters.
 - Tool-call request bodies are capped at 262144 bytes and provider calls at 10 seconds; see [api.md](api.md).
 
 ## Verification status

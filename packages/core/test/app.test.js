@@ -946,6 +946,23 @@ test('PATCH scopes on a connection whose integration has no permissions to choos
   );
 });
 
+test('PATCH /v1/connections/{id} refuses a label storage would refuse (a C1 control character) with 400, not a 500', async () => {
+  const { store } = await gmailWorld();
+  const [work] = store.connections.values();
+  const response = await handleRequest(
+    connectionRequest(work.id, {
+      method: 'PATCH',
+      body: { label: 'a\u0085b' },
+    }),
+    {},
+    { store },
+  );
+  assert.deepEqual(
+    [response.status, (await response.json()).error],
+    [400, 'invalid_input'],
+  );
+});
+
 test('execute returns the recorded execution id, on success and on an error', async () => {
   const { events, recordExecution } = recording();
   const ok = await handleRequest(

@@ -42,7 +42,7 @@ function secretsOf(value) {
 const PRINCIPALS = ['operator', 'workspace'];
 const OUTCOMES = ['success', 'error'];
 const CHANNELS = ['http', 'mcp'];
-// A usage summary returns at most this many groups: `client` is the caller's own User-Agent, so the groups are not bounded.
+// A usage summary by `client` returns at most this many groups: a client is the caller's own User-Agent, so they are not bounded.
 const MAX_USAGE_GROUPS = 1000;
 const GROUPS = {
   day: 'substr(started_at, 1, 10)',
@@ -2103,7 +2103,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         SUM(CASE WHEN outcome = 'success' THEN 1 ELSE 0 END) AS success,
         SUM(CASE WHEN outcome = 'success' THEN 0 ELSE 1 END) AS error,
         AVG(duration_ms) AS avg_duration_ms
-        FROM executions ${where} ${where ? 'AND' : 'WHERE'} (error_code IS NULL OR error_code <> 'idempotent_replay') GROUP BY ${GROUPS[groupBy]} ORDER BY ${GROUPS[groupBy]} LIMIT ${MAX_USAGE_GROUPS}`,
+        FROM executions ${where} ${where ? 'AND' : 'WHERE'} (error_code IS NULL OR error_code <> 'idempotent_replay') GROUP BY ${GROUPS[groupBy]} ORDER BY ${GROUPS[groupBy]}${groupBy === 'client' ? ` LIMIT ${MAX_USAGE_GROUPS}` : ''}`,
         values,
       );
       return rows.map((row) => ({
@@ -2504,15 +2504,15 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     },
     // Stores one poll's outcome and releases the claim. `cursor` undefined keeps the stored one (a failed poll); `errorCode` is a
     // stable code, never a provider body. Only a claimed instance is written: enabling or disabling clears the claim, so a poll that
-    // was running then cannot put its old cursor back.
+    // was running then cannot put its old cursor back. `claimedUntil` (the poll's own claim) also keeps it out once another poll has claimed.
     async recordTriggerPoll(
       instanceId,
-      { cursor, nextPollAt, errorCode = null },
+      { cursor, nextPollAt, errorCode = null, claimedUntil },
     ) {
       const stamp = now();
       await adapter.run(
         `UPDATE trigger_instances SET ${cursor === undefined ? '' : 'poll_cursor = ?, '}last_error_code = ?, last_polled_at = ?, next_poll_at = ?,
-        claimed_until = NULL, updated_at = ? WHERE id = ? AND claimed_until IS NOT NULL`,
+        claimed_until = NULL, updated_at = ? WHERE id = ? AND claimed_until ${claimedUntil === undefined ? 'IS NOT NULL' : '= ?'}`,
         [
           ...(cursor === undefined ? [] : [optionalText(cursor)]),
           optionalText(errorCode),
@@ -2520,6 +2520,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           text(nextPollAt, 'nextPollAt'),
           stamp,
           text(instanceId, 'instanceId'),
+          ...(claimedUntil === undefined ? [] : [claimedUntil]),
         ],
       );
     },
