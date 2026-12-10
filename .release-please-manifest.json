@@ -1,9 +1,9 @@
 {
-  "packages/core": "1.1.0",
-  "packages/storage": "1.0.0",
-  "packages/integrations": "1.1.0",
-  "packages/integration-kit": "1.0.1",
-  "apps/dashboard": "1.1.0",
-  "apps/server": "1.1.0",
-  "apps/worker": "1.0.1"
+  "packages/core": "2.0.0",
+  "packages/storage": "2.0.0",
+  "packages/integrations": "1.2.0",
+  "packages/integration-kit": "1.0.2",
+  "apps/dashboard": "1.2.0",
+  "apps/server": "2.0.0",
+  "apps/worker": "2.0.0"
 }
