@@ -2,7 +2,7 @@ import { h, icon } from '../dom.js';
 import { buildHash } from '../router.js';
 import { rowMenu } from './menu.js';
 import { renderKeyConnections, renderOAuthApps } from './workspace-credentials.js';
-import { NOTICES, accountsBox, canConnect, connectionRow, connectionStatus, connectionsPath, openConnectNamed, openDisconnect, openRename, startConnection } from './workspace-connections.js';
+import { NOTICES, accountsBox, canConnect, connectionRow, connectionStatus, connectionsPath, openConnectNamed, openDisconnect, openPermissions, openRename, startConnection } from './workspace-connections.js';
 import { agentCard } from './agent-card.js';
 import { openServerForm, openServerRemove, renderMcpServers } from './workspace-mcp-servers.js';
 import { badge, integrationOf, localized, oauthProviderOf, providerIcon, providerName, showFormError, table, time } from './common.js';
@@ -27,12 +27,19 @@ export async function renderWorkspaceIntegration(ctx, route) {
   const oauth = entry.kind === 'oauth';
   // An integration that borrows an OAuth provider uses the workspace's accounts and app of that provider.
   const via = entry.oauth_provider ?? provider;
-  const [catalog, connections, { policies }] = await Promise.all([
+  // The OAuth apps' scopes (the Gori app's and the workspace's own) limit the permissions a connection may ask for. Optional:
+  // without them Connect skips the permission picker and the server asks for its default.
+  const appsOf = path => (oauth ? ctx.api.get(path, { signal: ctx.signal }).catch(() => []) : []);
+  const [catalog, connections, { policies }, platformApps, ownApps] = await Promise.all([
     ctx.api.get('tools', { signal: ctx.signal }),
     oauth ? ctx.api.get(connectionsPath(workspace), { signal: ctx.signal }) : [],
     // Policies are optional: without them the page shows no switches.
     ctx.api.get(`workspaces/${encodeURIComponent(workspace.id)}/tool-policies`, { signal: ctx.signal }).catch(() => ({ policies: [] })),
+    appsOf('oauth/providers'), appsOf(`workspaces/${encodeURIComponent(workspace.id)}/oauth-apps`),
   ]);
+  // The integration's permissions an app ('platform' or 'own') allows.
+  const appScopes = app => ((app === 'own' ? ownApps : platformApps).find(item => item.id === via)?.scopes ?? []);
+  const allowedBy = app => (integrationOf(ctx, provider)?.scopes ?? []).filter(scope => appScopes(app).includes(scope));
 
   // The operator's allowed badge and access link; members only ever see integrations their workspace may use.
   const allowedLine = ctx.mode === 'member' ? null : h('section', { 'data-section': 'allowed' }, h('p', {},
@@ -47,7 +54,7 @@ export async function renderWorkspaceIntegration(ctx, route) {
     if (added && entry.key_source === 'platform') await ctx.api.put(keyPath, { key_source: null });
     await ctx.rerender();
   };
-  const accounts = oauth ? connectionsSection(ctx, workspace, entry, connections, route.query.oauth) : await renderKeyConnections(ctx, workspace, provider, { onChange });
+  const accounts = oauth ? connectionsSection(ctx, workspace, entry, connections, route.query.oauth, { allowedBy, tools: catalog }) : await renderKeyConnections(ctx, workspace, provider, { onChange });
   const headError = h('p', { class: 'form-error', role: 'alert' });
   const usePlatform = async button => {
     button.disabled = true;
@@ -61,12 +68,12 @@ export async function renderWorkspaceIntegration(ctx, route) {
     await ctx.rerender();
   };
   const header = oauth
-    ? integrationHeader(ctx, provider, entry.platform_available && canConnect(entry) ? button => accounts.start({ provider: via, oauth_app: 'platform' }, button) : null)
+    ? integrationHeader(ctx, provider, entry.platform_available && canConnect(entry) ? button => accounts.connect('platform', button) : null)
     : integrationHeader(ctx, provider, entry.allowed && entry.platform_available && entry.uses !== 'platform' ? usePlatform : null,
       { label: t('integrations.use_platform'), inUse: entry.uses === 'platform' });
   const ownRow = oauth
     ? h('section', { 'data-section': 'workspace-key' }, await renderOAuthApps(ctx, workspace, { provider: via,
-      connect: canConnect(entry) ? button => accounts.start({ provider: via, oauth_app: 'own' }, button) : null }))
+      connect: canConnect(entry) ? button => accounts.connect('own', button) : null }))
     : ownKeyRow(ctx, provider, { add: entry.allowed ? () => accounts.connect() : null });
 
   return h('div', { class: 'card-stack', 'data-page': 'workspace-integration' },
@@ -159,13 +166,17 @@ function saveSwitch(ctx, { label, help, checked, path, body, name }) {
     help ? h('p', { class: 'ds-list__meta', id: helpId }, help) : null, error);
 }
 
-// Returns the Connected accounts box and `start(body, button)`, which begins the OAuth flow. Connections belong to the workspace:
+// Returns the Connected accounts box and `connect(app, button)`, which begins the OAuth flow with the Gori app ('platform') or the
+// workspace's own ('own'), first asking which permissions when the app allows more than one. Connections belong to the workspace:
 // those an app made for its own users through the API (Gori-User-Id) are grouped apart, under End users.
-function connectionsSection(ctx, workspace, entry, all, result) {
+// `allowedBy(app)` lists the integration's permissions an app allows; `tools` names what each permission unlocks.
+function connectionsSection(ctx, workspace, entry, all, result, { allowedBy = () => [], tools = [] } = {}) {
   const { t } = ctx.i18n;
-  // An integration that borrows an OAuth provider shows and connects that provider's accounts.
-  const via = entry.oauth_provider ?? entry.id;
-  const connections = all.filter(connection => connection.provider === via);
+  // Each connection serves one integration (Gmail and YouTube on one Google account are two); a custom server's are told apart by provider.
+  const connections = all.filter(connection => (entry.custom ? connection.provider === entry.id : connection.integration === entry.id));
+  // The app a connection was made with, as start's oauth_app names it; null (before workspace apps) is the Gori app.
+  const appOf = connection => (connection.oauth_app === 'workspace' ? 'own' : 'platform');
+  const own = scopes => scopes.filter(scope => (integrationOf(ctx, entry.id)?.scopes ?? []).includes(scope));
   const error = h('p', { class: 'form-error', role: 'alert' });
   // The OAuth callback's result (?oauth=) is shown once: later actions re-render without it.
   const settle = () => { ctx.setHash(buildHash('workspace-integration', { id: workspace.id, provider: entry.id })); return ctx.rerender(); };
@@ -179,8 +190,24 @@ function connectionsSection(ctx, workspace, entry, all, result) {
       if (button) button.disabled = false;
     }
   };
-  // A custom server does not say whose account signs in, so it asks for a name first.
-  const connect = canConnect(entry) ? button => (entry.custom ? openConnectNamed(ctx, label => start({ provider: entry.id, label })) : start({ provider: via }, button)) : null;
+  // A custom server does not say whose account signs in, so it asks for a name first. No choice of one permission: it is asked for as is.
+  const openInline = canConnect(entry) && entry.custom ? () => openConnectNamed(ctx, label => start({ provider: entry.id, label })) : null;
+  const connect = (app, button) => {
+    const allowed = allowedBy(app);
+    if (allowed.length < 2) return start({ provider: entry.id, oauth_app: app }, button);
+    openPermissions(ctx, { integration: entry.id, allowed, held: allowed, tools, onSave: scopes => startConnection(ctx, workspace, { provider: entry.id, scopes, oauth_app: app }) });
+  };
+  // Narrowing is a PATCH; ticking a permission the connection lacks signs in again with the ticked list.
+  const editPermissions = connection => {
+    const held = own(connection.scopes ?? []);
+    const allowed = [...new Set([...allowedBy(appOf(connection)), ...held])];
+    openPermissions(ctx, { integration: entry.id, allowed, held, tools, onSave: async scopes => {
+      if (scopes.every(scope => held.includes(scope))) {
+        await ctx.api.patch(`${connectionsPath(workspace)}/${encodeURIComponent(connection.id)}`, { scopes });
+        await settle();
+      } else await startConnection(ctx, workspace, { provider: entry.id, connection_id: connection.id, scopes, oauth_app: appOf(connection) });
+    } });
+  };
   const mark = providerIcon(ctx, entry.id, { name: entry.name ?? providerName(ctx, entry.id), size: 'sm' });
 
   // A list, not a table: the table's scroller would clip the open menu.
@@ -197,24 +224,30 @@ function connectionsSection(ctx, workspace, entry, all, result) {
         path: `${connectionsPath(workspace)}/${encodeURIComponent(connection.id)}/approval-signin`, body: on => ({ approval_signin: on ? 'quick' : 'restricted' }) }),
       menu: rowMenu(ctx, { name: 'connection', label: t('integration.connection.actions', { label }), items: [
         named ? ['rename', t('connections.rename'), () => openRename(ctx, workspace, connection, settle)] : null,
-        entry.custom ? null : ['reconnect', t('integration.reconnect'), () => start({ provider: connection.provider, ...(connection.user_id === '' ? { connection_id: connection.id } : {}) })],
+        // Workspace accounts only: start names a connection only for those. Pending rows cannot be changed yet.
+        named && connection.user_id === '' && !entry.custom && allowedBy(appOf(connection)).length > 1 ? ['permissions', t('connections.permissions.edit'), () => editPermissions(connection)] : null,
+        // A reconnect keeps the permissions it holds (those its app still allows); with none, the server's default.
+        entry.custom ? null : ['reconnect', t('integration.reconnect'), () => {
+          const keep = own(connection.scopes ?? []).filter(scope => allowedBy(appOf(connection)).includes(scope));
+          return start({ provider: entry.id, ...(connection.user_id === '' ? { connection_id: connection.id } : {}), ...(keep.length ? { scopes: keep } : {}) });
+        }],
         ['disconnect', t('connections.disconnect'), () => openDisconnect(ctx, workspace, connection, settle), { danger: true }],
       ].filter(Boolean) }),
     });
   };
   const listOf = rows => h('ul', { class: 'ds-list', 'aria-label': t('connections.title') }, rows.map(rowOf));
-  const own = connections.filter(connection => !connection.user_id);
+  const workspaceRows = connections.filter(connection => !connection.user_id);
   const endUsers = connections.filter(connection => connection.user_id);
   const element = accountsBox(ctx, {
     section: 'connections', titleId: 'integration-connections-title', lead: t('connections.lead'),
     // A built-in integration connects from its header (Gori app) and own-app row; a custom server page has neither.
-    onConnect: entry.custom ? connect : null,
+    onConnect: openInline,
     children: [notice, error, connections.length ? [
-      h('h3', {}, t('connections.group.workspace')), own.length ? listOf(own) : h('p', {}, t('connections.empty')),
+      h('h3', {}, t('connections.group.workspace')), workspaceRows.length ? listOf(workspaceRows) : h('p', {}, t('connections.empty')),
       endUsers.length ? [h('h3', {}, t('connections.group.end_users')), listOf(endUsers)] : null,
     ] : h('p', {}, t('connections.empty'))],
   });
-  return { element, start };
+  return { element, connect };
 }
 
 // The provider's tools with a search over name and description; each row opens to its description and input fields.

@@ -11,12 +11,12 @@ const SECRET = 'OWN-APP-SECRET-do-not-leak';
 const REDIRECT = 'https://gori.example/v1/oauth/callback';
 const app = over => ({ id: 'google', title: 'Google', configured: false, client_id: null, scopes: [], allowed_scopes: ['openid', 'email', GMAIL], redirect_uri: REDIRECT, connections: 0, ...over });
 
-function setup({ initial = app(), hash = '#/workspaces/w1/integrations/google', override = {} } = {}) {
+function setup({ initial = app(), hash = '#/workspaces/w1/integrations/gmail', override = {} } = {}) {
   const state = { app: initial, puts: [], deletes: 0, keySources: [] };
   const routes = {
     'GET workspaces/w1': () => ({ id: 'w1', name: 'Acme', created_at: 'now', integrations: [
       { id: 'kakao_search', kind: 'platform_key', allowed: true, key_source: null, uses: 'platform' },
-      { id: 'google', kind: 'oauth', allowed: true, key_source: null, uses: state.app.configured ? 'own' : 'platform', platform_available: true }] }),
+      { id: 'gmail', kind: 'oauth', oauth_provider: 'google', allowed: true, key_source: null, uses: state.app.configured ? 'own' : 'platform', platform_available: true }] }),
     'GET workspaces/w1/keys': () => [],
     'GET tools': () => [], 'GET workspaces/w1/tool-policies': () => ({ policies: [] }),
     'GET providers': () => [{ id: 'kakao_search', fields: ['restApiKey'] }],
@@ -29,8 +29,8 @@ function setup({ initial = app(), hash = '#/workspaces/w1/integrations/google', 
       return { ...state.app, reconnect: 0 };
     },
     'DELETE workspaces/w1/oauth-apps/google': () => { state.deletes += 1; state.app = app(); return { provider: 'google', reconnect: 0 }; },
-    'PUT workspaces/w1/integrations/google': (url, options) => { const body = JSON.parse(options.body); state.keySources.push(body); return { provider: 'google', ...body }; },
-    'GET workspaces/w1/connections': () => [{ id: 'c1', user_id: '', provider: 'google', label: 'work', account_ref: 'work@x', status: 'active', status_reason: null, scopes: ['openid'], last_error_code: null, created_at: 'now', oauth_app: 'workspace' }],
+    'PUT workspaces/w1/integrations/gmail': (url, options) => { const body = JSON.parse(options.body); state.keySources.push(body); return { provider: 'gmail', ...body }; },
+    'GET workspaces/w1/connections': () => [{ id: 'c1', user_id: '', provider: 'google', integration: 'gmail', label: 'work', account_ref: 'work@x', status: 'active', status_reason: null, scopes: ['openid'], last_error_code: null, created_at: 'now', oauth_app: 'workspace' }],
     'GET oauth/providers': () => [{ id: 'google', title: 'Google', configured: true, enabled: true, client_id: 'gori', scopes: [], allowed_scopes: ['openid', 'email'], redirect_uri: REDIRECT }],
     ...override,
   };
@@ -97,7 +97,7 @@ test('once configured, the own-app row connects with the workspace app', async (
   assert.equal(card(document).querySelector('[data-action=configure]').getAttribute('aria-label'), 'Edit your credentials');
   connect.click();
   await waitFor(() => starts.length === 1, 'start');
-  assert.deepEqual(starts, [{ provider: 'google', oauth_app: 'own' }]);
+  assert.deepEqual(starts, [{ provider: 'gmail', oauth_app: 'own' }]);
 });
 
 test('the same client id saves without asking', async () => {
@@ -150,4 +150,16 @@ test('the OAuth apps section lists only this integration app', async () => {
   await waitFor(() => card(document), 'card');
   // microsoft has an app too, but this page is google's.
   assert.deepEqual([...section(document).querySelectorAll('[data-provider]')].map(node => node.dataset.provider), ['google']);
+});
+
+test('the own app form groups permissions per integration and explains they are a limit', async () => {
+  const { app: started, document } = setup({ initial: app({ configured: true, client_id: 'own', scopes: ['openid', 'email', GMAIL] }), override: {
+    'GET tools': () => [{ id: 'gmail.search_messages', provider: 'gmail', title: 'Gmail message search', scope: [GMAIL] }],
+  } });
+  await started.start();
+  await waitFor(() => card(document), 'card');
+  const form = await openConfigure(document);
+  assert.deepEqual([...form.querySelectorAll('fieldset legend')].map(legend => legend.textContent), ['Gmail']);
+  assert.match(form.querySelector(`input[value="${GMAIL}"]`).closest('label').textContent, /Gmail message search/);
+  assert.ok(form.querySelector('[data-hint=app-scopes] a').getAttribute('href').endsWith('docs/operations.md#oauth-connections'));
 });

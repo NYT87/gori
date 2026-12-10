@@ -312,7 +312,8 @@ export function createAdminService({ store, createAudit, env = {}, fetcher = fet
     // The catalog for choosing a key's scope and for an integration's page (GET /v1/tools needs a workspace key).
     async listTools(principal) {
       authorize(principal, 'provider.read');
-      return tools.map(({ id, provider, title, summary, description, inputSchema }) => ({ id, provider, title, summary, description, inputSchema }));
+      // `scope`: the permissions a tool needs, so the dashboard can name the tools each permission unlocks.
+      return tools.map(({ id, provider, title, summary, description, inputSchema, connection }) => ({ id, provider, title, summary, description, inputSchema, ...(connection?.scope ? { scope: [connection.scope].flat() } : {}) }));
     },
 
     async listWorkspaces(principal, { limit, cursor } = {}) {

@@ -289,7 +289,9 @@ test('a signed-in member reads the tool catalog; without a session it is 401', a
   assert.equal(response.status, 200);
   const catalog = await response.json();
   assert.ok(catalog.length > 0);
-  assert.ok(catalog.every(tool => Object.keys(tool).sort().join() === 'description,id,inputSchema,provider,summary,title'));
+  // `scope` only on a tool that needs OAuth permissions.
+  assert.ok(catalog.every(tool => Object.keys(tool).filter(key => key !== 'scope').sort().join() === 'description,id,inputSchema,provider,summary,title'));
+  assert.deepEqual(catalog.find(tool => tool.id === 'gmail.send_email').scope, ['https://www.googleapis.com/auth/gmail.send']);
   assert.equal((await call('GET', 'tools')).status, 401);
 });
 

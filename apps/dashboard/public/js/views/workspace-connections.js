@@ -40,6 +40,46 @@ export function accountsBox(ctx, { section, titleId, lead, onConnect, children }
     children);
 }
 
+// A permission's short name: the last part of a URL scope (gmail.send), or the scope itself (talk_message).
+export const scopeName = scope => scope.split('/').pop();
+
+// A permission checkbox, labelled by the tools it unlocks (their titles, from /tools) with its short name below; a scope that
+// unlocks no listed tool is labelled by its short name alone.
+export function permissionChoice(tools, scope, checked) {
+  const titles = tools.filter(tool => tool.scope?.includes(scope)).map(tool => tool.title ?? tool.id).join(', ');
+  return h('label', { class: 'ds-choice' }, h('input', { type: 'checkbox', class: 'ds-choice__box', name: 'scope', value: scope, ...(checked ? { checked: true } : {}) }),
+    h('span', { class: 'ds-choice__text' }, titles ? [titles, h('code', { class: 'permission-scope' }, scopeName(scope))] : h('code', {}, scopeName(scope))));
+}
+
+// Which permissions a connection gets: `allowed` are offered, `held` start ticked. Continue is refused with nothing ticked (the
+// server would refuse it too). `onSave(chosen)` may be async; if it throws, the error shows in the dialog and it stays open.
+export function openPermissions(ctx, { integration, allowed, held, tools = [], onSave }) {
+  const { t } = ctx.i18n;
+  const choices = allowed.map(scope => permissionChoice(tools, scope, held.includes(scope)));
+  const error = h('p', { class: 'form-error', role: 'alert' });
+  const save = h('button', { class: 'ds-btn ds-btn--primary ds-btn--md', type: 'submit', 'data-action': 'save-permissions' }, t('connections.permissions.continue'));
+  const form = h('form', {
+    novalidate: true,
+    onSubmit: async event => {
+      event.preventDefault();
+      const chosen = choices.map(choice => choice.querySelector('input')).filter(box => box.checked).map(box => box.value);
+      error.replaceChildren();
+      if (!chosen.length) { error.textContent = t('connections.permissions.none'); return; }
+      save.disabled = true;
+      try { await onSave(chosen); } catch (failure) {
+        if (failure?.code === 'unauthorized') return;
+        showFormError(ctx, error, failure);
+        save.disabled = false;
+        return;
+      }
+      opened.close();
+    },
+  }, h('fieldset', { class: 'ds-field permission-list' }, h('legend', { class: 'ds-field__label' }, t('connections.permissions.lead', { name: providerName(ctx, integration) })), choices), error,
+  h('div', { class: 'ds-modal__foot' }, h('button', { class: 'ds-btn ds-btn--ghost ds-btn--md', type: 'button', onClick: () => opened.close() }, t('common.cancel')), save));
+  const opened = openDialog(ctx, { title: t('connections.permissions.title'), body: form });
+  return opened;
+}
+
 export const connectionsPath = workspace => `workspaces/${encodeURIComponent(workspace.id)}/connections`;
 
 // Starts the OAuth flow and sends the whole browser to the provider's consent screen. Reconnecting is the same flow for the
