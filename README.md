@@ -200,6 +200,7 @@ For local Workers development, copy `.dev.vars.example` to `.dev.vars` (ignored)
 - `apps/worker/` (`@gorihq/worker`): Cloudflare entry point (D1 store, admin API, dashboard) and its tests.
 - `apps/dashboard/` (`@gorihq/dashboard`): the operator and member dashboards, plain static files.
 - `docs/`: [connecting agents](docs/agents.md), [architecture and roadmap](docs/architecture.md), [HTTP API](docs/api.md), [configuration reference](docs/configuration.md), [operations](docs/operations.md), and the [development guide](docs/development.md).
+- `apps/docs-site/` (`@gorihq/docs-site`): builds `docs/` into the documentation site at <https://nyt87.github.io/gori/> with a small Node script (no framework). `docs/*.md` is the only source, and a doc is published only when it is listed in `PUBLIC_DOCS` in `apps/docs-site/src/render.js`. Build it with `npm run build -w @gorihq/docs-site` and open `apps/docs-site/_site/index.html` to preview (the output is git-ignored). A push to `main` deploys it through `.github/workflows/pages.yml`.
 - Root `gori.config.js`: the startup config (the integrations and their access). Root `Dockerfile` and `wrangler.jsonc`: deployment configuration.
 
 Run commands from the repository root. `npm ci` installs workspace links from the lockfile; `npm test`, `npm run check`, `npm run lint` and `npm run format:check` run checks across workspaces. To target one package, use `npm test --workspace=@gorihq/core`. Root `npm run dev` and `npm start` load the root `.env` file and run the Node app.

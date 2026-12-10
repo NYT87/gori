@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from '../src/build.js';
+import { PUBLIC_DOCS, REPO, renderDoc, rewriteDocLink } from '../src/render.js';
+
+const FILES = PUBLIC_DOCS.map((d) => d.file);
+
+test('rewriteDocLink: doc to doc becomes a sibling html page', () => {
+  assert.equal(rewriteDocLink('api.md', 'agents.md'), 'api.html');
+  assert.equal(
+    rewriteDocLink('./api.md#webhooks', 'agents.md'),
+    'api.html#webhooks',
+  );
+});
+
+test('rewriteDocLink: unpublished and repository paths point at GitHub', () => {
+  assert.equal(
+    rewriteDocLink('brand-guidelines.md', 'api.md'),
+    `${REPO}/blob/main/docs/brand-guidelines.md`,
+  );
+  assert.equal(
+    rewriteDocLink('../packages/core/src/catalog.js', 'api.md'),
+    `${REPO}/blob/main/packages/core/src/catalog.js`,
+  );
+});
+
+test('rewriteDocLink: absolute and anchor links are unchanged', () => {
+  for (const href of [
+    'https://example.com/x',
+    'mailto:a@b.c',
+    '#mcp',
+    '//cdn/x',
+  ])
+    assert.equal(rewriteDocLink(href, 'api.md'), href);
+});
+
+test('renderDoc: title from the first h1, outline from h2, heading ids', () => {
+  const md =
+    '# My title\n\nIntro.\n\n## First part\n\n### Detail\n\n## Second `part`\n\n## First part\n';
+  const { title, html, outline } = renderDoc(md, 'x.md');
+  assert.equal(title, 'My title');
+  assert.deepEqual(
+    outline.map((o) => o.id),
+    ['first-part', 'second-part', 'first-part-1'],
+  );
+  assert.match(html, /<h3 id="detail">/);
+  assert.doesNotMatch(html, /id="my-title"/);
+});
+
+test('renderDoc: tables scroll inside their own container', () => {
+  const { html } = renderDoc(
+    '# T\n\n| a | b |\n|---|---|\n| 1 | 2 |\n',
+    'x.md',
+  );
+  assert.match(html, /<div class="ds-table-wrap"><table class="ds-table/);
+});
+
+async function htmlFiles(dir) {
+  return (await readdir(dir)).filter((f) => f.endsWith('.html'));
+}
+
+test('build: publishes exactly the allow-list, with no third-party requests', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build(out);
+
+  const pages = await htmlFiles(out);
+  assert.deepEqual(
+    pages.sort(),
+    [
+      ...FILES.map((f) => f.replace('.md', '.html')),
+      '404.html',
+      'index.html',
+    ].sort(),
+  );
+  assert.ok(!pages.includes('brand-guidelines.html'));
+
+  for (const page of pages) {
+    const html = await readFile(join(out, page), 'utf8');
+    assert.doesNotMatch(html, /\{\{|\}\}/, `${page}: unreplaced placeholder`);
+    // Scripts, stylesheets and images must come from this site, never another host.
+    for (const [tag] of html.matchAll(
+      /<(?:script|img|link|source|iframe)\b[^>]*>/g,
+    )) {
+      if (/rel="canonical"/.test(tag)) continue; // metadata, not a request
+      assert.doesNotMatch(
+        tag,
+        /\b(?:src|href)="(?:https?:)?\/\/(?!\/)/,
+        `${page}: ${tag}`,
+      );
+    }
+    assert.doesNotMatch(html, /<form\b/);
+  }
+  const css =
+    (await readFile(join(out, 'assets/fonts.css'), 'utf8')) +
+    (await readFile(join(out, 'assets/site.css'), 'utf8'));
+  assert.doesNotMatch(css, /url\(\s*['"]?(?:https?:)?\/\//);
+  assert.doesNotMatch(css, /@import/);
+  assert.ok(
+    (await readdir(join(out, 'assets/fonts'))).every((f) =>
+      f.endsWith('.woff2'),
+    ),
+  );
+  assert.ok((await readdir(join(out, 'assets/licenses'))).length >= 5);
+});
+
+test('build: every relative link and anchor between published docs resolves', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build(out);
+
+  const pages = await htmlFiles(out);
+  const ids = {};
+  const html = {};
+  for (const page of pages) {
+    html[page] = await readFile(join(out, page), 'utf8');
+    ids[page] = new Set(
+      [...html[page].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]),
+    );
+  }
+  const broken = [];
+  for (const page of pages.filter((p) => p !== '404.html')) {
+    for (const [, href] of html[page].matchAll(/<a\b[^>]*?href="([^"]*)"/g)) {
+      if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) continue;
+      const [path, hash] = href.split('#');
+      const target = path === '' ? page : path;
+      if (!ids[target]) broken.push(`${page}: ${href} (no such page)`);
+      else if (hash && !ids[target].has(hash))
+        broken.push(`${page}: ${href} (no such heading)`);
+    }
+  }
+  assert.deepEqual(broken, []);
+});
+
+test('build: the 404 page uses absolute /gori/ links', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build(out);
+  const html = await readFile(join(out, '404.html'), 'utf8');
+  assert.match(html, /href="\/gori\/assets\/site\.css"/);
+  assert.match(html, /href="\/gori\/"/);
+});
