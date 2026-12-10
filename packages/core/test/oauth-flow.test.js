@@ -508,6 +508,24 @@ test('the callback saves the state\'s integration and clipped scopes', async () 
   assert.deepEqual([row.integration, row.scopes], ['gmail', ['openid', 'email', GMAIL]]);
 });
 
+test('the callback saves only the scopes the connection asked for, even when the grant carries more', async () => {
+  const store = sharedApp();
+  const started = await begin(store, { scopes: [GMAIL] });
+  await finish(store, started, scriptedFetcher(() => tokenResponse({ scope: `openid email ${GMAIL} ${SEND}` }), () => userinfo()));
+  assert.deepEqual((await store.getConnection('w1', started.connectionId)).scopes, ['openid', 'email', GMAIL]);
+  // A narrower reconnect does not bring back the dropped permission the provider still reports.
+  const again = await begin(store, { scopes: [GMAIL], reconnectId: started.connectionId });
+  assert.equal((await finish(store, again, scriptedFetcher(() => tokenResponse({ scope: `openid email ${GMAIL} ${SEND}` }), () => userinfo()))).result, 'reconnected');
+  assert.deepEqual((await store.getConnection('w1', again.connectionId)).scopes, ['openid', 'email', GMAIL]);
+});
+
+test('the callback saves only the requested scopes the provider granted', async () => {
+  const store = sharedApp();
+  const started = await begin(store);
+  await finish(store, started, scriptedFetcher(() => tokenResponse({ scope: `openid email ${SEND}` }), () => userinfo()));
+  assert.deepEqual((await store.getConnection('w1', started.connectionId)).scopes, ['openid', 'email', SEND]);
+});
+
 test('a state from before per-integration connections fails as exchange_failed', async () => {
   const store = fakeStore();
   const started = await begin(store);

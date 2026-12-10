@@ -265,8 +265,10 @@ export async function completeAuthorization({ store, env, code, state, error, fe
   const identified = await identify({ target, provider: row.provider, code, redirect, state, verifier: row.verifier, fetcher, log, requireRefresh: !custom });
   if (identified.failed) return fail('exchange_failed');
   const { account, defaultLabel, tokens } = identified;
-  // A Google grant can carry another integration's scopes (granted earlier to the same app): only this integration's are kept.
-  const scopes = clipScopes(row.integration, identified.scopes ?? row.scopes);
+  // A Google grant can carry scopes granted earlier to the same app (another integration's, or ones this connection deselected): only those
+  // this integration asked for in this flow are kept. A custom server keeps what it reports: its requested list can be empty, and gates no tool.
+  const granted = clipScopes(row.integration, identified.scopes ?? row.scopes);
+  const scopes = custom ? granted : granted.filter(scope => row.scopes.includes(scope));
   const accessToken = tokens.accessToken;
   let settled;
   try {
