@@ -10,19 +10,27 @@ export function d1Binding({ migrations, db: given } = {}) {
   const db = given ?? new DatabaseSync(':memory:');
   if (!given) {
     db.exec('PRAGMA foreign_keys = ON');
-    for (const migration of loadMigrations(undefined, migrations)) db.exec(migration.sql);
+    for (const migration of loadMigrations(undefined, migrations))
+      db.exec(migration.sql);
   }
   const binding = {
     db,
     broken: false,
-    withSession(mode) { assert.equal(mode, 'first-primary'); return this; },
+    withSession(mode) {
+      assert.equal(mode, 'first-primary');
+      return this;
+    },
     prepare(sql) {
       if (binding.broken) throw new Error('D1_ERROR: unavailable');
-      return { bind: (...args) => ({
-        run: async () => ({ meta: { changes: db.prepare(sql).run(...args).changes } }),
-        first: async () => db.prepare(sql).get(...args) ?? null,
-        all: async () => ({ results: db.prepare(sql).all(...args) }),
-      }) };
+      return {
+        bind: (...args) => ({
+          run: async () => ({
+            meta: { changes: db.prepare(sql).run(...args).changes },
+          }),
+          first: async () => db.prepare(sql).get(...args) ?? null,
+          all: async () => ({ results: db.prepare(sql).all(...args) }),
+        }),
+      };
     },
   };
   return binding;
