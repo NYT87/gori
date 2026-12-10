@@ -33,7 +33,7 @@ async function world(file) {
   };
   const handler = createHandler(env, { store, catalog, fetcher });
   const ws = await store.createWorkspace('Acme');
-  const { id: connectionId } = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', label: '민지 <b>', accountRef: ACCOUNT, scopes: ['profile_nickname', 'talk_calendar'], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  const { id: connectionId } = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', integration: 'kakao', label: '민지 <b>', accountRef: ACCOUNT, scopes: ['profile_nickname', 'talk_calendar'], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   const { token: key, id: keyId } = await store.createApiKey(ws.id, 'agent');
   const call = (path, { method = 'GET', body, headers } = {}) => handler(new Request(`https://gori.test${path}`, { method, headers, body }));
   const authed = (path, opts = {}) => call(path, { ...opts, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...opts.headers } });

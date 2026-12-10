@@ -8,9 +8,7 @@ import { createConnectionResolver } from './connections.js';
 import { OAuthError } from './oauth/errors.js';
 import { completeAuthorization, disconnectConnection, random, redirectUri, startAuthorization } from './oauth/flow.js';
 import { allowsConnections, allowsTool, visibleTools } from './scope.js';
-import { isOAuthProvider } from './oauth/providers.js';
-import { integrationsUsing } from './integrations.js';
-import { mcpServerOf } from './oauth/targets.js';
+import { connectionTarget } from './integrations.js';
 import { ADMIN_PATH, DASHBOARD_PATH } from './dashboard.js';
 import { accessOf } from './idempotency.js';
 import { loadCustomMcp, publicTool } from './custom-mcp.js';
@@ -315,10 +313,11 @@ export async function handleRequest(request, env = {}, { store, fetcher = fetch,
     if (request.method === 'GET') return json({ connections: await connections.list() });
     const body = await readJsonBody(request, 4096);
     if (body.error) return json({ error: body.error }, body.status);
-    const { provider, label, connection_id: reconnectId, oauth_app: oauthApp } = body.input ?? {};
-    if ((isOAuthProvider(provider) && !integrationsUsing(provider).some(id => principal.integrations.has(id))) || (mcpServerOf(provider) && !principal.integrations.has('mcp'))) return json({ error: 'integration_not_enabled' }, 403);
+    const { provider, scopes, label, connection_id: reconnectId, oauth_app: oauthApp } = body.input ?? {};
+    const named = connectionTarget(provider);
+    if (named && !principal.integrations.has(named.integration)) return json({ error: 'integration_not_enabled' }, 403);
     try {
-      const { authorizeUrl, connectionId, expiresAt } = await startAuthorization({ store, env, workspaceId: principal.workspaceId, userId, provider, label, reconnectId, oauthApp });
+      const { authorizeUrl, connectionId, expiresAt } = await startAuthorization({ store, env, workspaceId: principal.workspaceId, userId, provider, scopes, label, reconnectId, oauthApp });
       return json({ connection_id: connectionId, authorize_url: authorizeUrl, expires_at: expiresAt });
     } catch (error) {
       if (error instanceof OAuthError) return json({ error: error.code }, OAUTH_STATUS[error.code] ?? 400);

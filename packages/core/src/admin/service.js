@@ -570,7 +570,7 @@ export function createAdminService({ store, createAudit, env = {}, fetcher = fet
       const integration = needed.join(', ');
       if (needed.length && !needed.some(id => allowedHere.includes(id))) throw new AdminError('integration_not_enabled', `${integration} is not enabled for this workspace`);
       try {
-        const { authorizeUrl, connectionId, expiresAt } = await translating(() => startAuthorization({ store, env, workspaceId, provider: body.provider, label: body.label, reconnectId: body.connection_id, oauthApp: body.oauth_app, source: principal.kind === 'member' ? 'member' : 'dashboard' }));
+        const { authorizeUrl, connectionId, expiresAt } = await translating(() => startAuthorization({ store, env, workspaceId, provider: body.provider, scopes: body.scopes, label: body.label, reconnectId: body.connection_id, oauthApp: body.oauth_app, source: principal.kind === 'member' ? 'member' : 'dashboard' }));
         return { authorize_url: authorizeUrl, connection_id: connectionId, expires_at: expiresAt };
       } catch (error) {
         if (error instanceof OAuthError) throw new AdminError(error.code, error.message);

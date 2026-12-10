@@ -405,7 +405,7 @@ test('connection list prints the workspace connections without tokens', async ()
   const created = await run(['workspace', 'create', 'Acme'], { env });
   const id = idOf(created.stdout);
   const store = await openStore(env);
-  await store.upsertConnection({ workspaceId: id, provider: 'google', label: 'work', accountRef: 'w@example.com', scopes: ['openid'], tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  await store.upsertConnection({ workspaceId: id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'w@example.com', scopes: ['openid'], tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', expiresAt: '2030-01-01T00:00:00.000Z' } });
   await store.close();
   const listed = await run(['connection', 'list', id], { env });
   assert.equal(listed.code, 0, listed.stderr);

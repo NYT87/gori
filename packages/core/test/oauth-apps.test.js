@@ -18,11 +18,11 @@ function world({ gori = true, own = false, keySource } = {}) {
   if (keySource) store.keySources.set('w1:google', keySource);
   return store;
 }
-const begin = (store, extra = {}) => startAuthorization({ store, env, workspaceId: 'w1', provider: 'google', ...extra });
+const begin = (store, extra = {}) => startAuthorization({ store, env, workspaceId: 'w1', provider: 'gmail', ...extra });
 const finish = (store, started, fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo())) =>
   completeAuthorization({ store, env, code: 'c', state: stateOf(started.authorizeUrl), fetcher, log: () => {} }).then(out => ({ out, fetcher }));
 const expiring = { accessToken: 'old', refreshToken: 'old-refresh', expiresAt: new Date(Date.now() + 10_000).toISOString() };
-const saved = (store, oauthApp, oauthClientId) => store.upsertConnection({ workspaceId: 'w1', provider: 'google', label: 'work', accountRef: 'work@x', scopes: ['openid', 'email', GMAIL], tokens: expiring, oauthApp, oauthClientId });
+const saved = (store, oauthApp, oauthClientId) => store.upsertConnection({ workspaceId: 'w1', provider: 'google', integration: 'gmail', label: 'work', accountRef: 'work@x', scopes: ['openid', 'email', GMAIL], tokens: expiring, oauthApp, oauthClientId });
 
 test('chooseApp follows the key source', async () => {
   assert.deepEqual((await chooseApp({ store: world(), workspaceId: 'w1', provider: 'google' })).source, 'platform');
@@ -136,13 +136,13 @@ const fresh = { accessToken: 'live', refreshToken: 'r', expiresAt: new Date(Date
 
 test('a tool call resolves a workspace-app connection when no Gori app exists', async () => {
   const store = world({ gori: false, own: true });
-  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'google', label: 'work', accountRef: 'work@x', scopes: [GMAIL], tokens: fresh, oauthApp: 'workspace', oauthClientId: 'own-cid' });
+  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'google', integration: 'gmail', label: 'work', accountRef: 'work@x', scopes: [GMAIL], tokens: fresh, oauthApp: 'workspace', oauthClientId: 'own-cid' });
   assert.deepEqual(await resolver(store).resolve({ provider: 'google', scope: GMAIL }), { ok: true, connectionId: id, accessToken: 'live', accountRef: 'work@x' });
 });
 
 test('a tool call on a workspace connection whose app changed is connection_expired and marks it', async () => {
   const store = world({ own: true });
-  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'google', label: 'work', accountRef: 'work@x', scopes: [GMAIL], tokens: fresh, oauthApp: 'workspace', oauthClientId: 'old-cid' });
+  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'google', integration: 'gmail', label: 'work', accountRef: 'work@x', scopes: [GMAIL], tokens: fresh, oauthApp: 'workspace', oauthClientId: 'old-cid' });
   assert.deepEqual(await resolver(store).resolve({ provider: 'google', scope: GMAIL }), { ok: false, status: 409, error: 'connection_expired' });
   assert.equal((await store.getConnectionSummary('w1', id)).status_reason, 'oauth_app_changed');
   // A second call finds it already expired: one event only.

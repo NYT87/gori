@@ -45,7 +45,7 @@ test('real store: connect through the callback, then an agent uses the account o
   const { store, ws, call, seen } = await world('flow.sqlite');
   try {
     await configureGoogle(store);
-    const started = await call('/v1/connections/start', { method: 'POST', body: { provider: 'google', label: 'work' } });
+    const started = await call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail', label: 'work' } });
     assert.equal(started.status, 200);
     const { authorize_url } = await started.json();
     assert.equal(new URL(authorize_url).host, 'accounts.google.com');
@@ -90,12 +90,12 @@ test('start and the connection list are for workspace keys; the operator key and
   try {
     await configureGoogle(store);
     for (const [path, method] of [['/v1/connections', 'GET'], ['/v1/connections/start', 'POST']]) {
-      const refused = await call(path, { method, key: 'tool-key', body: method === 'POST' ? { provider: 'google' } : undefined });
+      const refused = await call(path, { method, key: 'tool-key', body: method === 'POST' ? { provider: 'gmail' } : undefined });
       assert.deepEqual([refused.status, (await refused.json()).error], [403, 'forbidden']);
     }
     assert.equal((await call('/v1/connections')).status, 200);
     assert.equal((await call('/v1/connections', { key: null })).status, 401);
-    for (const [body, status, error] of [[{ provider: 'nope' }, 400, 'invalid_input'], [{}, 400, 'invalid_input'], [{ provider: 'google', label: 5 }, 400, 'invalid_input']]) {
+    for (const [body, status, error] of [[{ provider: 'nope' }, 400, 'invalid_input'], [{}, 400, 'invalid_input'], [{ provider: 'gmail', label: 5 }, 400, 'invalid_input']]) {
       const response = await call('/v1/connections/start', { method: 'POST', body });
       assert.deepEqual([response.status, (await response.json()).error], [status, error]);
     }
@@ -103,7 +103,7 @@ test('start and the connection list are for workspace keys; the operator key and
   const bare = await world('nopublic.sqlite', { GORI_PUBLIC_URL: '' });
   try {
     await configureGoogle(bare.store);
-    const response = await bare.call('/v1/connections/start', { method: 'POST', body: { provider: 'google' } });
+    const response = await bare.call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } });
     assert.deepEqual([response.status, (await response.json()).error], [409, 'oauth_not_configured']);
     const callback = await bare.call('/v1/oauth/callback?code=c&state=s', { key: null });
     assert.deepEqual([callback.status, (await callback.json()).error], [409, 'oauth_not_configured']);
@@ -113,10 +113,10 @@ test('start and the connection list are for workspace keys; the operator key and
 test('an unconfigured or disabled provider cannot start a connection', async () => {
   const { store, call } = await world('disabled.sqlite');
   try {
-    const none = await call('/v1/connections/start', { method: 'POST', body: { provider: 'google' } });
+    const none = await call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } });
     assert.deepEqual([none.status, (await none.json()).error], [409, 'provider_disabled']);
     await store.setOAuthProvider('google', { clientId: 'cid', clientSecret: 's', scopes: [], enabled: false });
-    const off = await call('/v1/connections/start', { method: 'POST', body: { provider: 'google' } });
+    const off = await call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } });
     assert.deepEqual([off.status, (await off.json()).error], [409, 'provider_disabled']);
   } finally { await store.close(); }
 });
@@ -125,7 +125,7 @@ test('a failed exchange shows the failed page and leaves only a failed connectio
   const { store, ws, call } = await world('failed.sqlite');
   try {
     await configureGoogle(store);
-    const { authorize_url } = await (await call('/v1/connections/start', { method: 'POST', body: { provider: 'google' } })).json();
+    const { authorize_url } = await (await call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } })).json();
     const handler = createHandler(settings('failed.sqlite'), { store, fetcher: async () => new Response('SECRET-BODY', { status: 500 }) });
     const state = new URL(authorize_url).searchParams.get('state');
     const back = await handler(new Request(`https://gori.test/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`));
@@ -145,7 +145,7 @@ test('a connection started from the dashboard (admin route) returns the browser 
   const { env, store, ws, handler } = await world('dash.sqlite');
   try {
     await configureGoogle(store);
-    const started = await handler(new Request(`https://gori.test/v1/admin/workspaces/${ws.id}/connections/start`, { method: 'POST', headers: { authorization: `Bearer ${env.GORI_ADMIN_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'google' }) }));
+    const started = await handler(new Request(`https://gori.test/v1/admin/workspaces/${ws.id}/connections/start`, { method: 'POST', headers: { authorization: `Bearer ${env.GORI_ADMIN_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'gmail' }) }));
     const { authorize_url } = await started.json();
     const state = new URL(authorize_url).searchParams.get('state');
     const back = await handler(new Request(`https://gori.test/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`));
@@ -161,7 +161,7 @@ test('the result page says denied and failed in plain words and carries nothing 
   const { store, ws, call } = await world('denied.sqlite');
   try {
     await configureGoogle(store);
-    const { authorize_url } = await (await call('/v1/connections/start', { method: 'POST', body: { provider: 'google' } })).json();
+    const { authorize_url } = await (await call('/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } })).json();
     const state = new URL(authorize_url).searchParams.get('state');
     const denied = await call(`/v1/oauth/callback?error=access_denied&state=${encodeURIComponent(state)}&error_description=%3Cscript%3E`, { key: null });
     const page = await denied.text();
@@ -172,7 +172,7 @@ test('the result page says denied and failed in plain words and carries nothing 
 // ---- end users (Gori-User-Id) ----------------------------------------------------------------------------------------------------
 // Starts a flow for `user` and, unless `finish` is false, completes it at the callback. Returns the start response body.
 async function connectUser(call, user, { label, finish = true } = {}) {
-  const started = await call('/v1/connections/start', { method: 'POST', user, body: { provider: 'google', ...(label ? { label } : {}) } });
+  const started = await call('/v1/connections/start', { method: 'POST', user, body: { provider: 'gmail', ...(label ? { label } : {}) } });
   const body = await started.json();
   assert.equal(started.status, 200);
   if (finish) {
@@ -227,7 +227,7 @@ test('a bad Gori-User-Id is 400 invalid_input on every route', async () => {
   const { store, ws, call } = await world('user-bad.sqlite');
   try {
     await configureGoogle(store);
-    const routes = [['/v1/connections/start', 'POST', { provider: 'google' }], ['/v1/connections', 'GET'], ['/v1/connections/x', 'GET'], ['/v1/connections/x', 'DELETE'],
+    const routes = [['/v1/connections/start', 'POST', { provider: 'gmail' }], ['/v1/connections', 'GET'], ['/v1/connections/x', 'GET'], ['/v1/connections/x', 'DELETE'],
       ['/v1/connections/x', 'PATCH', { label: 'y' }], ['/v1/tools/gmail.search_messages/execute', 'POST', { query: 'x' }], ['/mcp', 'POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' }]];
     for (const user of ['', 'x'.repeat(129), '홍길동', 'a b']) {
       // Headers refuse non-Latin-1 strings; send the UTF-8 bytes as Latin-1 characters, as they arrive off the wire.

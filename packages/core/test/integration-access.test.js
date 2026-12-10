@@ -94,7 +94,7 @@ test('environment keys are ignored', async () => {
 test('starting a connection for a provider that is not allowed gives 403 integration_not_enabled', async () => {
   const w = world({ open: ['kakao_search'] });
   const response = await handleRequest(new Request('https://gori.test/v1/connections/start', {
-    method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'google' }),
+    method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'gmail' }),
   }), { GORI_PUBLIC_URL: 'https://gori.test' }, w);
   assert.deepEqual([response.status, (await response.json()).error], [403, 'integration_not_enabled']);
 });
@@ -110,23 +110,23 @@ test('starting a connection at the connection limit gives 403 connection_limit_r
   w.store.getWorkspace = async id => ({ id });
   full(t);
   const response = await handleRequest(new Request('https://gori.test/v1/connections/start', {
-    method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'google' }),
+    method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'gmail' }),
   }), { GORI_PUBLIC_URL: 'https://gori.test' }, w);
   assert.deepEqual([response.status, (await response.json()).error], [403, 'connection_limit_reached']);
 });
 
-test('a workspace with YouTube but not Google may start a Google connection; with neither it may not', async t => {
-  const start = w => handleRequest(new Request('https://gori.test/v1/connections/start', {
-    method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'google' }),
+test('a workspace with YouTube but not Gmail may start a YouTube connection, not a Gmail one', async t => {
+  const start = (w, provider) => handleRequest(new Request('https://gori.test/v1/connections/start', {
+    method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ provider }),
   }), { GORI_PUBLIC_URL: 'https://gori.test' }, w);
   // Past the integration check, the next refusal is the connection limit: proof the guard let it through.
   const youtube = world({ open: ['youtube'] });
   youtube.store.getWorkspace = async id => ({ id });
   full(t);
-  const through = await start(youtube);
+  const through = await start(youtube, 'youtube');
   assert.deepEqual([through.status, (await through.json()).error], [403, 'connection_limit_reached']);
-  const neither = await start(world({ open: ['kakao_search'] }));
-  assert.deepEqual([neither.status, (await neither.json()).error], [403, 'integration_not_enabled']);
+  const gmail = await start(youtube, 'gmail');
+  assert.deepEqual([gmail.status, (await gmail.json()).error], [403, 'integration_not_enabled']);
 });
 
 test('GET /v1/tools marks every built-in read and a custom tool by its server hints', async () => {

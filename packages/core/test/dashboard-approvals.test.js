@@ -57,7 +57,7 @@ test('lists pending member approvals, newest first, without input; owner approva
   const { store, ws, hold, call, signIn } = await setup(t);
   const cookie = await signIn('me@acme.test');
   const first = await hold();
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', label: 'me', accountRef: 'k-1', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', integration: 'kakao', label: 'me', accountRef: 'k-1', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   await store.createApproval({ workspaceId: ws.id, userId: '', apiKeyId: 'k', toolId: 'kakao.x', connectionId: conn.id, input: {}, idempotencyKey: 'o', fingerprint: 'f', ttlMs: 900000 });
   const res = await call('GET', path(ws), { cookie });
   assert.equal(res.status, 200);
@@ -141,7 +141,7 @@ test('a member of another workspace gets workspace_not_found; an owner approval 
   }
   assert.equal((await store.getApproval(ws.id, made.id)).status, 'pending');
   const cookie = await signIn('me@acme.test');
-  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', label: 'me', accountRef: 'k-1', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
+  const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'kakao', integration: 'kakao', label: 'me', accountRef: 'k-1', scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z' } });
   const owner = await store.createApproval({ workspaceId: ws.id, userId: '', apiKeyId: 'k', toolId: 'kakao.x', connectionId: conn.id, input: {}, idempotencyKey: 'o', fingerprint: 'f', ttlMs: 900000 });
   for (const id of [owner.id, 'apr_nope']) {
     const res = await call('POST', path(ws, id, 'approve'), { cookie });

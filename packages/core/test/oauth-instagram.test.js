@@ -84,7 +84,7 @@ test('any failed Instagram step fails the flow and logs no secret', async () => 
 });
 
 async function connected(store, { expiresIn, now = Date.now() }) {
-  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'instagram', label: 'shop', accountRef: '1789', scopes: ['instagram_business_basic'],
+  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'instagram', integration: 'instagram', label: 'shop', accountRef: '1789', scopes: ['instagram_business_basic'],
     tokens: { accessToken: 'old-long', expiresAt: new Date(now + expiresIn).toISOString() } });
   return id;
 }

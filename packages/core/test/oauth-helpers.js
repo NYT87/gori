@@ -62,13 +62,13 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
     consumeOAuthState: async (hash, nowIso) => {
       const row = states.get(hash);
       states.delete(hash);
-      return row && row.expiresAt >= nowIso ? { workspaceId: row.workspaceId, provider: row.provider, label: row.label, verifier: row.verifier, source: row.source ?? 'api', connectionId: row.connectionId ?? null, oauthApp: row.oauthApp ?? null, oauthClientId: row.oauthClientId ?? null, purpose: row.purpose ?? null, approvalId: row.approvalId ?? null } : null;
+      return row && row.expiresAt >= nowIso ? { workspaceId: row.workspaceId, provider: row.provider, label: row.label, verifier: row.verifier, source: row.source ?? 'api', connectionId: row.connectionId ?? null, oauthApp: row.oauthApp ?? null, oauthClientId: row.oauthClientId ?? null, purpose: row.purpose ?? null, approvalId: row.approvalId ?? null, integration: row.integration ?? null, scopes: row.scopes ?? [] } : null;
     },
-    upsertConnection: async ({ workspaceId, provider, label, accountRef, scopes, tokens, oauthApp = null, oauthClientId = null }) => {
-      const found = [...connections.values()].find(c => c.workspaceId === workspaceId && (c.userId ?? '') === '' && c.provider === provider && c.accountRef === accountRef);
+    upsertConnection: async ({ workspaceId, provider, integration, label, accountRef, scopes, tokens, oauthApp = null, oauthClientId = null }) => {
+      const found = [...connections.values()].find(c => c.workspaceId === workspaceId && (c.userId ?? '') === '' && c.provider === provider && c.integration === integration && c.accountRef === accountRef);
       if (found) { Object.assign(found, { scopes, tokens, status: 'active', status_reason: null, last_error_code: null, token_version: found.token_version + 1, oauth_app: oauthApp, oauth_client_id: oauthClientId }); return { id: found.id, label: found.label, reconnected: true }; }
       const id = `conn-${++counter}`;
-      connections.set(id, { id, workspaceId, userId: '', provider, label, accountRef, scopes, tokens, status: 'active', last_error_code: null, token_version: 0, oauth_app: oauthApp, oauth_client_id: oauthClientId, created_at: new Date().toISOString() });
+      connections.set(id, { id, workspaceId, userId: '', provider, integration, label, accountRef, scopes, tokens, status: 'active', last_error_code: null, token_version: 0, oauth_app: oauthApp, oauth_client_id: oauthClientId, created_at: new Date().toISOString() });
       return { id, label, reconnected: false };
     },
     getConnection: async (workspaceId, id) => {
@@ -77,9 +77,9 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
     },
     listConnections: async (workspaceId, { userId } = {}) => [...connections.values()].filter(c => c.workspaceId === workspaceId && (userId === undefined || (c.userId ?? '') === userId)).map(view),
     getConnectionSummary: async (workspaceId, id) => { const c = mine(workspaceId, id); return c ? view(c) : null; },
-    createPendingConnection: async ({ workspaceId, userId, provider, requestedLabel, expiresAt, oauthApp = null, oauthClientId = null }) => {
+    createPendingConnection: async ({ workspaceId, userId, provider, integration, requestedLabel, expiresAt, oauthApp = null, oauthClientId = null }) => {
       const id = `conn-${++counter}`;
-      connections.set(id, { id, workspaceId, userId, provider, label: null, requestedLabel, accountRef: null, scopes: [], tokens: null, status: 'pending',
+      connections.set(id, { id, workspaceId, userId, provider, integration, label: null, requestedLabel, accountRef: null, scopes: [], tokens: null, status: 'pending',
         status_reason: null, expires_at: expiresAt, last_error_code: null, token_version: 0, oauth_app: oauthApp, oauth_client_id: oauthClientId, created_at: new Date().toISOString() });
       return { id };
     },
@@ -94,14 +94,14 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
       return { id: connectionId, label, reconnected: false };
     },
     failConnection: async (workspaceId, id, reason) => { Object.assign(mine(workspaceId, id), { status: 'failed', status_reason: reason, expires_at: null }); },
-    chooseLabel: async ({ workspaceId, userId, provider, base }) => {
-      const taken = new Set([...connections.values()].filter(c => c.workspaceId === workspaceId && (c.userId ?? '') === userId && c.provider === provider).map(c => c.label));
+    chooseLabel: async ({ workspaceId, userId, provider, integration, base }) => {
+      const taken = new Set([...connections.values()].filter(c => c.workspaceId === workspaceId && (c.userId ?? '') === userId && c.provider === provider && c.integration === integration).map(c => c.label));
       let chosen = base;
       for (let n = 2; taken.has(chosen); n += 1) chosen = `${base} ${n}`;
       return chosen;
     },
-    findConnectionByAccount: async ({ workspaceId, userId, provider, accountRef }) => {
-      const c = [...connections.values()].find(o => o.workspaceId === workspaceId && (o.userId ?? '') === userId && o.provider === provider && o.accountRef === accountRef);
+    findConnectionByAccount: async ({ workspaceId, userId, provider, integration, accountRef }) => {
+      const c = [...connections.values()].find(o => o.workspaceId === workspaceId && (o.userId ?? '') === userId && o.provider === provider && o.integration === integration && o.accountRef === accountRef);
       return c ? { id: c.id, label: c.label } : null;
     },
     countAccountCopies: async ({ provider, accountRef, exceptId }) => [...connections.values()]

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { oauthProviders, parseScopes } from '../src/oauth/providers.js';
 import { OAuthError } from '../src/oauth/errors.js';
-import { redirectUri, startAuthorization, completeAuthorization, createTokenRefresher, revokeAtProvider } from '../src/oauth/flow.js';
+import { redirectUri, startAuthorization, completeAuthorization, createTokenRefresher, revokeAtProvider, disconnectConnection } from '../src/oauth/flow.js';
 import { GMAIL, GOOGLE_APP, fakeStore, scriptedFetcher, jsonResponse } from './oauth-helpers.js';
 
 const env = { GORI_PUBLIC_URL: 'https://gori.example' };
@@ -10,7 +10,7 @@ const stateOf = url => new URL(url).searchParams.get('state');
 const tokenResponse = (extra = {}) => jsonResponse({ access_token: 'acc-1', refresh_token: 'ref-1', expires_in: 3600, scope: `openid email ${GMAIL}`, ...extra });
 const userinfo = (email = 'me@example.com') => jsonResponse({ email, sub: '123' });
 const form = init => Object.fromEntries(new URLSearchParams(String(init.body)));
-const start = async (store, extra = {}) => (await startAuthorization({ store, env, workspaceId: 'w1', provider: 'google', ...extra })).authorizeUrl;
+const start = async (store, extra = {}) => (await startAuthorization({ store, env, workspaceId: 'w1', provider: 'gmail', ...extra })).authorizeUrl;
 const logger = () => { const lines = []; const log = line => lines.push(String(line)); log.lines = lines; return log; };
 
 test('parseScopes rejects scopes outside the allowed list and adds the baseline', () => {
@@ -75,11 +75,11 @@ test('start builds a PKCE authorize URL and stores only the hash of the state', 
 });
 
 test('start fails closed without a public URL, an enabled provider or a known provider', async () => {
-  await assert.rejects(() => startAuthorization({ store: fakeStore(), env: {}, workspaceId: 'w1', provider: 'google' }), { name: 'OAuthError', code: 'oauth_not_configured' });
-  await assert.rejects(() => startAuthorization({ store: fakeStore({ app: null }), env, workspaceId: 'w1', provider: 'google' }), { code: 'provider_disabled' });
-  await assert.rejects(() => startAuthorization({ store: fakeStore({ app: { ...GOOGLE_APP, enabled: false } }), env, workspaceId: 'w1', provider: 'google' }), { code: 'provider_disabled' });
+  await assert.rejects(() => startAuthorization({ store: fakeStore(), env: {}, workspaceId: 'w1', provider: 'gmail' }), { name: 'OAuthError', code: 'oauth_not_configured' });
+  await assert.rejects(() => startAuthorization({ store: fakeStore({ app: null }), env, workspaceId: 'w1', provider: 'gmail' }), { code: 'provider_disabled' });
+  await assert.rejects(() => startAuthorization({ store: fakeStore({ app: { ...GOOGLE_APP, enabled: false } }), env, workspaceId: 'w1', provider: 'gmail' }), { code: 'provider_disabled' });
   await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'nope' }), { code: 'invalid_input' });
-  await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'google', label: 5 }), OAuthError);
+  await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'gmail', label: 5 }), OAuthError);
 });
 
 test('callback happy path exchanges the code with PKCE, labels the connection with the email and audits it', async () => {
@@ -88,7 +88,7 @@ test('callback happy path exchanges the code with PKCE, labels the connection wi
   const verifier = [...store.states.values()][0].verifier;
   const fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo());
   const out = await completeAuthorization({ store, env, code: 'the-code', state, fetcher, log: logger() });
-  assert.deepEqual(out, { workspaceId: 'w1', provider: 'google', result: 'connected', source: 'api' });
+  assert.deepEqual(out, { workspaceId: 'w1', provider: 'google', integration: 'gmail', result: 'connected', source: 'api' });
   const body = form(fetcher.calls[0].init);
   assert.deepEqual(body, { grant_type: 'authorization_code', code: 'the-code', redirect_uri: 'https://gori.example/v1/oauth/callback', client_id: 'cid', client_secret: 'csecret', code_verifier: verifier });
   assert.equal(fetcher.calls[0].init.redirect, 'error');
@@ -131,7 +131,7 @@ test('callback rejects replayed, expired, unknown and tampered state without cal
 
 test('callback attaches only to the workspace bound to the state', async () => {
   const store = fakeStore();
-  const stateA = stateOf(await startAuthorization({ store, env, workspaceId: 'ws-a', provider: 'google' }).then(r => r.authorizeUrl));
+  const stateA = stateOf(await startAuthorization({ store, env, workspaceId: 'ws-a', provider: 'gmail' }).then(r => r.authorizeUrl));
   const fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo());
   const out = await completeAuthorization({ store, env, code: 'c', state: stateA, workspaceId: 'ws-b', fetcher });
   assert.equal(out.workspaceId, 'ws-a');
@@ -153,7 +153,7 @@ test('callback maps every provider failure to failed, connects nothing and leaks
     const state = stateOf(await start(store));
     const verifier = [...store.states.values()][0].verifier;
     const out = await completeAuthorization({ store, env, code: 'auth-code-123', state, fetcher: scriptedFetcher(failure, () => userinfo()), log });
-    assert.deepEqual(out, { workspaceId: 'w1', provider: 'google', result: 'failed', source: 'api' });
+    assert.deepEqual(out, { workspaceId: 'w1', provider: 'google', integration: 'gmail', result: 'failed', source: 'api' });
     // The pending row is kept as failed (an app polls it); it holds no account and no tokens.
     assert.deepEqual([...store.connections.values()].map(c => [c.status, c.status_reason, c.accountRef, c.tokens]), [['failed', 'exchange_failed', null, null]]);
     const everything = JSON.stringify([log.lines, store.audit, [...store.connections.values()]]);
@@ -168,14 +168,14 @@ test('callback with error=access_denied consumes the state and returns denied', 
   const store = fakeStore();
   const state = stateOf(await start(store));
   const fetcher = scriptedFetcher(() => tokenResponse());
-  assert.deepEqual(await completeAuthorization({ store, env, error: 'access_denied', state, fetcher }), { workspaceId: 'w1', provider: 'google', result: 'denied', source: 'api' });
+  assert.deepEqual(await completeAuthorization({ store, env, error: 'access_denied', state, fetcher }), { workspaceId: 'w1', provider: 'google', integration: 'gmail', result: 'denied', source: 'api' });
   assert.equal(fetcher.calls.length, 0);
   assert.equal(store.states.size, 0);
 });
 
 // ---- token refresh -------------------------------------------------------------------------------------------------------------------
 async function connected(store, { expiresIn = 3600, now = Date.now() } = {}) {
-  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'google', label: 'work', accountRef: 'me@example.com', scopes: ['openid', 'email', GMAIL],
+  const { id } = await store.upsertConnection({ workspaceId: 'w1', provider: 'google', integration: 'gmail', label: 'work', accountRef: 'me@example.com', scopes: ['openid', 'email', GMAIL],
     tokens: { accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: new Date(now + expiresIn * 1000).toISOString() } });
   return id;
 }
@@ -267,17 +267,17 @@ test('the start source (api, dashboard or member) is stored and comes back from 
     const out = await completeAuthorization({ store, env, code: 'c', state, fetcher: scriptedFetcher(() => tokenResponse(), () => userinfo()) });
     assert.equal(out.source, expected);
   }
-  await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'google', source: 'phish' }), { code: 'invalid_input' });
+  await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'gmail', source: 'phish' }), { code: 'invalid_input' });
 });
 
 test('a start label with control characters is invalid_input (NUL breaks PostgreSQL text, newlines break CLI tables)', async () => {
   for (const label of ['a\u0000b', 'line\nbreak', 'tab\there', '\u007f']) {
-    await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'google', label }), { code: 'invalid_input' }, JSON.stringify(label));
+    await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'gmail', label }), { code: 'invalid_input' }, JSON.stringify(label));
   }
 });
 
 // ---- end users (#31): a pending connection from start to callback -------------------------------------------------------------------
-const begin = async (store, extra = {}) => startAuthorization({ store, env, workspaceId: 'w1', provider: 'google', ...extra });
+const begin = async (store, extra = {}) => startAuthorization({ store, env, workspaceId: 'w1', provider: 'gmail', ...extra });
 const finish = (store, started, fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo()), extra = {}) =>
   completeAuthorization({ store, env, code: 'c', state: stateOf(started.authorizeUrl), fetcher, ...extra });
 const summary = (store, id) => store.getConnectionSummary('w1', id);
@@ -388,8 +388,8 @@ test('starting prunes this workspace\'s stale pending and failed rows', async ()
 
 // ---- connection limit (a plugin's `admit`) -----------------------------------------------------------------------------------------------
 // A usable connection already in the store: `status` active or needs_reauth counts toward the limit.
-function seed(store, { id, workspaceId = 'w1', userId = '', provider = 'google', accountRef = 'me@example.com', status = 'active' } = {}) {
-  store.connections.set(id, { id, workspaceId, userId, provider, label: id, accountRef, scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + 3600000).toISOString() },
+function seed(store, { id, workspaceId = 'w1', userId = '', provider = 'google', integration = provider.startsWith('mcp:') ? 'mcp' : 'gmail', accountRef = 'me@example.com', status = 'active' } = {}) {
+  store.connections.set(id, { id, workspaceId, userId, provider, integration, label: id, accountRef, scopes: [], tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + 3600000).toISOString() },
     status, status_reason: null, expires_at: null, last_error_code: null, token_version: 0, oauth_app: null, oauth_client_id: null, created_at: new Date().toISOString() });
 }
 
@@ -474,5 +474,73 @@ test('an old state without a pending row is refused at the limit for a new accou
   seed(store, { id: 'filled', accountRef: 'filled@example.com' });
   const fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo('new@example.com'), () => new Response(null, { status: 200 }));
   assert.equal((await completeAuthorization({ store, env, code: 'c', state: stateOf(url), fetcher })).result, 'connection_limit_reached');
+  assert.equal(store.connections.size, 1);
+});
+
+// ---- per-integration connections: Gmail and YouTube share Google's app and accounts ----------------------------------------------------
+const G = 'https://www.googleapis.com/auth/';
+const SEND = `${G}gmail.send`;
+const YOUTUBE = `${G}youtube.readonly`;
+const sharedApp = () => fakeStore({ app: { ...GOOGLE_APP, scopes: ['openid', 'email', GMAIL, SEND, YOUTUBE] } });
+
+test('start rejects google', async () => {
+  await assert.rejects(() => startAuthorization({ store: fakeStore(), env, workspaceId: 'w1', provider: 'google' }), { name: 'OAuthError', code: 'invalid_input' });
+});
+
+test('start asks for the integration\'s permissions the app allows', async () => {
+  const store = sharedApp();
+  const url = new URL(await start(store));
+  assert.equal(url.searchParams.get('scope'), `openid email ${GMAIL} ${SEND}`);
+  const [state] = store.states.values();
+  assert.deepEqual([state.provider, state.integration, state.scopes], ['google', 'gmail', ['openid', 'email', GMAIL, SEND]]);
+  assert.equal([...store.connections.values()][0].integration, 'gmail');
+  assert.equal(new URL(await start(store, { scopes: [SEND] })).searchParams.get('scope'), `openid email ${SEND}`);
+});
+
+test('start with scopes outside the app or integration is invalid_input', async () => {
+  for (const scopes of [[YOUTUBE], [`${G}gmail.modify`], 'x', [5], {}]) {
+    await assert.rejects(() => start(sharedApp(), { scopes }), { code: 'invalid_input' }, JSON.stringify(scopes));
+  }
+});
+
+test('reconnect of another integration\'s connection is invalid_input', async () => {
+  const store = fakeStore({ maxConnections: 1 });
+  seed(store, { id: 'yt', integration: 'youtube' });
+  await assert.rejects(() => begin(store, { reconnectId: 'yt' }), { code: 'invalid_input' });
+  assert.ok((await startAuthorization({ store, env, workspaceId: 'w1', provider: 'youtube', reconnectId: 'yt' })).connectionId);
+});
+
+test('the callback saves the state\'s integration and clipped scopes', async () => {
+  const store = sharedApp();
+  const started = await begin(store);
+  const out = await finish(store, started, scriptedFetcher(() => tokenResponse({ scope: `openid email ${GMAIL} ${YOUTUBE}` }), () => userinfo()));
+  assert.deepEqual(out, { workspaceId: 'w1', provider: 'google', integration: 'gmail', result: 'connected', source: 'api' });
+  const row = await store.getConnection('w1', started.connectionId);
+  assert.deepEqual([row.integration, row.scopes], ['gmail', ['openid', 'email', GMAIL]]);
+});
+
+test('a state from before per-integration connections fails as exchange_failed', async () => {
+  const store = fakeStore();
+  const started = await begin(store);
+  for (const row of store.states.values()) delete row.integration;
+  const fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo());
+  assert.equal((await finish(store, started, fetcher)).result, 'failed');
+  assert.equal(fetcher.calls.length, 0);
+  assert.equal((await summary(store, started.connectionId)).status_reason, 'exchange_failed');
+});
+
+test('connecting the same account to youtube after gmail makes a second connection, and disconnecting it does not revoke', async () => {
+  const store = sharedApp();
+  const gmail = await begin(store);
+  assert.equal((await finish(store, gmail)).result, 'connected');
+  const youtube = await startAuthorization({ store, env, workspaceId: 'w1', provider: 'youtube' });
+  assert.equal(new URL(youtube.authorizeUrl).searchParams.get('scope'), `openid email ${YOUTUBE}`);
+  assert.equal((await finish(store, youtube, scriptedFetcher(() => tokenResponse({ scope: `openid email ${YOUTUBE}` }), () => userinfo()))).result, 'connected');
+  const rows = await store.listConnections('w1');
+  assert.deepEqual(rows.map(c => [c.id, c.integration, c.status, c.account_ref]),
+    [[gmail.connectionId, 'gmail', 'active', 'me@example.com'], [youtube.connectionId, 'youtube', 'active', 'me@example.com']]);
+  const fetcher = scriptedFetcher(() => new Response(null, { status: 200 }));
+  assert.equal(await disconnectConnection({ store, workspaceId: 'w1', connectionId: youtube.connectionId, fetcher, deleteRow: () => store.deleteConnection('w1', youtube.connectionId) }), true);
+  assert.equal(revokes(fetcher).length, 0);
   assert.equal(store.connections.size, 1);
 });
