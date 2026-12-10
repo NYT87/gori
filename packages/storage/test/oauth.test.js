@@ -151,7 +151,7 @@ for (const [name, open] of Object.entries(adapters)) {
     const second = await connect(store, ws, { accountRef: 'b@example.com', label: 'home' });
     await assert.rejects(() => store.renameConnection(ws.id, second.id, 'work'), /Label already used/);
     assert.deepEqual(await store.renameConnection(ws.id, second.id, 'personal'), { previous: 'home' });
-    assert.deepEqual(await store.deleteConnection(ws.id, c.id), { provider: 'google', label: 'work' });
+    assert.deepEqual(await store.deleteConnection(ws.id, c.id), { provider: 'google', integration: 'gmail', label: 'work' });
   });
 
   test(`${name}: saveRefreshedTokens is a compare and set`, async () => {

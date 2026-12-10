@@ -103,7 +103,7 @@ test('connection and approval events carry ids and statuses only', async t => {
   assert.deepEqual({ ...approved, timestamp: undefined }, { type: 'approval.approved', timestamp: undefined,
     data: { workspace_id: ws.id, approval_id: approval.id, tool_id: 'gmail.send', user_id: 'u1', status: 'approved', execution_id: 'exe_1', http_status: 502, error: 'provider_error' } });
   assert.deepEqual({ ...expired, timestamp: undefined }, { type: 'connection.expired', timestamp: undefined,
-    data: { workspace_id: ws.id, connection_id: conn.id, provider: 'google', user_id: '', label: 'work', status: 'needs_reauth' } });
+    data: { workspace_id: ws.id, connection_id: conn.id, provider: 'google', integration: 'gmail', user_id: '', label: 'work', status: 'needs_reauth' } });
   assert.ok(!Number.isNaN(Date.parse(expired.timestamp)));
   const text = rows.map(row => row.payload).join('');
   for (const secret of ['secret-account', 'secret-body', 'accessToken']) assert.equal(text.includes(secret), false);
@@ -410,6 +410,6 @@ test('changing or removing a workspace OAuth app enqueues connection.expired for
   const conn = await store.upsertConnection({ workspaceId: ws.id, provider: 'google', integration: 'gmail', label: 'work', accountRef: 'a@example.com', scopes: [], tokens, oauthApp: 'workspace', oauthClientId: 'one' });
   assert.equal((await admin('PUT', 'oauth-apps/google', { client_id: 'two' })).body.reconnect, 1);
   const rows = await store.claimWebhookDeliveries({ nowIso: new Date(Date.now() + 1000).toISOString(), untilIso: new Date(Date.now() + 60000).toISOString() });
-  assert.deepEqual(rows.map(row => JSON.parse(row.payload).data), [{ workspace_id: ws.id, connection_id: conn.id, provider: 'google', user_id: '', label: 'work', status: 'needs_reauth', status_reason: 'oauth_app_changed' }]);
+  assert.deepEqual(rows.map(row => JSON.parse(row.payload).data), [{ workspace_id: ws.id, connection_id: conn.id, provider: 'google', integration: 'gmail', user_id: '', label: 'work', status: 'needs_reauth', status_reason: 'oauth_app_changed' }]);
   assert.equal((await admin('DELETE', 'oauth-apps/google')).body.reconnect, 0);
 });

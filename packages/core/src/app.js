@@ -8,7 +8,7 @@ import { createConnectionResolver } from './connections.js';
 import { OAuthError } from './oauth/errors.js';
 import { completeAuthorization, disconnectConnection, random, redirectUri, startAuthorization } from './oauth/flow.js';
 import { allowsConnections, allowsTool, visibleTools } from './scope.js';
-import { connectionTarget } from './integrations.js';
+import { connectionTarget, narrowScopes } from './integrations.js';
 import { ADMIN_PATH, DASHBOARD_PATH } from './dashboard.js';
 import { accessOf } from './idempotency.js';
 import { loadCustomMcp, publicTool } from './custom-mcp.js';
@@ -51,14 +51,14 @@ function resultPage(result, headers) {
 
 // The provider sends the person's browser here. No API key is involved: the one-use state is the authority and fixes the workspace.
 // A flow started from a dashboard (admin, or member) returns to that integration's page in that dashboard (a fixed destination; the workspace id and
-// provider come from the stored state, not the request). A flow started with a workspace key shows a self-contained result page instead.
+// integration come from the stored state, not the request; a state from before per-integration connections names only its provider). A flow started with a workspace key shows a self-contained result page instead.
 async function handleOAuthCallback(request, env, { store, fetcher, log, recordExecution, catalog }) {
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
   const base = redirectUri(env);
   if (!base) return Response.json({ error: 'oauth_not_configured' }, { status: 409, headers });
   const query = new URL(request.url).searchParams;
   const completed = await completeAuthorization({ store, env, code: query.get('code') ?? undefined, state: query.get('state') ?? undefined, error: query.get('error') ?? undefined, fetcher, log });
-  const { workspaceId, provider, result, source } = completed;
+  const { workspaceId, provider, integration, result, source } = completed;
   if (!workspaceId) return Response.json({ error: 'invalid_state' }, { status: 400, headers });
   if (completed.purpose === 'verify') {
     const name = verifyCookie(completed.approvalId);
@@ -67,7 +67,7 @@ async function handleOAuthCallback(request, env, { store, fetcher, log, recordEx
     return page;
   }
   if (source !== 'dashboard' && source !== 'member') return resultPage(result, headers);
-  const location = `${new URL(base).origin}${source === 'member' ? DASHBOARD_PATH : ADMIN_PATH}/#/workspaces/${encodeURIComponent(workspaceId)}/integrations/${encodeURIComponent(provider)}?oauth=${result}`;
+  const location = `${new URL(base).origin}${source === 'member' ? DASHBOARD_PATH : ADMIN_PATH}/#/workspaces/${encodeURIComponent(workspaceId)}/integrations/${encodeURIComponent(integration ?? provider)}?oauth=${result}`;
   return new Response(null, { status: 302, headers: { ...headers, location } });
 }
 
@@ -201,22 +201,35 @@ export async function runApproved(row, { store, env, fetcher = fetch, log = cons
   }
 }
 
-// Renames one of the header user's connections. A pending one has no name to keep yet: the callback names it.
-async function renameConnection({ request, store, workspaceId, userId, found }) {
+// Renames one of the header user's connections, narrows its scopes, or both. A pending one has no name or scopes to keep yet: the callback
+// sets them. Everything is checked before anything is written.
+async function updateConnection({ request, store, workspaceId, userId, found }) {
   const body = await readJsonBody(request, 4096);
   if (body.error) return json({ error: body.error }, body.status);
-  const label = typeof body.input?.label === 'string' ? body.input.label.trim() : '';
-  if (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label) || Object.keys(body.input).length !== 1) return json({ error: 'invalid_input' }, 400);
+  const input = body.input ?? {};
+  const keys = Object.keys(input);
+  const label = typeof input.label === 'string' ? input.label.trim() : '';
+  if (!keys.length || keys.some(key => key !== 'label' && key !== 'scopes')) return json({ error: 'invalid_input' }, 400);
+  if ('label' in input && (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label))) return json({ error: 'invalid_input' }, 400);
+  if ('scopes' in input && !(Array.isArray(input.scopes) && input.scopes.every(scope => typeof scope === 'string'))) return json({ error: 'invalid_input' }, 400);
   if (found.status === 'pending') return json({ error: 'connection_pending' }, 409);
+  const scopes = 'scopes' in input ? narrowScopes(found.integration, found.scopes, input.scopes) : undefined;
+  if (scopes === null) return json({ error: 'invalid_input' }, 400);
   try {
-    const { previous } = await store.renameConnection(workspaceId, found.id, label);
-    await store.recordAuditEvent({ workspaceId, action: 'connection.rename', targetId: found.id, actor: 'api', details: { from: previous, to: label, user_id: userId } });
+    if ('label' in input) {
+      const { previous } = await store.renameConnection(workspaceId, found.id, label);
+      await store.recordAuditEvent({ workspaceId, action: 'connection.rename', targetId: found.id, actor: 'api', details: { from: previous, to: label, user_id: userId } });
+    }
+    if (scopes) {
+      if (!(await store.narrowConnectionScopes({ workspaceId, connectionId: found.id, scopes }))) throw new TypeError('Connection not found');
+      await store.recordAuditEvent({ workspaceId, action: 'connection.scopes.set', targetId: found.id, actor: 'api', details: { scopes, user_id: userId } });
+    }
   } catch (error) {
     if (error instanceof TypeError && error.message === 'Label already used') return json({ error: 'label_taken' }, 409);
     if (error instanceof TypeError && error.message === 'Connection not found') return json({ error: 'connection_not_found' }, 404);
     throw error;
   }
-  return json({ id: found.id, label });
+  return json({ id: found.id, ...('label' in input ? { label } : {}), ...(scopes ? { scopes } : {}) });
 }
 
 // Quota headers for a limited workspace key; a refusal also says how long until the allowance resets.
@@ -303,7 +316,7 @@ export async function handleRequest(request, env = {}, { store, fetcher = fetch,
       if (!found) return json({ error: 'connection_not_found' }, 404);
       if (request.method === 'GET') return json(found);
       const { workspaceId } = principal;
-      if (request.method === 'PATCH') return renameConnection({ request, store, workspaceId, userId, found });
+      if (request.method === 'PATCH') return updateConnection({ request, store, workspaceId, userId, found });
       await disconnectConnection({ store, workspaceId, connectionId: found.id, fetcher, deleteRow: async () => {
         const removed = await store.deleteConnection(workspaceId, found.id);
         if (removed) await store.recordAuditEvent({ workspaceId, action: 'connection.delete', targetId: found.id, actor: 'api', details: { ...removed, user_id: userId } });

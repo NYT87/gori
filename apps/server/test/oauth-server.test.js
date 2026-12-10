@@ -95,7 +95,7 @@ test('start and the connection list are for workspace keys; the operator key and
     }
     assert.equal((await call('/v1/connections')).status, 200);
     assert.equal((await call('/v1/connections', { key: null })).status, 401);
-    for (const [body, status, error] of [[{ provider: 'nope' }, 400, 'invalid_input'], [{}, 400, 'invalid_input'], [{ provider: 'gmail', label: 5 }, 400, 'invalid_input']]) {
+    for (const [body, status, error] of [[{ provider: 'nope' }, 400, 'invalid_input'], [{ provider: 'google' }, 400, 'invalid_input'], [{}, 400, 'invalid_input'], [{ provider: 'gmail', label: 5 }, 400, 'invalid_input']]) {
       const response = await call('/v1/connections/start', { method: 'POST', body });
       assert.deepEqual([response.status, (await response.json()).error], [status, error]);
     }
@@ -150,7 +150,7 @@ test('a connection started from the dashboard (admin route) returns the browser 
     const state = new URL(authorize_url).searchParams.get('state');
     const back = await handler(new Request(`https://gori.test/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`));
     assert.equal(back.status, 302);
-    assert.equal(back.headers.get('location'), `${PUBLIC}/admin/#/workspaces/${ws.id}/integrations/google?oauth=connected`);
+    assert.equal(back.headers.get('location'), `${PUBLIC}/admin/#/workspaces/${ws.id}/integrations/gmail?oauth=connected`);
     assert.equal(back.headers.get('referrer-policy'), 'no-referrer');
     const replay = await handler(new Request(`https://gori.test/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`));
     assert.deepEqual([replay.status, replay.headers.get('location')], [400, null]);

@@ -4,7 +4,7 @@ import { chooseTarget, clientAuth, mcpServerOf, recordedTarget } from './targets
 import { discoverTools } from '../custom-mcp.js';
 import { atConnectionLimit } from '../limits.js';
 import { emitConnectionEvent } from '../webhooks.js';
-import { integrations, oauthProviderOf, connectionTarget, connectableScopes, clipScopes } from '../integrations.js';
+import { integrations, oauthProviderOf, connectionTarget, connectableScopes, clipScopes, integrationScopes } from '../integrations.js';
 
 export const STATE_TTL_MS = 10 * 60 * 1000;
 // Abandoned and failed connections are deleted at the next start (and by the daily background task) once this old, so an app can still poll them as expired or failed for a day.
@@ -68,6 +68,8 @@ export async function startAuthorization({ store, env, workspaceId, provider: na
   const chosen = scopes ?? allowed;
   const outside = chosen.find(scope => !allowed.includes(scope));
   if (outside !== undefined) throw new OAuthError('invalid_input', `Scope not allowed for ${integration} by this OAuth app: ${outside.slice(0, 100)}`);
+  // A connection holds at least one of its integration's permissions, when the integration has any (Naver's list is empty).
+  if (!custom && !chosen.length && integrationScopes(integration).length) throw new OAuthError('invalid_input', `Choose at least one of ${integration}'s permissions this OAuth app allows`);
   const requested = custom ? chosen : [...new Set([...baseScopesOf(provider), ...chosen])];
   if (custom && (await store.listConnections(workspaceId, { userId })).some(row => row.provider === provider && row.label === label.trim())) {
     throw new OAuthError('label_taken', 'Another of this user\'s connections to that server has the label');
@@ -154,16 +156,12 @@ async function instagramGrant(target, code, redirect, fetcher) {
 // A token request to the target's token endpoint, with its client credentials.
 const tokenRequest = (target, values, fetcher) => { const auth = clientAuth(target); return postForm(target.tokenUrl, { ...values, ...target.tokenParams, ...auth.values }, fetcher, auth.headers); };
 
-// Turns a successful callback into an active connection. Returns { saved: { id, label, reconnected }, userId } (userId null for an old state).
+// Turns a successful callback into an active connection. Returns { saved: { id, label, reconnected }, userId }.
 // An account this user already has: a flow started with a key keeps the pending id the app is polling (the old row goes, its label stays);
 // a dashboard flow keeps the old id agents already use (updated in place) and drops the pending row. Each is two statements, ordered so a
 // crash between them leaves something the person can recover by connecting again.
 async function settle({ store, row, account, defaultLabel, scopes, tokens, recorded }) {
   const { workspaceId, provider, integration } = row;
-  if (!row.connectionId) {
-    if (!await store.findConnectionByAccount({ workspaceId, userId: '', provider, integration, accountRef: account }) && await atConnectionLimit(store, workspaceId)) return { saved: null, userId: null, refused: true };
-    return { saved: await store.upsertConnection({ workspaceId, provider, integration, label: row.label || defaultLabel || account, accountRef: account, scopes, tokens, ...recorded }), userId: null };
-  }
   const pending = await store.getConnectionSummary(workspaceId, row.connectionId);
   // The app deleted the flow before the person approved: connect nothing, and never fall back to another user's rows.
   if (!pending || (pending.status !== 'pending' && pending.status !== 'expired')) return { saved: null, userId: null };
@@ -248,7 +246,7 @@ export async function completeAuthorization({ store, env, code, state, error, fe
   if (!row) return { workspaceId: null, result: 'invalid_state' };
   if (row.purpose === 'verify') return completeVerification({ store, env, row, code, state, error, fetcher, log });
   const outcome = result => ({ workspaceId: row.workspaceId, provider: row.provider, integration: row.integration, result, source: row.source });
-  // A state from before end-user connections has no pending row; its connection is made the old way.
+  // A state from before end-user connections has no pending row to mark (it has no integration either, so it fails below).
   const fail = async reason => {
     if (row.connectionId) await store.failConnection(row.workspaceId, row.connectionId, reason);
     return outcome(reason === 'denied' || reason === 'connection_limit_reached' ? reason : 'failed');
@@ -281,9 +279,8 @@ export async function completeAuthorization({ store, env, code, state, error, fe
   const { saved, userId, refused } = settled;
   if (refused) {
     // Best effort, like disconnecting; a Google revoke ends the grant everywhere, so only when no other connection uses the account.
-    // exceptId must be a real value: the store's `id <> ?` matches nothing for null.
     // shortcut: a custom server refused here (its limit filled after the check above) keeps its grant; revoke it if that shows up.
-    if (!custom && (await store.countAccountCopies({ provider: row.provider, accountRef: account, exceptId: row.connectionId ?? '' })) === 0) {
+    if (!custom && (await store.countAccountCopies({ provider: row.provider, accountRef: account, exceptId: row.connectionId })) === 0) {
       await revokeAtProvider({ provider: row.provider, tokens, target, fetcher });
     }
     return fail('connection_limit_reached');
@@ -299,7 +296,7 @@ export async function completeAuthorization({ store, env, code, state, error, fe
     } catch (error) { log(`mcp_tools_refresh_failed server=${target.serverId} error=${error?.reason ?? error?.name ?? 'Error'}`); }
   }
   try {
-    const details = { provider: row.provider, label: saved.label, ...(userId === null ? {} : { user_id: userId }) };
+    const details = { provider: row.provider, integration: row.integration, label: saved.label, user_id: userId };
     await store.recordAuditEvent({ workspaceId: row.workspaceId, action: saved.reconnected ? 'connection.reconnect' : 'connection.create', targetId: saved.id, actor: 'oauth', details });
   } catch { log(`oauth_audit_failed provider=${row.provider}`); }
   return outcome(saved.reconnected ? 'reconnected' : 'connected');

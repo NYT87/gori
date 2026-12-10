@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runTool } from '../src/run.js';
+import { catalogOf } from '../src/custom-mcp.js';
 const ALL = new Set(['kakao_search', 'dart', 'gmail', 'youtube', 'instagram', 'kakao', 'naver']);
 const principal = { kind: 'workspace', workspaceId: 'w1', apiKeyId: 'k1', integrations: ALL, credentials: { get: async () => ({ secrets: { restApiKey: 'r' } }), missing: { status: 403, error: 'provider_not_connected' } } };
 const ok = async () => Response.json({ documents: [] });
@@ -287,4 +288,15 @@ test('the Naver profile tool runs on the resolved Naver token and asks for no sc
   assert.equal(result.status, 200);
   assert.deepEqual(seen, [{ provider: 'naver', integration: 'naver', scope: undefined, name: undefined }]);
   assert.deepEqual(calls[0], ['https://openapi.naver.com/v1/nid/me', 'Bearer nv-token']);
+});
+
+test('a custom MCP server tool resolves its connection as the mcp integration', async () => {
+  const seen = [];
+  const sent = [];
+  const [tool] = catalogOf([{ id: 's1', slug: 'acme', name: 'Acme', auth: 'dcr_oauth', tools: [{ name: 'look', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }] }]);
+  const custom = { tools: [tool], call: async (called, input, token) => { sent.push(token); return { status: 200, data: {}, providerAttempts: 1 }; } };
+  const result = await runTool(gmailBase({ principal: { ...principal, integrations: new Set(['mcp']) }, toolId: tool.id, input: { connection: 'mine' }, custom, connections: resolving({ ok: true, connectionId: 'c1', accessToken: 'mcp-token' }, seen) }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(seen, [{ provider: 'mcp:s1', integration: 'mcp', scope: undefined, name: 'mine' }]);
+  assert.deepEqual(sent, ['mcp-token']);
 });

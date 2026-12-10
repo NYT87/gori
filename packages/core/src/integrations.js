@@ -44,3 +44,13 @@ export function connectionTarget(name) {
   const provider = oauthProviderOf(name);
   return provider ? { integration: name, provider } : null;
 }
+
+// The scopes a connection keeps when narrowed to `requested`: every one already held and at least one of the integration's
+// permissions; the provider's base scopes it holds stay. null when that is not so, or the integration has no permissions to choose
+// (Naver, custom MCP servers).
+export function narrowScopes(id, held, requested) {
+  const own = integrationScopes(id);
+  if (!own.length || !Array.isArray(requested) || !requested.every(scope => typeof scope === 'string' && held.includes(scope)) || !requested.some(scope => own.includes(scope))) return null;
+  const base = baseScopesOf(oauthProviderOf(id));
+  return [...new Set([...held.filter(scope => base.includes(scope)), ...clipScopes(id, requested)])];
+}

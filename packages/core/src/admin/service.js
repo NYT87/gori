@@ -11,7 +11,7 @@ import { MAX_MONTHLY_LIMIT, effectiveLimit, nextPeriodStart, periodOf } from '..
 import { parseEmail, parseExpiry, parseGroupBy, parseId, parseLimit, parseName, parseTime, parseUserName } from './input.js';
 import { baseScopesOf, isOAuthProvider, oauthProviders, parseScopes } from '../oauth/providers.js';
 import { OAuthError } from '../oauth/errors.js';
-import { integrations, integrationsUsing, isIntegration, oauthProviderOf } from '../integrations.js';
+import { connectionTarget, integrations, isIntegration, narrowScopes, oauthProviderOf } from '../integrations.js';
 import { publicIntegrations } from '../catalog.js';
 import { mcpServerOf } from '../oauth/targets.js';
 import { atConnectionLimit, atMemberLimit } from '../limits.js';
@@ -554,8 +554,8 @@ export function createAdminService({ store, createAudit, env = {}, fetcher = fet
     async listConnections(principal, workspaceId) {
       await allow(principal, 'connection.read', workspaceId);
       await requireWorkspace(workspaceId);
-      return (await translating(() => store.listConnections(workspaceId))).map(({ id, user_id, provider, label, account_ref, status, status_reason, scopes, last_error_code, expires_at, oauth_app, approval_signin, created_at }) =>
-        ({ id, user_id, provider, label, account_ref, status, status_reason, scopes, last_error_code, expires_at, oauth_app: oauth_app ?? null, approval_signin, created_at }));
+      return (await translating(() => store.listConnections(workspaceId))).map(({ id, user_id, provider, integration, label, account_ref, status, status_reason, scopes, last_error_code, expires_at, oauth_app, approval_signin, created_at }) =>
+        ({ id, user_id, provider, integration, label, account_ref, status, status_reason, scopes, last_error_code, expires_at, oauth_app: oauth_app ?? null, approval_signin, created_at }));
     },
 
     // Returns the provider URL the person's browser must visit, and the pending connection that the callback settles.
@@ -564,11 +564,8 @@ export function createAdminService({ store, createAudit, env = {}, fetcher = fet
       const workspace = await requireWorkspace(workspaceId);
       const body = input !== null && typeof input === 'object' && !Array.isArray(input) ? input : {};
       // Same rule as the public start route: no consent screen for an integration this workspace may not use.
-      // A Google account serves every integration that borrows Google (YouTube), so any of them enabled is enough.
-      const needed = mcpServerOf(body.provider) ? ['mcp'] : isOAuthProvider(body.provider) ? integrationsUsing(body.provider) : [body.provider].filter(isIntegration);
-      const allowedHere = needed.length ? await allowedIntegrations(store, workspace.id) : [];
-      const integration = needed.join(', ');
-      if (needed.length && !needed.some(id => allowedHere.includes(id))) throw new AdminError('integration_not_enabled', `${integration} is not enabled for this workspace`);
+      const integration = connectionTarget(body.provider)?.integration;
+      if (integration && !(await allowedIntegrations(store, workspace.id)).includes(integration)) throw new AdminError('integration_not_enabled', `${integration} is not enabled for this workspace`);
       try {
         const { authorizeUrl, connectionId, expiresAt } = await translating(() => startAuthorization({ store, env, workspaceId, provider: body.provider, scopes: body.scopes, label: body.label, reconnectId: body.connection_id, oauthApp: body.oauth_app, source: principal.kind === 'member' ? 'member' : 'dashboard' }));
         return { authorize_url: authorizeUrl, connection_id: connectionId, expires_at: expiresAt };
@@ -578,20 +575,30 @@ export function createAdminService({ store, createAudit, env = {}, fetcher = fet
       }
     },
 
-    async renameConnection(principal, workspaceId, connectionId, input) {
+    // Body { label?, scopes? }: renames the connection, narrows its scopes (each already held, at least one of its integration's
+    // permissions left; integrations.js narrowScopes), or both. Everything is checked before anything is written.
+    async updateConnection(principal, workspaceId, connectionId, input) {
+      const body = input !== null && typeof input === 'object' && !Array.isArray(input) ? input : {};
       await allow(principal, 'connection.rename', workspaceId);
+      if (body.scopes !== undefined) await allow(principal, 'connection.scopes.set', workspaceId);
       parseId(connectionId);
-      const label = parseName(input?.label);
+      const keys = Object.keys(body);
+      if (!keys.length || keys.some(key => key !== 'label' && key !== 'scopes')) throw new AdminError('invalid_input', 'Send label, scopes or both');
+      const label = 'label' in body ? parseName(body.label) : undefined;
       await requireWorkspace(workspaceId);
-      if (!(await store.listConnections(workspaceId)).some(connection => connection.id === connectionId)) throw new AdminError('not_found', 'Connection not found');
+      const found = (await store.listConnections(workspaceId)).find(connection => connection.id === connectionId);
+      if (!found) throw new AdminError('not_found', 'Connection not found');
+      const scopes = 'scopes' in body ? narrowScopes(found.integration, found.scopes, body.scopes) : undefined;
+      if (scopes === null) throw new AdminError('invalid_input', 'scopes must be ones the connection holds, with at least one of its integration\'s permissions');
       try {
-        await translating(() => audit(principal).renameConnection(workspaceId, connectionId, label));
+        if (label !== undefined) await translating(() => audit(principal).renameConnection(workspaceId, connectionId, label));
+        if (scopes && !(await translating(() => audit(principal).narrowConnectionScopes({ workspaceId, connectionId, scopes })))) throw new TypeError('Connection not found');
       } catch (error) {
         if (error instanceof TypeError && error.message === 'Label already used') throw new AdminError('label_taken', 'Another connection already has that label');
         if (error instanceof TypeError && error.message === 'Connection not found') throw new AdminError('not_found', 'Connection not found');
         throw error;
       }
-      return { id: connectionId, label };
+      return { id: connectionId, ...(label !== undefined ? { label } : {}), ...(scopes ? { scopes } : {}) };
     },
 
     // Built-in write tools with the workspace's effective approval setting.

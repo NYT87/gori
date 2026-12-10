@@ -278,7 +278,7 @@ test('a connection started from the member dashboard returns to /dashboard', asy
   const state = new URL(started.authorize_url).searchParams.get('state');
   const callback = await raw('GET', `${ORIGIN}/v1/oauth/callback?code=c&state=${encodeURIComponent(state)}`);
   assert.equal(callback.status, 302);
-  assert.equal(callback.headers.get('location'), `https://gori.test/dashboard/#/workspaces/${a.id}/integrations/google?oauth=connected`);
+  assert.equal(callback.headers.get('location'), `https://gori.test/dashboard/#/workspaces/${a.id}/integrations/gmail?oauth=connected`);
 });
 
 test('a signed-in member reads the tool catalog; without a session it is 401', async t => {

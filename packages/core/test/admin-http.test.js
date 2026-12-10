@@ -50,7 +50,7 @@ const ROUTES = [
   ['DELETE', '/v1/admin/oauth/providers/google', undefined, 200, ['deleteOAuthProvider', owner, 'google']],
   ['GET', '/v1/admin/workspaces/w1/connections', undefined, 200, ['listConnections', owner, 'w1']],
   ['POST', '/v1/admin/workspaces/w1/connections/start', { provider: 'google', label: 'work' }, 200, ['startConnection', owner, 'w1', { provider: 'google', label: 'work' }]],
-  ['PATCH', '/v1/admin/workspaces/w1/connections/c1', { label: 'office' }, 200, ['renameConnection', owner, 'w1', 'c1', { label: 'office' }]],
+  ['PATCH', '/v1/admin/workspaces/w1/connections/c1', { label: 'office' }, 200, ['updateConnection', owner, 'w1', 'c1', { label: 'office' }]],
   ['DELETE', '/v1/admin/workspaces/w1/connections/c1', undefined, 200, ['deleteConnection', owner, 'w1', 'c1']],
   ['PUT', '/v1/admin/workspaces/w1/approval-default', { approval: 'none' }, 200, ['setApprovalDefault', owner, 'w1', { approval: 'none' }]],
   ['PATCH', '/v1/admin/workspaces/w1', { name: 'Renamed' }, 200, ['renameWorkspace', owner, 'w1', { name: 'Renamed' }]],

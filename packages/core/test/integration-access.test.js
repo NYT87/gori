@@ -127,6 +127,11 @@ test('a workspace with YouTube but not Gmail may start a YouTube connection, not
   assert.deepEqual([through.status, (await through.json()).error], [403, 'connection_limit_reached']);
   const gmail = await start(youtube, 'gmail');
   assert.deepEqual([gmail.status, (await gmail.json()).error], [403, 'integration_not_enabled']);
+  const onlyGmail = world({ open: ['gmail'] });
+  const refused = await start(onlyGmail, 'youtube');
+  assert.deepEqual([refused.status, (await refused.json()).error], [403, 'integration_not_enabled']);
+  const google = await start(onlyGmail, 'google');
+  assert.deepEqual([google.status, (await google.json()).error], [400, 'invalid_input']);
 });
 
 test('GET /v1/tools marks every built-in read and a custom tool by its server hints', async () => {

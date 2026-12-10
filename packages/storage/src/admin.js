@@ -128,6 +128,11 @@ export function createAdmin(store, { actor } = {}) {
       await audit(workspaceId, 'connection.rename', connectionId, { from: result.previous, to: label.trim() });
       return result;
     },
+    async narrowConnectionScopes({ workspaceId, connectionId, scopes }) {
+      const changed = await store.narrowConnectionScopes({ workspaceId, connectionId, scopes });
+      if (changed) await audit(workspaceId, 'connection.scopes.set', connectionId, { scopes });
+      return changed;
+    },
     async setToolPolicy(workspaceId, toolId, approval) {
       const previous = await store.setToolPolicy(workspaceId, toolId, approval);
       await audit(workspaceId, 'approval_policy.set', toolId, { tool_id: toolId, from: previous, to: approval });
@@ -140,7 +145,7 @@ export function createAdmin(store, { actor } = {}) {
     },
     async deleteConnection(workspaceId, connectionId) {
       const result = await store.deleteConnection(workspaceId, connectionId);
-      if (result) await audit(workspaceId, 'connection.delete', connectionId, { provider: result.provider, label: result.label });
+      if (result) await audit(workspaceId, 'connection.delete', connectionId, { provider: result.provider, integration: result.integration, label: result.label });
       return result;
     },
     async addMember(workspaceId, email, { name } = {}) {

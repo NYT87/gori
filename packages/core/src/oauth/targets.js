@@ -1,4 +1,4 @@
-import { isOAuthProvider, oauthProviders, parseScopes } from './providers.js';
+import { oauthProviders, parseScopes } from './providers.js';
 import { OAuthError } from './errors.js';
 import { appFor, chooseApp } from './apps.js';
 
@@ -30,7 +30,7 @@ function custom(server) {
 }
 const usable = server => server?.auth === 'dcr_oauth' && server.oauth?.clientId;
 
-// For a new sign-in. Throws OAuthError for an unknown provider or one this workspace cannot use.
+// For a new sign-in, to a provider startAuthorization has checked. Throws OAuthError for a custom server or an app this workspace cannot use.
 export async function chooseTarget({ store, workspaceId, provider, oauthApp }) {
   const serverId = mcpServerOf(provider);
   if (serverId) {
@@ -38,7 +38,6 @@ export async function chooseTarget({ store, workspaceId, provider, oauthApp }) {
     if (!usable(server)) throw new OAuthError('invalid_input', 'Unknown provider: no DCR OAuth MCP server with that id in this workspace');
     return custom(server);
   }
-  if (!isOAuthProvider(provider)) throw new OAuthError('invalid_input', `Unknown provider; expected one of: ${Object.keys(oauthProviders).join(', ')}, or mcp:<server id>`);
   const { source, app } = await chooseApp({ store, workspaceId, provider, force: oauthApp });
   return builtin(provider, source, app);
 }

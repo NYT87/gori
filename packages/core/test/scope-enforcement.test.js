@@ -44,7 +44,7 @@ test('GET /v1/tools shows a scoped key only its tools', async () => {
 
 test('connection routes refuse a scope without connection tools', async () => {
   const kakao = await world(['kakao_search.*']);
-  for (const [path, init] of [['/v1/connections', {}], ['/v1/connections/start', { method: 'POST', body: { provider: 'google' } }]]) {
+  for (const [path, init] of [['/v1/connections', {}], ['/v1/connections/start', { method: 'POST', body: { provider: 'gmail' } }]]) {
     const response = await kakao.send(path, init);
     assert.deepEqual([response.status, await response.json()], [403, { error: 'tool_not_allowed' }], path);
   }

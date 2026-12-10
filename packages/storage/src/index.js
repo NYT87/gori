@@ -741,10 +741,10 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         [scopes.join(' '), now(), workspaceId, connectionId])) > 0;
     },
     async deleteConnection(workspaceId, connectionId) {
-      const current = await adapter.first('SELECT provider, label FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
+      const current = await adapter.first('SELECT provider, integration, label FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
       if (!current) return null;
       await adapter.run('DELETE FROM oauth_connections WHERE workspace_id = ? AND id = ?', [workspaceId, connectionId]);
-      return { provider: current.provider, label: current.label };
+      return { provider: current.provider, integration: current.integration, label: current.label };
     },
     // Both return true only for the caller that changed the status, so one caller reports the transition (audit, webhook).
     async markConnection(workspaceId, connectionId, status, errorCode) {

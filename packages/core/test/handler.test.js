@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler } from '../src/handler.js';
 import { integrationInfo } from '../src/catalog.js';
+import { integrationScopes } from '../src/integrations.js';
 
 const ADMIN = 'a'.repeat(40);
 const get = (path, key) => new Request(`https://gori.test${path}`, { headers: key ? { authorization: `Bearer ${key}` } : {} });
@@ -44,6 +45,9 @@ test('config.json carries what the dashboards show of each integration and OAuth
   assert.deepEqual(Object.keys(integrations), ['kakao_search', 'dart', 'gmail', 'youtube', 'instagram', 'kakao', 'naver']);
   assert.deepEqual(integrations.youtube.name, { en: 'YouTube', ko: '유튜브' });
   assert.equal(integrations.youtube.oauth_provider, 'google');
+  assert.deepEqual(integrations.gmail.scopes, integrationScopes('gmail'));
+  assert.ok(integrations.gmail.scopes.includes('https://www.googleapis.com/auth/gmail.readonly'));
+  assert.deepEqual([integrations.naver.scopes, integrations.dart.scopes], [[], []]);
   assert.deepEqual(integrations.dart.credentials.map(field => field.name), ['apiKey']);
   assert.deepEqual(oauth_providers.google, { name: { en: 'Google', ko: '구글' }, reauth: false });
   assert.equal(oauth_providers.kakao.reauth, true);

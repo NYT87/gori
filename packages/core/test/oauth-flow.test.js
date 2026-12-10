@@ -97,8 +97,8 @@ test('callback happy path exchanges the code with PKCE, labels the connection wi
   assert.deepEqual([conn.workspaceId, conn.label, conn.accountRef, conn.scopes], ['w1', 'me@example.com', 'me@example.com', ['openid', 'email', GMAIL]]);
   assert.equal(conn.tokens.refreshToken, 'ref-1');
   assert.ok(Date.parse(conn.tokens.expiresAt) > Date.now());
-  assert.deepEqual(store.audit.map(e => [e.action, e.actor, e.workspaceId, e.details]), [['connection.create', 'oauth', 'w1', { provider: 'google', label: 'me@example.com', user_id: '' }]]);
-  assert.deepEqual(store.webhooks.map(e => [e.workspaceId, e.type, e.payload.data]), [['w1', 'connection.activated', { workspace_id: 'w1', connection_id: conn.id, provider: 'google', user_id: '', label: 'me@example.com', status: 'active' }]]);
+  assert.deepEqual(store.audit.map(e => [e.action, e.actor, e.workspaceId, e.details]), [['connection.create', 'oauth', 'w1', { provider: 'google', integration: 'gmail', label: 'me@example.com', user_id: '' }]]);
+  assert.deepEqual(store.webhooks.map(e => [e.workspaceId, e.type, e.payload.data]), [['w1', 'connection.activated', { workspace_id: 'w1', connection_id: conn.id, provider: 'google', integration: 'gmail', user_id: '', label: 'me@example.com', status: 'active' }]]);
   assert.equal(JSON.stringify(store.webhooks).includes('acc-1'), false);
 });
 
@@ -315,7 +315,7 @@ test('an API reconnect keeps the started id and the old label, and removes the o
   assert.equal(await summary(store, first.connectionId), null);
   const row = await summary(store, again.connectionId);
   assert.deepEqual([row.status, row.label, row.user_id], ['active', 'work', 'u1']);
-  assert.deepEqual(store.audit.at(-1).details, { provider: 'google', label: 'work', user_id: 'u1' });
+  assert.deepEqual(store.audit.at(-1).details, { provider: 'google', integration: 'gmail', label: 'work', user_id: 'u1' });
 });
 
 test('a callback whose pending connection was deleted connects nothing and leaves other connections alone', async () => {
@@ -357,15 +357,6 @@ test('two users connect the same account separately', async () => {
   await finish(store, await begin(store, { userId: 'u1' }));
   await finish(store, await begin(store, { userId: 'u2' }));
   assert.deepEqual((await store.listConnections('w1')).map(c => [c.user_id, c.status]).sort(), [['u1', 'active'], ['u2', 'active']]);
-});
-
-test('a state from before the migration still connects a workspace account', async () => {
-  const store = fakeStore();
-  const started = await begin(store, { userId: 'u1' });
-  for (const row of store.states.values()) row.connectionId = null;
-  assert.equal((await finish(store, started)).result, 'connected');
-  const rows = await store.listConnections('w1', { userId: '' });
-  assert.deepEqual(rows.map(c => [c.status, c.account_ref]), [['active', 'me@example.com']]);
 });
 
 test('a refresh whose row was deleted meanwhile answers connection_expired', async () => {
@@ -466,17 +457,6 @@ test('a reconnect of a known account at the limit settles, from a key and from a
   }
 });
 
-test('an old state without a pending row is refused at the limit for a new account', async () => {
-  const store = fakeStore({ maxConnections: 1 });
-  const url = await start(store);
-  for (const row of store.states.values()) delete row.connectionId;
-  store.connections.clear();
-  seed(store, { id: 'filled', accountRef: 'filled@example.com' });
-  const fetcher = scriptedFetcher(() => tokenResponse(), () => userinfo('new@example.com'), () => new Response(null, { status: 200 }));
-  assert.equal((await completeAuthorization({ store, env, code: 'c', state: stateOf(url), fetcher })).result, 'connection_limit_reached');
-  assert.equal(store.connections.size, 1);
-});
-
 // ---- per-integration connections: Gmail and YouTube share Google's app and accounts ----------------------------------------------------
 const G = 'https://www.googleapis.com/auth/';
 const SEND = `${G}gmail.send`;
@@ -503,8 +483,17 @@ test('start with scopes outside the app or integration is invalid_input', async 
   }
 });
 
+test('start choosing none of the integration\'s permissions is invalid_input; Naver and custom servers have none to choose', async () => {
+  await assert.rejects(() => start(sharedApp(), { scopes: [] }), { code: 'invalid_input' });
+  const noGmail = fakeStore({ app: { ...GOOGLE_APP, scopes: ['openid', 'email', YOUTUBE] } });
+  await assert.rejects(() => start(noGmail), { code: 'invalid_input' }, 'the app allows none of Gmail\'s permissions');
+  assert.ok((await startAuthorization({ store: noGmail, env, workspaceId: 'w1', provider: 'youtube' })).connectionId);
+  const naver = fakeStore({ app: { provider: 'naver', clientId: 'n', clientSecret: 's', scopes: [], enabled: true } });
+  assert.ok((await startAuthorization({ store: naver, env, workspaceId: 'w1', provider: 'naver' })).connectionId);
+});
+
 test('reconnect of another integration\'s connection is invalid_input', async () => {
-  const store = fakeStore({ maxConnections: 1 });
+  const store = fakeStore({ app: { ...GOOGLE_APP, scopes: ['openid', 'email', GMAIL, YOUTUBE] }, maxConnections: 1 });
   seed(store, { id: 'yt', integration: 'youtube' });
   await assert.rejects(() => begin(store, { reconnectId: 'yt' }), { code: 'invalid_input' });
   assert.ok((await startAuthorization({ store, env, workspaceId: 'w1', provider: 'youtube', reconnectId: 'yt' })).connectionId);

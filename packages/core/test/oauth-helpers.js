@@ -58,7 +58,12 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
     deleteConnection: async (workspaceId, id) => {
       const c = connections.get(id);
       if (!c || c.workspaceId !== workspaceId) return null;
-      connections.delete(id); return { provider: c.provider, label: c.label };
+      connections.delete(id); return { provider: c.provider, integration: c.integration, label: c.label };
+    },
+    narrowConnectionScopes: async ({ workspaceId, connectionId, scopes }) => {
+      const c = mine(workspaceId, connectionId);
+      if (c) c.scopes = scopes;
+      return Boolean(c);
     },
     createOAuthState: async row => { states.set(row.stateHash, { ...row }); },
     consumeOAuthState: async (hash, nowIso) => {
