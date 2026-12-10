@@ -216,7 +216,7 @@ Use ES modules, two-space indentation, and descriptive names. Keep provider call
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run check`, `npm run lint`, `npm run format:check` and `npm test` against PostgreSQL 18 on every push to `main` and every pull request, forks included.
+CI (`.github/workflows/ci.yml`) runs two jobs on every push to `main` and every pull request, forks included: `lint` (`npm run lint` and `npm run format:check`) and `test` (`npm run check` and `npm test` against PostgreSQL 18).
 
 Every package has its own semver version, all starting at 1.0.0. `.github/workflows/release.yml` runs release-please on every push to `main`; the npm and Docker jobs run only when that push created a release, that is the merge of a release pull request:
 

@@ -20,7 +20,8 @@
     "deploy": "npx wrangler d1 migrations apply DB --remote && npx wrangler deploy",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,mjs}\"",
-    "format:check": "prettier --check \"**/*.{js,mjs}\""
+    "format:check": "prettier --check \"**/*.{js,mjs}\"",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "license": "Apache-2.0",
   "cloudflare": {

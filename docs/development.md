@@ -15,6 +15,8 @@ npm test --workspace=@gorihq/storage
 
 No build step or bundler. Prettier formats every `.js` and `.mjs` file (`.prettierrc.json`: single quotes, two-space indentation, 80 columns) and ESLint (`eslint.config.js`) checks them; both are root dev dependencies, and CI fails on any lint error or unformatted file. ESLint also rejects `node:*` and `pg` imports in `packages/core/src`, `packages/integrations/src`, `apps/worker/src`, the storage modules the Worker loads and `gori.config.js`. Vendored files in `apps/dashboard/public/vendor/` are left alone. Use ES modules and descriptive names.
 
+`npm ci` (or `npm install`) also points git at `.githooks/`, whose pre-commit hook runs Prettier and ESLint on the staged `.js` and `.mjs` files and blocks the commit if either fails. It checks the working-tree copy of each staged file. The hook is a convenience: `git commit --no-verify` skips it, and CI's `lint` job is the check that counts.
+
 The one-time reformat is listed in `.git-blame-ignore-revs`. To skip it in `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once; GitHub's blame view skips it already.
 
 ## Layout
