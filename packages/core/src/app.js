@@ -29,7 +29,8 @@ import { startVerification } from './oauth/verify.js';
 import { renderApprovalPage, renderContinuePage } from './approval-page.js';
 import { tools } from './tools.js';
 import { limitsFor } from './plugins.js';
-import { emitApprovalEvent } from './webhooks.js';
+import { emitApprovalEvent, emitWebhook } from './webhooks.js';
+import { approvalMessage } from './email/messages.js';
 import { availableTriggers, prepareTrigger, triggerView } from './triggers.js';
 const json = (data, status = 200, headers) =>
   Response.json(data, { status, headers });
@@ -538,7 +539,54 @@ function quotaHeaders(usage, error) {
   };
 }
 
+// The dashboard page where a signed-in member decides a held write (#77). The origin is the one the OAuth callback uses.
+const memberApprovalUrl = (env, workspaceId, approvalId) =>
+  `${new URL(redirectUri(env)).origin}${DASHBOARD_PATH}/#/workspaces/${encodeURIComponent(workspaceId)}?tab=approvals&approval=${encodeURIComponent(approvalId)}`;
+
+// Tells people that a write waits (#48): the approval.requested webhook event, and an email to every workspace member when members
+// approve. An owner's review link is a bearer link, so it is never emailed. Never throws, and the emails are sent after the response.
+async function announceApproval(
+  { store, env, mailer, waitUntil, log, workspaceId, userId },
+  { toolId, approver = 'owner' },
+  created,
+) {
+  await emitWebhook(
+    store,
+    workspaceId,
+    'approval.requested',
+    {
+      approval_id: created.id,
+      tool_id: toolId,
+      user_id: userId,
+      status: 'pending',
+      approver,
+      expires_at: created.expiresAt,
+    },
+    log,
+  );
+  if (approver !== 'members' || !mailer?.enabled) return;
+  const emails = (async () => {
+    const [workspace, members] = await Promise.all([
+      store.getWorkspace(workspaceId),
+      store.listMembers(workspaceId),
+    ]);
+    const message = approvalMessage({
+      url: memberApprovalUrl(env, workspaceId, created.id),
+      workspaceName: workspace.name,
+      toolId,
+    });
+    // One email each: members never see each other's address.
+    await Promise.all(
+      members.map((member) => mailer.send({ to: member.email, ...message })),
+    );
+  })().catch((error) =>
+    log(`approval_email_failed error=${error?.name ?? 'Error'}`),
+  );
+  waitUntil?.(emails);
+}
+
 // Everything a call acts through for one principal and end user, built from nothing but its arguments (an approved run rebuilds it later).
+// `mailer` and `waitUntil` (optional) are for the email that tells members a write waits.
 // Each part exists only for a workspace principal on a deployment with storage, so the operator key gets none of them.
 export async function workspaceDeps({
   principal,
@@ -547,6 +595,8 @@ export async function workspaceDeps({
   userId = '',
   fetcher,
   log,
+  mailer,
+  waitUntil,
 }) {
   // A monthly allowance applies to workspace keys only, and only when a limit is set (workspace value, else GORI_DEFAULT_MONTHLY_CALLS).
   const limited = principal.kind === 'workspace' && store;
@@ -628,16 +678,31 @@ export async function workspaceDeps({
         instanceDefault: instanceApprovalDefault(env),
         // Read only when a write runs, never on every request.
         policies: () => store.getToolPolicies(principal.workspaceId),
-        create: (args) =>
-          !redirectUri(env)
-            ? null
-            : store.createApproval({
+        create: async (args) => {
+          if (!redirectUri(env)) return null;
+          const created = await store.createApproval({
+            workspaceId: principal.workspaceId,
+            userId,
+            apiKeyId: principal.apiKeyId,
+            ttlMs: APPROVAL_TTL_MS,
+            ...args,
+          });
+          if (created)
+            await announceApproval(
+              {
+                store,
+                env,
+                mailer,
+                waitUntil,
+                log,
                 workspaceId: principal.workspaceId,
                 userId,
-                apiKeyId: principal.apiKeyId,
-                ttlMs: APPROVAL_TTL_MS,
-                ...args,
-              }),
+              },
+              args,
+              created,
+            );
+          return created;
+        },
         get: (approvalId) =>
           store.getApproval(principal.workspaceId, approvalId),
       }
@@ -661,6 +726,8 @@ export async function handleRequest(
     log = console.error,
     recordExecution,
     catalog,
+    mailer,
+    waitUntil,
   } = {},
 ) {
   const path = new URL(request.url).pathname;
@@ -710,7 +777,16 @@ export async function handleRequest(
   )
     return json({ error: 'invalid_input' }, 400);
   const { quota, rateLimit, idempotency, audit, connections, approvals } =
-    await workspaceDeps({ principal, store, env, userId, fetcher, log });
+    await workspaceDeps({
+      principal,
+      store,
+      env,
+      userId,
+      fetcher,
+      log,
+      mailer,
+      waitUntil,
+    });
   if (
     (request.method === 'GET' && path === '/v1/connections') ||
     (request.method === 'POST' && path === '/v1/connections/start') ||
@@ -869,7 +945,7 @@ export async function handleRequest(
   // Members decide on the dashboard (#77): their link is the dashboard's page for the approval, which needs a signed-in member.
   const approvalUrl = ({ approvalId, token, approver }) =>
     approver === 'members'
-      ? `${new URL(redirectUri(env)).origin}${DASHBOARD_PATH}/#/workspaces/${encodeURIComponent(principal.workspaceId)}?tab=approvals&approval=${encodeURIComponent(approvalId)}`
+      ? memberApprovalUrl(env, principal.workspaceId, approvalId)
       : `${new URL(redirectUri(env)).origin}/v1/approvals/${approvalId}/review?t=${token}`;
   const withLink = (result) =>
     result.pending

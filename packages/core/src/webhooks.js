@@ -4,6 +4,7 @@
 export const WEBHOOK_EVENTS = Object.freeze([
   'connection.activated',
   'connection.expired',
+  'approval.requested',
   'approval.approved',
   'approval.failed',
   'approval.denied',
@@ -220,7 +221,8 @@ export async function emitConnectionEvent(
   );
 }
 
-// approval.<status> once an approval has settled, with the facts GET /v1/approvals/{id} returns.
+// approval.<status> once an approval has settled, with the facts GET /v1/approvals/{id} returns. (approval.requested is sent when the
+// write is held, by app.js.)
 export async function emitApprovalEvent(
   store,
   workspaceId,

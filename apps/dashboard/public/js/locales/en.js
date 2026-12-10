@@ -537,6 +537,7 @@ export default {
   'webhook.events.none': 'Choose at least one event.',
   'webhook.event.connection.activated': 'Connection activated',
   'webhook.event.connection.expired': 'Connection expired',
+  'webhook.event.approval.requested': 'Approval requested',
   'webhook.event.approval.approved': 'Approval approved',
   'webhook.event.approval.failed': 'Approved run failed',
   'webhook.event.approval.denied': 'Approval denied',
