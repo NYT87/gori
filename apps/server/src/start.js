@@ -17,6 +17,7 @@ import { useIntegrations } from '@gorihq/core/catalog';
 import { storeOptions } from '@gorihq/core/plugins';
 import { createHandler } from './handler.js';
 import { startBackgroundJob } from './background.js';
+import { clientAddress } from './client-address.js';
 
 // Runs the Node server: config checks, storage, the handler, the background job and the HTTP listener. Core's index.js passes
 // nothing; a deployment built on core (the cloud's) passes its `plugins` and the `dashboards` static handlers that serve their screens,
@@ -67,6 +68,8 @@ export async function startServer({ plugins = [], dashboards, config } = {}) {
       env: process.env,
       info: console.log,
       plugins,
+      // Under the 60 s interval, so a long backlog drains in one run without the next tick being skipped.
+      webhookBudgetMs: 45000,
     }),
   );
 
@@ -121,7 +124,9 @@ export async function startServer({ plugins = [], dashboards, config } = {}) {
           ? { body: Buffer.concat(chunks) }
           : {}),
       });
-      const response = await handle(request);
+      const response = await handle(request, {
+        clientAddress: clientAddress(req, process.env),
+      });
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {

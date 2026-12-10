@@ -902,28 +902,26 @@ export function createTokenRefresher() {
     const rejected = instagram
       ? answered.body?.error?.code === 190
       : Boolean(answered) && styleOf(found.target).rejected(answered);
-    if (rejected) {
-      // Another caller may have refreshed (or the person reconnected) since this connection was read: its token is not the refused one.
-      const current = await store.getConnection(workspaceId, connection.id);
-      if (
-        current &&
-        current.status === 'active' &&
-        current.token_version !== connection.token_version
-      ) {
-        return stillValid(current.tokens, now)
-          ? { accessToken: current.tokens.accessToken }
-          : { error: 'provider_unavailable' };
-      }
-    }
     if (grantGone || rejected) {
-      if (
-        await store.markConnection(
-          workspaceId,
-          connection.id,
-          'needs_reauth',
-          grantGone ?? 'invalid_grant',
+      // Only while the connection still holds the refused token version: another caller may have refreshed (or the person reconnected) since.
+      const marked = await store.markConnection(
+        workspaceId,
+        connection.id,
+        'needs_reauth',
+        grantGone ?? 'invalid_grant',
+        connection.token_version,
+      );
+      if (!marked) {
+        const current = await store.getConnection(workspaceId, connection.id);
+        if (
+          current?.status === 'active' &&
+          current.token_version !== connection.token_version
         )
-      )
+          return stillValid(current.tokens, now)
+            ? { accessToken: current.tokens.accessToken }
+            : { error: 'provider_unavailable' };
+      }
+      if (marked)
         await emitConnectionEvent(
           store,
           workspaceId,

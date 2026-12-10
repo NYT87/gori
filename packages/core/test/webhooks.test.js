@@ -1110,3 +1110,50 @@ test('changing or removing a workspace OAuth app enqueues connection.expired for
   );
   assert.equal((await admin('DELETE', 'oauth-apps/google')).body.reconnect, 0);
 });
+
+test('the background job drains webhook batches until a short one, and only one batch without a budget', async (t) => {
+  const { store, ws } = await setup(t);
+  await subscribe(store, ws, ['approval.denied']);
+  for (let i = 0; i < 45; i += 1)
+    await emitWebhook(store, ws.id, 'approval.denied', {});
+  const now = Date.now() + 1000;
+  const once = receiver();
+  const first = await runBackgroundTasks({
+    store,
+    fetch: once.fetcher,
+    now,
+    log: () => {},
+  });
+  assert.deepEqual(first.webhooks, { sent: 20, delivered: 20 });
+  const all = receiver();
+  const report = await runBackgroundTasks({
+    store,
+    fetch: all.fetcher,
+    now,
+    log: () => {},
+    webhookBudgetMs: 60000,
+  });
+  // 25 left: a full batch of 20, then a short one of 5, then it stops.
+  assert.deepEqual(report.webhooks, { sent: 25, delivered: 25 });
+  assert.equal(all.calls.length, 25);
+});
+
+test('the webhook drain stops when its time budget is spent, even after a full batch', async (t) => {
+  const { store, ws } = await setup(t);
+  await subscribe(store, ws, ['approval.denied']);
+  for (let i = 0; i < 45; i += 1)
+    await emitWebhook(store, ws.id, 'approval.denied', {});
+  const slow = receiver(async () => {
+    await new Promise((done) => setTimeout(done, 20));
+    return 204;
+  });
+  const report = await runBackgroundTasks({
+    store,
+    fetch: slow.fetcher,
+    now: Date.now() + 1000,
+    log: () => {},
+    webhookBudgetMs: 5,
+  });
+  assert.deepEqual(report.webhooks, { sent: 20, delivered: 20 });
+  assert.equal(slow.calls.length, 20);
+});

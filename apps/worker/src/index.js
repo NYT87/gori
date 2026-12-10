@@ -124,7 +124,11 @@ export function createWorker({ plugins = [], config = repositoryConfig } = {}) {
         }
       }
       try {
-        return await app.handle(request, ctx);
+        return await app.handle(request, {
+          waitUntil: (promise) => ctx.waitUntil(promise),
+          // Set by Cloudflare itself; a client cannot override it.
+          clientAddress: request.headers.get('cf-connecting-ip') || 'unknown',
+        });
       } catch (error) {
         // The error name only: messages can carry provider or database detail.
         console.error(`worker_request_failed error=${error?.name ?? 'Error'}`);

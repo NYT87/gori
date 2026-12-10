@@ -180,18 +180,18 @@ test(
         ],
         [1, 2],
       );
-      const locked = await store.createSignInCode('m@x.com');
+      const locked = await store.createSignInCodeIfNone('m@x.com');
       for (let n = 0; n < 5; n += 1)
         await store.verifySignInCode(
           'm@x.com',
-          locked.code === '000000' ? '111111' : '000000',
+          locked.code === '00000000' ? '11111111' : '00000000',
         );
       assert.equal(
         await store.currentSignInCode('m@x.com'),
         null,
         'a locked code is not shown',
       );
-      const { code } = await store.createSignInCode('m@x.com');
+      const { code } = await store.createSignInCodeIfNone('m@x.com');
       assert.equal((await store.currentSignInCode('m@x.com')).code, code);
       assert.equal(await store.verifySignInCode('m@x.com', code), true);
       assert.equal(await store.verifySignInCode('m@x.com', code), false);

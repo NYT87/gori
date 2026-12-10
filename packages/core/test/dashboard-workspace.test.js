@@ -80,7 +80,7 @@ async function setup(t, env = { GORI_PUBLIC_URL: ORIGIN, ...MAIL }) {
     const before = sent.length;
     await call('POST', 'sign-in', { body: { email } });
     assert.equal(sent.length, before + 1);
-    const code = /\b(\d{6})\b/.exec(sent.at(-1).Text)[1];
+    const code = /\b(\d{8})\b/.exec(sent.at(-1).Text)[1];
     const response = await call('POST', 'sign-in/verify', {
       body: { email, code },
     });
