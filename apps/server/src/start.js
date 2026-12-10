@@ -119,7 +119,9 @@ export async function startServer({ plugins = [], dashboards } = {}) {
       const response = await handle(request);
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
-    } catch {
+    } catch (error) {
+      // The error name only, as on the Worker: messages can carry provider or database detail.
+      console.error(`server_request_failed error=${error?.name ?? 'Error'}`);
       res.writeHead(500, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal_error' }));
     }
