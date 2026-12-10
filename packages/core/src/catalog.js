@@ -19,7 +19,8 @@
 //   Core adds the optional `connection` input, splits it off before `parse`, and hands `run` only the resolved connection's access
 //   token (oauth) or saved key's secrets (key kinds) and a fetch.
 // useIntegrations takes the startup config (gori.config.js): { defaultAccess?: 'public' | 'private', mcp?: 'public' | 'private',
-// integrations: [integration | { integration, access }] }, or a bare list of integrations (every one public). Access is 'public'
+// dynamicIntegrations?: boolean, integrations: [integration | { integration, access }] }, or a bare list of integrations (every one
+// public). `dynamicIntegrations` (default false) lets plugins open private integrations to a workspace (plugins.js). Access is 'public'
 // (every workspace) or 'private' (nobody, the operator key included; a plugin may open it to a workspace, plugins.js);
 // `defaultAccess` (default 'public') applies to every entry without its own and to custom MCP (`mcp`) unless `mcp` is set.
 // It checks the config and throws on the first problem, so a deployment with a bad integration never starts.
@@ -45,6 +46,8 @@ export let RATE_PROVIDERS = [];
 export let integrationInfo = { integrations: {}, oauth_providers: {} };
 // The integrations every workspace and the operator key may use: the config's public ones, sorted.
 export let publicIntegrations = Object.freeze(['mcp']);
+// Whether plugins are asked for a workspace's extra integrations: the config's dynamicIntegrations.
+export let dynamicIntegrations = false;
 let runners = new Map();
 let triggers = new Map();
 let installed;
@@ -80,6 +83,7 @@ export function useIntegrations(config) {
     triggers,
     info: integrationInfo,
     publicIntegrations,
+    dynamicIntegrations,
   } = built);
   // Each integration's permissions (the dashboard groups app scopes and builds the connect picker from them); [] for key integrations.
   for (const [id, entry] of Object.entries(integrationInfo.integrations))
@@ -278,6 +282,7 @@ function buildCatalog(config) {
   const {
     defaultAccess = 'public',
     mcp = defaultAccess,
+    dynamicIntegrations = false,
     integrations: list,
     ...unknown
   } = Array.isArray(config)
@@ -296,6 +301,11 @@ function buildCatalog(config) {
     'defaultAccess must be public or private',
   );
   check(ACCESS.includes(mcp), 'Config', 'mcp must be public or private');
+  check(
+    typeof dynamicIntegrations === 'boolean',
+    'Config',
+    'dynamicIntegrations must be true or false',
+  );
   check(Array.isArray(list), 'Integrations', 'must be an array');
   const open = mcp === 'public' ? ['mcp'] : [];
   const tools = [];
@@ -518,5 +528,6 @@ function buildCatalog(config) {
     providers,
     info,
     publicIntegrations: Object.freeze(open.sort()),
+    dynamicIntegrations,
   };
 }

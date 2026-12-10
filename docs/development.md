@@ -111,14 +111,14 @@ A layer built on Gori (such as a hosted edition) adds its own store methods and 
 
 ## Plugins
 
-A layer built on Gori (such as a hosted edition) attaches through plugins instead of changing core: `createHandler(env, { plugins })` from `@gorihq/core/handler`, `runBackgroundTasks({ plugins })` from `@gorihq/core/background`, and `storeOptions(plugins)` from `@gorihq/core/plugins` for the storage factories above. Core's own entry points (the Node server, the Worker, the admin CLI) pass no plugins, and with none every behaviour is core's own.
+A layer built on Gori (such as a hosted edition) attaches through plugins instead of changing core: `createHandler(env, { plugins })` from `@gorihq/core/handler`, `runBackgroundTasks({ plugins })` from `@gorihq/core/background`, and `storeOptions(plugins)` from `@gorihq/core/plugins` for the storage factories above. Core's own entry points (the Node server, the Worker, the admin CLI) pass no plugins, and with none every behaviour is core's own. A deployment's entry point calls `startServer({ plugins, dashboards, config })` (`apps/server/src/start.js`) or `createWorker({ plugins, config })` (`apps/worker/src/index.js`); `config` is its own [startup config](configuration.md#startup-config-goriconfigjs), the repository's `gori.config.js` when omitted.
 
 A plugin is an object with a `name` and any of these hooks; each has core's behaviour as its default:
 
 | Hook | What it can change |
 | --- | --- |
 | `limits({ workspaceId, store, env, limits })` | A workspace key's monthly allowance (`quota`, its own reserve and release, so it can pool usage) and per-minute limits (`rate`) |
-| `integrations({ workspaceId, store })` | Opens private integrations (from `gori.config.js`) to a workspace; never closes a public one, never reaches the operator key |
+| `integrations({ workspaceId, store })` | Opens private integrations (from `gori.config.js`) to a workspace; never closes a public one, never reaches the operator key. Asked only when the startup config sets `dynamicIntegrations: true`; otherwise never called |
 | `openWorkspace({ principal, workspaceId, store })` | Lets a signed-in member open a workspace they are not a member of |
 | `permits({ principal, action, workspaceId, store })` | Refuses a signed-in member an action on a workspace they may open (`403 forbidden`), after `authorize` |
 | `admit({ kind, workspaceId, email, store })` | Refuses a new workspace, connection or person (`workspace_limit_reached`, `connection_limit_reached`, `member_limit_reached`); core sets no such limits |
