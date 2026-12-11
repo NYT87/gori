@@ -10,8 +10,9 @@
   },
   "scripts": {
     "build": "node src/build.js",
+    "refresh-community": "node src/refresh-community.js",
     "test": "node --test test/*.test.js",
-    "check": "node --check src/build.js && node --check src/render.js && node --check src/client.js"
+    "check": "node --check src/build.js && node --check src/render.js && node --check src/client.js && node --check src/refresh-community.js"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-sans": "5.3.0",

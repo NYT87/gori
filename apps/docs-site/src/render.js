@@ -166,6 +166,7 @@ export function layout({ title, description, root, page, body, path }) {
       'Integrations',
       page === 'integrations',
     ),
+    link(`${root}community.html`, 'Community', page === 'community'),
     link(CLOUD_URL, 'Gori Cloud', false),
   ].join('');
   const fullTitle = `${title} · Gori`;
@@ -337,10 +338,53 @@ export function integrationsPage(integrations) {
       <p id="filter-count" class="count" aria-live="polite"></p>
     </div>
     <div class="integration-grid">${cards}</div>
-    <p class="more">Want another service? <a href="../integrations.html">Write an integration</a>.</p>
+    <p class="more">Want another service? <a href="../integrations.html">Write an integration</a>, or see <a href="../community.html">community integrations</a>.</p>
   </div>
 </section>`;
   return { title: 'Integrations', body };
+}
+
+/** Community page: npm packages with the gori-integration keyword, from the checked-in community.json. */
+export function communityPage(packages) {
+  const rank = (p) =>
+    (p.verified ? 0 : 2) + (p.name.startsWith('@gorihq/') ? 0 : 1);
+  const sorted = [...packages].sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+  );
+  const cards = sorted
+    .map((p) => {
+      const ko = p.description?.ko
+        ? `<p><span class="ko" lang="ko">${escapeHtml(p.description.ko)}</span></p>`
+        : '';
+      const repo = /^https:\/\//.test(p.repository ?? '')
+        ? ` <a href="${escapeHtml(p.repository)}">Repository</a>`
+        : '';
+      const mark = p.verified
+        ? '<p class="kind"><span class="ds-badge ds-badge--accent">Verified <span class="ko" lang="ko">검토됨</span></span></p>'
+        : '';
+      return `<article class="integration ds-card">
+  <header><h2><a href="https://www.npmjs.com/package/${escapeHtml(p.name)}">${escapeHtml(p.name)}</a></h2></header>
+  ${mark}
+  <p>${escapeHtml(p.description?.en ?? '')}</p>
+  ${ko}
+  <p>${repo}</p>
+</article>`;
+    })
+    .join('\n');
+  const body = `<section class="page-hero" aria-labelledby="community-h">
+  <div class="ds-container">
+    <div class="eyebrow">Community</div>
+    <h1 id="community-h">Community integrations <span class="ko" lang="ko">커뮤니티 연동</span></h1>
+    <p class="lede">npm packages with the <code>gori-integration</code> keyword. Only those marked Verified were reviewed by Gori; read any other package before you install it. <span class="ko" lang="ko"><code>gori-integration</code> 키워드가 붙은 npm 패키지입니다. 검토됨 표시가 있는 것만 Gori가 검토했습니다.</span></p>
+  </div>
+</section>
+<section aria-label="Community integrations">
+  <div class="ds-container integrations">
+    <div class="integration-grid">${cards}</div>
+    <p class="more">Publishing your own? See <a href="integrations.html">Writing an integration</a>. <span class="ko" lang="ko">직접 만들려면 <a href="integrations.html">연동 작성 가이드</a>를 보세요.</span></p>
+  </div>
+</section>`;
+  return { title: 'Community integrations', body };
 }
 
 const text = (value) => (typeof value === 'string' ? value : (value?.en ?? ''));
