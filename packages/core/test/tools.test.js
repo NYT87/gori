@@ -324,6 +324,8 @@ test('every catalog tool has an English title and summary', async () => {
       'KakaoTalk calendar event (delete)',
       'Naver profile',
       'Naver calendar event (create)',
+      'Naver Works calendar events',
+      'Naver Works tasks',
       'Cafe24 orders',
       'Cafe24 order',
       'Cafe24 products',

@@ -279,3 +279,50 @@ test('a 400 on a write is invalid_input, and an already-deleted event (410) is n
   );
   assert.deepEqual([result.status, result.error], [404, 'no_data']);
 });
+
+test('impossible dates and hour 24 are refused before any request', () => {
+  for (const time_min of [
+    '2026-02-30T10:00:00Z',
+    '2026-05-01T24:00:00Z',
+    '2026-05-01T24:00+09:00',
+  ])
+    assert.equal(
+      parseCalendarInput('google_calendar.list_events', { time_min }),
+      null,
+    );
+  assert.equal(
+    parseCalendarInput('google_calendar.create_event', {
+      summary: 'x',
+      start: '2026-02-30',
+      end: '2026-03-01',
+    }),
+    null,
+  );
+});
+
+test('list_events and free_busy map a Google 400 to invalid_input', async () => {
+  for (const [id, input] of [
+    ['google_calendar.list_events', {}],
+    [
+      'google_calendar.free_busy',
+      { time_min: START, time_max: END, calendar_ids: ['primary'] },
+    ],
+  ]) {
+    const { result } = await run(id, input, () =>
+      jsonResponse({ error: secret }, 400),
+    );
+    assert.equal(result.error, 'invalid_input');
+  }
+});
+
+test('calendar ids . and .. are refused for reads and deletes', () => {
+  for (const id of ['get_event', 'delete_event'])
+    for (const calendar_id of ['.', '..'])
+      assert.equal(
+        parseCalendarInput(`google_calendar.${id}`, {
+          calendar_id,
+          event_id: 'x',
+        }),
+        null,
+      );
+});

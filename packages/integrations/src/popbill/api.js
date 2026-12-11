@@ -394,7 +394,7 @@ const STATES = { __proto__: null, 1: 'waiting', 2: 'running' };
 // A job's state: waiting or running, or once finished done or failed; null for a state Popbill does not document.
 const jobStatus = (jobState, errorCode) =>
   String(jobState) === '3'
-    ? errorCode === 1
+    ? Number(errorCode) === 1
       ? 'done'
       : 'failed'
     : (STATES[jobState] ?? null);

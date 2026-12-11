@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { executeTool, tools } from '@gorihq/core/tools';
-import { parseKisInput, runKis } from '../src/kis/api.js';
+import {
+  parseKisInput,
+  runKis,
+  threeMonthsAgoInKorea,
+} from '../src/kis/api.js';
 import {
   scriptedFetcher,
   jsonResponse,
@@ -580,4 +584,13 @@ test('a storage error while dropping a refused token propagates, not provider_un
     runKis('kis.get_price', { ticker: '005930' }, KEY, fetcher, tokens),
     (error) => error === failure,
   );
+});
+
+test('the three-month cutoff clamps to the last day of the target month', () => {
+  // 12:00 KST is 03:00 UTC the same day.
+  const cutoff = (iso) => threeMonthsAgoInKorea(Date.parse(iso));
+  assert.equal(cutoff('2026-05-31T03:00:00Z'), '2026-02-28');
+  assert.equal(cutoff('2024-05-31T03:00:00Z'), '2024-02-29');
+  assert.equal(cutoff('2026-03-31T03:00:00Z'), '2025-12-31');
+  assert.equal(cutoff('2026-08-15T03:00:00Z'), '2026-05-15');
 });
