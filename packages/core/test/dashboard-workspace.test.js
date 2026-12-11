@@ -898,3 +898,26 @@ test('GORI_WORKSPACES_PER_USER=0 lets no member create a workspace', async (t) =
   assert.equal(response.status, 409);
   assert.equal((await response.json()).error, 'workspace_limit_reached');
 });
+
+test('parallel creates never leave a member owning more than GORI_WORKSPACES_PER_USER', async (t) => {
+  const { store, call, signIn } = await setup(t, {
+    GORI_PUBLIC_URL: ORIGIN,
+    GORI_WORKSPACES_PER_USER: '2',
+    ...MAIL,
+  });
+  const { a } = await seed(store);
+  const cookie = await signIn('other@a.test');
+  const answers = await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      call('POST', 'workspaces', { cookie, body: { name: `P${i}` } }),
+    ),
+  );
+  for (const answer of answers) assert.ok([200, 409].includes(answer.status));
+  assert.ok((await store.countOwnedWorkspaces(a.otherUserId)) <= 2);
+  // Refused creates leave nothing behind: every workspace but the seeded two has an owner.
+  const all = await store.listWorkspaces({ limit: 50 });
+  assert.equal(
+    all.length,
+    2 + (await store.countOwnedWorkspaces(a.otherUserId)),
+  );
+});

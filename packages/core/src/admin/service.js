@@ -741,9 +741,8 @@ export function createAdminService({
     },
 
     // The operator creates a workspace with no members. A signed-in member creates one they own, up to GORI_WORKSPACES_PER_USER
-    // (and whatever a plugin's admit allows).
-    // shortcut: count-then-create, and a plugin's addingMember throwing leaves the new workspace empty (its first member still becomes
-    // owner); make it one statement or add a delete if either matters.
+    // (and whatever a plugin's admit allows). The store has no transactions, so the member's create counts again once it owns the
+    // new workspace and deletes it when that is over the limit or a step failed: parallel creates may all be refused, never all pass.
     async createWorkspace(principal, input) {
       authorize(principal, 'workspace.create');
       const name = parseName(input?.name);
@@ -764,16 +763,29 @@ export function createAdminService({
         email: principal.email,
       });
       const workspace = await audit(principal).createWorkspace(name);
-      await addingMember(
-        {
-          workspaceId: workspace.id,
-          email: principal.email,
-          name: principal.name,
-          actor: principal.actor,
-        },
-        store,
-      );
-      await audit(principal).addMember(workspace.id, principal.email, {});
+      try {
+        await addingMember(
+          {
+            workspaceId: workspace.id,
+            email: principal.email,
+            name: principal.name,
+            actor: principal.actor,
+          },
+          store,
+        );
+        await audit(principal).addMember(workspace.id, principal.email, {});
+        if (
+          (await store.countOwnedWorkspaces(principal.userId)) >
+          workspacesPerUser(env)
+        )
+          throw new AdminError(
+            'workspace_limit_reached',
+            'No more workspaces may be created here',
+          );
+      } catch (error) {
+        await store.deleteWorkspace(workspace.id);
+        throw error;
+      }
       return { ...workspace, role: 'owner' };
     },
 

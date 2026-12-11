@@ -370,6 +370,22 @@ test('addingMember: a plugin hears of each person before they are put on a works
     ),
     'a failed hook adds nobody',
   );
+  // A member's own workspace is undone when the hook refuses them, so nothing is left behind.
+  const { user } = await store.signIn('eve@else.test');
+  const before = (await store.listWorkspaces({ limit: 50 })).length;
+  await assert.rejects(
+    service.createWorkspace(
+      {
+        kind: 'member',
+        actor: `user:${user.id}`,
+        userId: user.id,
+        email: user.email,
+      },
+      { name: 'Mine' },
+    ),
+    /enrollment failed/,
+  );
+  assert.equal((await store.listWorkspaces({ limit: 50 })).length, before);
   usePlugins([]);
 });
 

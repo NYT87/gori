@@ -459,14 +459,15 @@ for (const [name, open] of [
   });
 
   test(`${name}: deleting a workspace removes its members and invites`, async () => {
-    const { store, exec, cleanup } = open({ keyRing: await ring() });
+    const { store, cleanup } = open({ keyRing: await ring() });
     try {
       const w = await store.createWorkspace('Acme');
       const { user } = await store.addMember(w.id, 'a@x.com', {
         addedBy: 'admin-key',
       });
       await store.createInvite(w.id, 'b@x.com', { invitedBy: 'admin-key' });
-      await exec('DELETE FROM workspaces WHERE id = ?', w.id);
+      assert.equal(await store.deleteWorkspace(w.id), true);
+      assert.equal(await store.deleteWorkspace(w.id), false);
       assert.deepEqual(await store.listMembers(w.id), []);
       assert.deepEqual(await store.listInvites(w.id), []);
       assert.deepEqual(await store.listUserWorkspaces(user.id), []);

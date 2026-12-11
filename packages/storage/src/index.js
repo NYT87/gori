@@ -364,6 +364,16 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
       return workspace;
     },
+    // Everything of the workspace goes with it (every table cascades). Only used to undo a member's create that failed (#67).
+    async deleteWorkspace(workspaceId) {
+      return (
+        changed(
+          await adapter.run('DELETE FROM workspaces WHERE id = ?', [
+            text(workspaceId, 'workspaceId'),
+          ]),
+        ) > 0
+      );
+    },
     async renameWorkspace(workspaceId, name) {
       const current = await adapter.first(
         'SELECT name FROM workspaces WHERE id = ?',
