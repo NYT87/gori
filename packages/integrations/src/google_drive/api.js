@@ -124,7 +124,7 @@ export async function runDrive(toolId, input, token, fetcher = fetch) {
     url.searchParams.set('supportsAllDrives', 'true');
     url.searchParams.set('includeItemsFromAllDrives', 'true');
     if (input.page_token) url.searchParams.set('pageToken', input.page_token);
-    const { body, failure } = await call(url);
+    const { body, failure } = await call(url, { badRequest: true });
     return (
       failure ??
       ok({
@@ -150,6 +150,7 @@ export async function runDrive(toolId, input, token, fetcher = fetch) {
     const { body, failure } = await call(url, {
       method: 'POST',
       type: `multipart/related; boundary=${boundary}`,
+      notFound: true, // a folder the app cannot see
       body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${input.content}\r\n--${boundary}--`,
     });
     return failure ?? ok(fileOf(body));
@@ -167,19 +168,19 @@ export async function runDrive(toolId, input, token, fetcher = fetch) {
     const url = fileUrl(exportType ? '/export' : '');
     if (exportType) url.searchParams.set('mimeType', exportType);
     else url.searchParams.set('alt', 'media');
+    // Both requests were made from here on.
+    const second = (result) => ({ ...result, providerAttempts: 2 });
     const { body, failure: bad } = await call(url, {
       raw: true,
       maxBytes: MAX_READ_BYTES,
       notFound: true,
     });
-    if (bad) return bad;
-    // An export has no size in the metadata, so the bytes are counted here too.
-    if (body.byteLength > MAX_READ_BYTES) return fail(413, 'file_too_large');
+    if (bad) return second(bad);
     try {
       const content = new TextDecoder('utf-8', { fatal: true }).decode(body);
-      return ok({ ...fileOf(file), content });
+      return second(ok({ ...fileOf(file), content }));
     } catch {
-      return fail(422, 'file_not_text');
+      return second(fail(422, 'file_not_text'));
     }
   }
 }

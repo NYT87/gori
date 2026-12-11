@@ -34,7 +34,7 @@ export const google = {
 };
 
 // One request to a Google API with a connection's access token. Returns { body } or { failure }, a finished tool result.
-// `json` sends a JSON body, `body` and `type` any other one; `raw` returns the reply's bytes (an ArrayBuffer) instead of parsed JSON,
+// `json` sends a JSON body, `body` and `type` any other one; `badRequest` maps a 400 to invalid_input (a query or event the provider rejects); `raw` returns the reply's bytes (an ArrayBuffer) instead of parsed JSON,
 // read in chunks and cut off (`413 file_too_large`) once it passes `maxBytes`, so a huge reply never sits in memory.
 // Provider bodies are never forwarded: a 403 body is read only to tell a quota refusal from any other one.
 const QUOTA_REASONS = new Set([
@@ -56,6 +56,7 @@ export async function googleCall(
     type,
     raw = false,
     maxBytes = Infinity,
+    badRequest = false,
     limitError = 'provider_rate_limited',
   } = {},
 ) {
@@ -91,7 +92,8 @@ export async function googleCall(
         providerAttempts: 1,
       },
     };
-  if (notFound && response.status === 404)
+  // Calendar answers 410 for an event that is already deleted.
+  if (notFound && (response.status === 404 || response.status === 410))
     return { failure: { status: 404, error: 'no_data', providerAttempts: 1 } };
   if (response.status === 403) {
     const reasons = await response.json().then(
@@ -107,6 +109,10 @@ export async function googleCall(
       },
     };
   }
+  if (badRequest && response.status === 400)
+    return {
+      failure: { status: 400, error: 'invalid_input', providerAttempts: 1 },
+    };
   if (response.status === 429)
     return { failure: { status: 429, error: limitError, providerAttempts: 1 } };
   if (!response.ok)

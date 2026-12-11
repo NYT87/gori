@@ -260,3 +260,22 @@ test('update_event nulls the other form so an event can switch between timed and
     },
   );
 });
+
+test('a 400 on a write is invalid_input, and an already-deleted event (410) is no_data', async () => {
+  for (const id of [
+    'google_calendar.create_event',
+    'google_calendar.update_event',
+  ]) {
+    const { result } = await run(id, CASES[id][0], () =>
+      jsonResponse({ error: secret }, 400),
+    );
+    assert.deepEqual([result.status, result.error], [400, 'invalid_input'], id);
+    assert.ok(!JSON.stringify(result).includes(secret));
+  }
+  const { result } = await run(
+    'google_calendar.delete_event',
+    { event_id: 'ev1' },
+    () => jsonResponse({}, 410),
+  );
+  assert.deepEqual([result.status, result.error], [404, 'no_data']);
+});

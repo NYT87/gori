@@ -64,7 +64,7 @@ export default {
     tool(
       'google_drive.search_files',
       'Google Drive search files',
-      'Search files by a Drive query (name, type, folder, text), newest first as Drive returns them; metadata only, paged. Trashed files are left out unless asked for.',
+      'Search files by a Drive query (name, type, folder, text), metadata only, paged. Trashed files are left out unless asked for.',
       '구글 드라이브 파일 검색',
       {
         query: {
@@ -109,7 +109,7 @@ export default {
     tool(
       'google_drive.create_file',
       'Google Drive create file',
-      'Create a text file, or a Google Doc made from the text, optionally in a folder. Returns the new file.',
+      'Create a text file, or a Google Doc made from the text, optionally in a folder, which must be one the app can write to (created by it or picked by the person). Returns the new file.',
       '구글 드라이브 파일 만들기',
       {
         name: { type: 'string', minLength: 1, maxLength: 255 },

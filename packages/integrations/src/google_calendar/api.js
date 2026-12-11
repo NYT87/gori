@@ -78,6 +78,16 @@ function eventFields({
   });
 }
 
+const EVENT_FIELDS = [
+  'summary',
+  'description',
+  'location',
+  'start',
+  'end',
+  'time_zone',
+  'attendees',
+];
+
 const PARSERS = {
   'google_calendar.list_calendars': ({
     max_results = 50,
@@ -158,17 +168,8 @@ const PARSERS = {
     send_updates = false,
     ...rest
   }) => {
-    const known = [
-      'summary',
-      'description',
-      'location',
-      'start',
-      'end',
-      'time_zone',
-      'attendees',
-    ];
     if (
-      Object.keys(rest).some((key) => !known.includes(key)) ||
+      Object.keys(rest).some((key) => !EVENT_FIELDS.includes(key)) ||
       typeof calendar_id !== 'string' ||
       !CALENDAR.test(calendar_id) ||
       typeof send_updates !== 'boolean' ||
@@ -187,17 +188,8 @@ const PARSERS = {
     send_updates = false,
     ...rest
   }) => {
-    const known = [
-      'summary',
-      'description',
-      'location',
-      'start',
-      'end',
-      'time_zone',
-      'attendees',
-    ];
     if (
-      Object.keys(rest).some((key) => !known.includes(key)) ||
+      Object.keys(rest).some((key) => !EVENT_FIELDS.includes(key)) ||
       typeof calendar_id !== 'string' ||
       !CALENDAR.test(calendar_id) ||
       typeof event_id !== 'string' ||
@@ -280,11 +272,7 @@ const eventUrl = ({ calendar_id, event_id }) =>
   new URL(
     `${BASE}/calendars/${encodeURIComponent(calendar_id)}/events${event_id ? `/${event_id}` : ''}`,
   );
-const ok = (data, providerAttempts = 1) => ({
-  status: 200,
-  providerAttempts,
-  data,
-});
+const ok = (data) => ({ status: 200, providerAttempts: 1, data });
 
 // `input` is already validated by parseCalendarInput. Result: { status, data | error, providerAttempts }.
 export async function runCalendar(toolId, input, token, fetcher = fetch) {
@@ -374,6 +362,7 @@ export async function runCalendar(toolId, input, token, fetcher = fetch) {
     const { body, failure } = await call(url, {
       method: 'POST',
       json: eventBody(input),
+      badRequest: true,
     });
     return failure ?? ok(eventOf(body));
   }
@@ -381,6 +370,7 @@ export async function runCalendar(toolId, input, token, fetcher = fetch) {
     const { body, failure } = await call(url, {
       method: 'PATCH',
       json: eventBody(input, true),
+      badRequest: true,
       notFound: true,
     });
     return failure ?? ok(eventOf(body));

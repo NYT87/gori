@@ -36,7 +36,7 @@ const bytes = (text) =>
 // Metadata first, then the content.
 const reading = (file, content) => [() => jsonResponse(file), () => content];
 
-// One valid input per tool, the replies that make it succeed, and whether a 404 is no_data.
+// One valid input per tool, the replies that make it succeed, and whether a 404 is no_data (create_file: a folder the app cannot see).
 const CASES = {
   'google_drive.search_files': [
     {},
@@ -56,7 +56,7 @@ const CASES = {
   'google_drive.create_file': [
     { name: 'a.txt', content: 'hi' },
     [() => jsonResponse(meta())],
-    false,
+    true,
   ],
 };
 
@@ -307,4 +307,44 @@ test('read_file stops reading a download as soon as it passes the cap', async ()
   assert.deepEqual([result.status, result.error], [413, 'file_too_large']);
   assert.equal(cancelled, true);
   assert.ok(pulled <= 5, `pulled ${pulled} chunks of an endless body`);
+});
+
+test('a bad Drive query is invalid_input, a folder the app cannot see is no_data, and read_file reports two attempts', async () => {
+  const bad = await run(
+    'google_drive.search_files',
+    { query: 'nonsense' },
+    () => jsonResponse({ error: secret }, 400),
+  );
+  assert.deepEqual(
+    [bad.result.status, bad.result.error],
+    [400, 'invalid_input'],
+  );
+  assert.ok(!JSON.stringify(bad.result).includes(secret));
+  const folder = await run(
+    'google_drive.create_file',
+    { name: 'a', content: 'x', folder_id: 'dir1' },
+    () => jsonResponse({}, 404),
+  );
+  assert.deepEqual(
+    [folder.result.status, folder.result.error],
+    [404, 'no_data'],
+  );
+  const ok = await run(
+    'google_drive.read_file',
+    { file_id: 'f1' },
+    ...reading(meta(), bytes('hi')),
+  );
+  const failed = await run(
+    'google_drive.read_file',
+    { file_id: 'f1' },
+    () => jsonResponse(meta()),
+    () => new Error('down'),
+  );
+  const refused = await run('google_drive.read_file', { file_id: 'f1' }, () =>
+    jsonResponse(meta({ mimeType: 'image/png' })),
+  );
+  assert.deepEqual(
+    [ok, failed, refused].map(({ result }) => result.providerAttempts),
+    [2, 2, 1],
+  );
 });
