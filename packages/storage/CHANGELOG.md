@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0](https://github.com/NYT87/gori/compare/storage-v2.0.0...storage-v2.1.0) (2026-12-11)
+
+
+### Features
+
+* **core:** add a shared, encrypted provider token cache ([71b6184](https://github.com/NYT87/gori/commit/71b61841ba366f3a987fe77f273c479d9e71c32f))
+* **core:** add a shared, encrypted provider token cache ([bf65c33](https://github.com/NYT87/gori/commit/bf65c337e93a0583d3525de58307d787130bd6bd)), closes [#81](https://github.com/NYT87/gori/issues/81)
+* workspace owners, and let a signed-in member create a workspace ([75350b0](https://github.com/NYT87/gori/commit/75350b0c1fa0521c0288fc675c09c8507bf048d4))
+* workspace owners, and let a signed-in member create a workspace ([#67](https://github.com/NYT87/gori/issues/67)) ([98613db](https://github.com/NYT87/gori/commit/98613db45569f009b5138ed6e3be4c2dd0364161))
+
+
+### Bug Fixes
+
+* **core:** clean up late claims, cap issues to the lease, report skipped rotations ([f0d199b](https://github.com/NYT87/gori/commit/f0d199b52ea2c05a07cbd60f230ff76bb967af0f))
+* **core:** close the remaining token cache races ([06582c4](https://github.com/NYT87/gori/commit/06582c4794a938217ecb5322b8bece0866a22398))
+* **core:** make the token cache safe across key replacement and slow issues ([114661d](https://github.com/NYT87/gori/commit/114661d273caa8896c184d5012a693ced7c9a39f))
+* keep a member's workspace creates under the cap and leave none behind ([f4c970d](https://github.com/NYT87/gori/commit/f4c970d75e8869fed3c664e3b3d71309edb33353))
+
 ## [2.0.0](https://github.com/NYT87/gori/compare/storage-v1.0.0...storage-v2.0.0) (2026-12-10)
 
 

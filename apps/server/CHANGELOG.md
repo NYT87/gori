@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.1.0](https://github.com/NYT87/gori/compare/server-v2.0.0...server-v2.1.0) (2026-12-11)
+
+
+### Features
+
+* **core:** add a shared, encrypted provider token cache ([71b6184](https://github.com/NYT87/gori/commit/71b61841ba366f3a987fe77f273c479d9e71c32f))
+* list only the tools a workspace can run ([e1e56be](https://github.com/NYT87/gori/commit/e1e56be40ae1156cc5dd76c857b8ee736e493da6))
+* list only the tools a workspace can run ([db69019](https://github.com/NYT87/gori/commit/db69019ce2b1ff26d35ae84908351e3f9ed1b624))
+* optional self sign-up with GORI_SIGNUP ([04c4688](https://github.com/NYT87/gori/commit/04c4688a5e6842dab0bd03ed6ded3c7195e19403))
+* optional self sign-up with GORI_SIGNUP ([#68](https://github.com/NYT87/gori/issues/68)) ([dca7e2e](https://github.com/NYT87/gori/commit/dca7e2ec39194c3536275aca28a4181a12da6562))
+* workspace owners, and let a signed-in member create a workspace ([75350b0](https://github.com/NYT87/gori/commit/75350b0c1fa0521c0288fc675c09c8507bf048d4))
+* workspace owners, and let a signed-in member create a workspace ([#67](https://github.com/NYT87/gori/issues/67)) ([98613db](https://github.com/NYT87/gori/commit/98613db45569f009b5138ed6e3be4c2dd0364161))
+
+
+### Bug Fixes
+
+* **core:** clean up late claims, cap issues to the lease, report skipped rotations ([f0d199b](https://github.com/NYT87/gori/commit/f0d199b52ea2c05a07cbd60f230ff76bb967af0f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @gorihq/core bumped from ^2.0.0 to ^2.1.0
+    * @gorihq/integrations bumped from ^1.2.0 to ^1.3.0
+    * @gorihq/storage bumped from ^2.0.0 to ^2.1.0
+
 ## [2.0.0](https://github.com/NYT87/gori/compare/server-v1.1.0...server-v2.0.0) (2026-12-10)
 
 
