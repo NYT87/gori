@@ -89,18 +89,27 @@ const unescape = (text) =>
         )
       : (ENTITIES[name] ?? match),
   );
-const LEAF = /<([A-Za-z_][\w.-]*)\s*>([^<]*)<\/\1>|<([A-Za-z_][\w.-]*)\s*\/>/g;
-// Flat elements (<name>text</name> or <name/>) of an XML fragment as an object of strings.
+const CDATA = /<!\[CDATA\[([\s\S]*?)\]\]>|[^<]+/g;
+const LEAF =
+  /<([A-Za-z_][\w.-]*)\s*>((?:[^<]|<!\[CDATA\[[\s\S]*?\]\]>)*)<\/\1>|<([A-Za-z_][\w.-]*)\s*\/>/g;
+// Flat elements (<name>text</name> or <name/>) of an XML fragment as an object of strings. CDATA text is taken verbatim.
 const leaves = (xml) =>
   Object.fromEntries(
     [...xml.matchAll(LEAF)].map(([, name, text, empty]) =>
-      empty ? [empty, ''] : [name, unescape(text).trim()],
+      empty
+        ? [empty, '']
+        : [
+            name,
+            text
+              .replace(CDATA, (part, cdata) => cdata ?? unescape(part))
+              .trim(),
+          ],
     ),
   );
 
 // data.go.kr's XML: the API's own <response><header>…<body><items><item>, or the gateway's <OpenAPI_ServiceResponse> error.
 // Not a general XML parser (no DOMParser in the Worker): it reads only these flat shapes, and returns null for anything else.
-// shortcut: CDATA sections and nested elements inside an <item> are not read; switch to a real parser if a chosen API needs them.
+// shortcut: an <item> with nested elements is treated as malformed; switch to a real parser if a chosen API needs them.
 export function parseXml(xml) {
   const gateway =
     /<OpenAPI_ServiceResponse>([\s\S]*)<\/OpenAPI_ServiceResponse>/.exec(xml);
@@ -113,11 +122,18 @@ export function parseXml(xml) {
   if (!header) return null;
   const { resultCode } = leaves(header[1]);
   if (!resultCode) return null;
-  const body = /<body>([\s\S]*)<\/body>/.exec(response[1])?.[1] ?? '';
-  const items = [...body.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(
-    ([, item]) => leaves(item),
-  );
-  const outside = leaves(body.replace(/<items>[\s\S]*<\/items>/, ''));
+  const body = /<body>([\s\S]*)<\/body>/.exec(response[1])?.[1];
+  // Success always carries a body; other codes may not.
+  if (body === undefined && Number(resultCode) === 0) return null;
+  const raw = [...(body ?? '').matchAll(/<item>([\s\S]*?)<\/item>/g)];
+  // An unclosed <item>, or one with nested elements, is malformed.
+  if (
+    raw.length !== (body ?? '').split('<item>').length - 1 ||
+    raw.some(([, item]) => item.replace(LEAF, '').includes('<'))
+  )
+    return null;
+  const items = raw.map(([, item]) => leaves(item));
+  const outside = leaves((body ?? '').replace(/<items>[\s\S]*<\/items>/, ''));
   return {
     code: resultCode,
     body: {
@@ -197,9 +213,14 @@ export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
     return fail(502, 'provider_unavailable');
   }
   // Gateway errors are XML even when JSON was asked for.
-  const parsed = text.trimStart().startsWith('<')
-    ? parseXml(text)
-    : parseJson(text);
+  let parsed;
+  try {
+    parsed = text.trimStart().startsWith('<')
+      ? parseXml(text)
+      : parseJson(text);
+  } catch {
+    parsed = null; // e.g. an out-of-range numeric entity
+  }
   if (!parsed) return fail(502, 'provider_error');
   const code = /^\d+$/.test(parsed.code)
     ? String(Number(parsed.code))
@@ -208,7 +229,8 @@ export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
     return fail(403, 'provider_key_not_approved');
   if (code === '22') return fail(429, 'provider_rate_limited');
   if (code !== '0' && code !== '3') return fail(502, 'provider_error');
-  const { body } = parsed;
+  // A gateway reply has no body: its no-data code 03 is an empty page too.
+  const { body = { items: [] } } = parsed;
   const items = code === '3' ? [] : body.items;
   return {
     status: 200,

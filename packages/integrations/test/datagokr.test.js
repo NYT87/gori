@@ -154,6 +154,18 @@ test('an empty JSON result is an empty page', async () => {
   assert.equal(result.data.total_count, 0);
 });
 
+test('a gateway no-data code 03 is an empty page', async () => {
+  const result = await runDatagokr(
+    TRADES,
+    { pageNo: 1, numOfRows: 10, LAWD_CD: '11110', DEAL_YMD: '202611' },
+    { serviceKey: KEY },
+    async () => gateway('03', 'NODATA_ERROR'),
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.items, []);
+  assert.equal(result.data.total_count, 0);
+});
+
 test('list_apartment_trades reads the XML items', async () => {
   const fetcher = scriptedFetcher(() => xml(TRADES_XML));
   const result = await runDatagokr(
@@ -271,6 +283,11 @@ test('malformed XML or JSON is a provider error', async () => {
     '<html><body>Bad gateway</body></html>',
     '<OpenAPI_ServiceResponse><cmmMsgHeader></cmmMsgHeader></OpenAPI_ServiceResponse>',
     '',
+    '<response><header><resultCode>00</resultCode></header></response>',
+    '<response><header><resultCode>00</resultCode></header><body><items><item><aptNm>A</aptNm></items></body></response>',
+    '<response><header><resultCode>00</resultCode></header><body><items><item><aptNm>A</aptNm><item><aptNm>B</aptNm></item></items></body></response>',
+    '<response><header><resultCode>00</resultCode></header><body><items><item><aptNm><value>A</value></aptNm></item></items></body></response>',
+    '<response><header><resultCode>00</resultCode></header><body><items><item><a>&#x110000;</a></item></items></body></response>',
   ]) {
     const result = await runDatagokr(
       TRADES,
@@ -298,5 +315,11 @@ test('parseXml decodes entities and reads the gateway error code', () => {
       '<response><header><resultCode>00</resultCode></header><body><items><item><a>&lt;&#65;&#x42;&gt;</a></item></items></body></response>',
     ).body.items[0].a,
     '<AB>',
+  );
+  assert.equal(
+    parseXml(
+      '<response><header><resultCode>00</resultCode></header><body><items><item><a> <![CDATA[A & <B>]]>&amp;C </a></item></items></body></response>',
+    ).body.items[0].a,
+    'A & <B>&C',
   );
 });
