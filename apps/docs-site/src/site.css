@@ -337,7 +337,7 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
   }
 }
 .home-hero .lede {
-  max-width: 62ch;
+  max-width: none;
 }
 .home-hero .ctas {
   justify-content: center;
