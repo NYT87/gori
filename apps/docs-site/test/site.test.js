@@ -452,6 +452,14 @@ test('integrationPage: key fields from the code, then the guide one level down',
   assert.match(body, /docs\/integrations\/acme\.md/);
 });
 
+test('integrationPage: headings inside code fences are left alone', () => {
+  const guide = '# Acme\n\n## Setup\n\n```bash\n# comment\n## build\n```\n';
+  const { body } = integrationPage(ACME, guide);
+  assert.match(body, /<h3 id="setup-1">/);
+  assert.match(body, /<code[^>]*>[^]*## build\n<\/code>/);
+  assert.doesNotMatch(body, /### build/);
+});
+
 test('integrationsPage: each card links to its page', () => {
   const { body } = integrationsPage(SAMPLE);
   assert.match(body, /<h2><a href="kakao_search.html">Kakao Search<\/a><\/h2>/);

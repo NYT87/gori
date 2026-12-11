@@ -107,4 +107,4 @@ reliably sandboxed in the same process. Installing an integration is therefore l
 - The narrow handles above limit accidents, not malicious code.
 - List an integration you have not reviewed as `private` first, read it, then open it.
 - For code that should not run in-process, use a custom MCP server instead: an outside service runs as a remote MCP server, needs
-  no contract, and is added per workspace in the dashboard (see [Custom MCP servers](api.md#custom-mcp-servers)).
+  no contract, and is added per workspace in the dashboard (see [Custom MCP servers](custom-mcp.md)).

@@ -368,6 +368,8 @@ export default {
     '{integration}은(는) 아래 {name} OAuth 앱으로 연결됩니다. 저장하면 {name}에도 적용됩니다.',
   'integrations.app.borrows.off':
     '아래에서 권한을 선택하고 저장해야 {integration}을(를) 사용할 수 있습니다.',
+  'integrations.guide': '설정 가이드',
+  'integrations.guide.label': '{name} 설정 가이드',
   'integrations.access': '접근',
   'integrations.access.public': '공개: 모든 워크스페이스',
   'integrations.access.private': '비공개: 워크스페이스 없음',

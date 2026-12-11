@@ -348,3 +348,22 @@ test('a bad Drive query is invalid_input, a folder the app cannot see is no_data
     [2, 2, 1],
   );
 });
+
+test('a query with unbalanced parentheses is refused, parentheses in a quoted string are not', () => {
+  const parse = (query) =>
+    parseDriveInput('google_drive.search_files', { query });
+  assert.equal(parse("name contains 'a') or (trashed = true"), null);
+  assert.ok(parse("name contains '(a'"));
+  assert.equal(parse(`name contains "'" ) or ( name contains "'"`), null);
+  assert.ok(parse(`fullText contains '"exact phrase"'`));
+  assert.ok(parse("(name contains 'it\\'s )') and starred"));
+});
+
+test('a 200 answer that is not a JSON object is provider_error, not a throw', async () => {
+  const { result } = await run(
+    'google_drive.search_files',
+    { query: 'x' },
+    () => jsonResponse(null),
+  );
+  assert.deepEqual([result.status, result.error], [502, 'provider_error']);
+});

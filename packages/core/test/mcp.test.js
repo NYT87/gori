@@ -227,6 +227,8 @@ test('tools/list returns every catalog tool in one page', async () => {
       'dart_get_insider_holdings',
       'datagokr_search_companies',
       'datagokr_list_apartment_trades',
+      'datagokr_list_holidays',
+      'datagokr_is_business_day',
       'nts_business_status',
       'nts_verify_business',
       'krx_list_tickers',

@@ -215,6 +215,8 @@ test('every catalog tool has an English title and summary', async () => {
       'OpenDART insider holdings',
       'data.go.kr company outline',
       'data.go.kr apartment sale prices',
+      'Korean public holidays',
+      'Korean business day check',
       'NTS business status',
       'NTS verify business',
       'KRX listed securities',

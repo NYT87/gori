@@ -29,6 +29,10 @@ export const PUBLIC_DOCS = [
     summary: 'Running the Node deployment: health checks, upgrades, backups.',
   },
   {
+    file: 'custom-mcp.md',
+    summary: 'Add a remote MCP server to a workspace: fields, tools, limits.',
+  },
+  {
     file: 'integrations.md',
     summary: 'Write an integration that adds a provider’s tools to Gori.',
   },
@@ -99,11 +103,12 @@ export function rewriteDocLink(
 
 /** Render one Markdown doc: its title (first h1), HTML, and h2 outline. */
 // `root` is the path from the page back to the site root, put before every rewritten relative link.
+// `demote` drops the first h1 and moves every other heading that many levels down.
 // `reserved` lists ids the surrounding page already uses, so a heading with the same text gets a suffix instead.
 export function renderDoc(
   markdown,
   fromFile,
-  { root = '', reserved = [] } = {},
+  { root = '', reserved = [], demote = 0 } = {},
 ) {
   let title = '';
   const outline = [];
@@ -121,8 +126,9 @@ export function renderDoc(
         const inner = this.parser.parseInline(tokens);
         if (depth === 1 && !title) {
           title = text;
-          return `<h1>${inner}</h1>\n`;
+          return demote ? '' : `<h1>${inner}</h1>\n`;
         }
+        depth = Math.min(depth + demote, 6);
         // Repeated headings get -1, -2 ... like GitHub, so anchors stay unique.
         const base = slugify(text);
         let n = ids.get(base) ?? 0;
@@ -413,9 +419,10 @@ export function integrationPage(i, guide = '', all = [i]) {
   const setup = guide
     ? renderDoc(
         // The page's h1 is the integration; the guide's sections sit under Setup, one level down.
-        guide.replace(/^#\s+.+\n/m, '').replace(/^(#{2,5}) /gm, '#$1 '),
+        guide,
         file,
         {
+          demote: 1,
           root: '../',
           reserved: [
             'setup',
