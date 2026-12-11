@@ -235,6 +235,9 @@ export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
   if (result.error) return result;
   // Every published year lists at least 1 January, so an empty year means the data is not out yet: never answer "business day".
   if (!result.data.items.length) return fail(422, 'holiday_data_unavailable');
+  // Fail closed: a reply that reports more records than it returned may be missing the date.
+  if (result.data.total_count > result.data.items.length)
+    return fail(502, 'provider_error');
   const holiday = result.data.items.find(
     (item) =>
       item.isHoliday === 'Y' && item.locdate === date.replaceAll('-', ''),

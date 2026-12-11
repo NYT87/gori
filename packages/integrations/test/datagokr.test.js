@@ -487,3 +487,17 @@ test('holiday tools map key errors, 5xx and non-XML replies', async () => {
         { status, error, providerAttempts: 1 },
       );
 });
+
+test('is_business_day refuses to answer from an incomplete holiday list', async () => {
+  // totalCount says 2 but one item came back, and the missing one could be the date.
+  const [result] = await business('2026-03-02', () =>
+    xml(
+      `<response><header><resultCode>00</resultCode></header><body><items>${holidayItem('20260101', '1월1일')}</items><totalCount>2</totalCount></body></response>`,
+    ),
+  );
+  assert.deepEqual(result, {
+    status: 502,
+    error: 'provider_error',
+    providerAttempts: 1,
+  });
+});
