@@ -10,6 +10,8 @@ import ecos from './ecos/index.js';
 import kis from './kis/index.js';
 import gmail from './gmail/index.js';
 import youtube from './youtube/index.js';
+import googleCalendar from './google_calendar/index.js';
+import googleDrive from './google_drive/index.js';
 import instagram from './instagram/index.js';
 import kakao from './kakao/index.js';
 import naver from './naver/index.js';
@@ -27,6 +29,8 @@ const all = [
   kis,
   gmail,
   youtube,
+  googleCalendar,
+  googleDrive,
   instagram,
   kakao,
   naver,
@@ -47,6 +51,8 @@ export {
   kis,
   gmail,
   youtube,
+  googleCalendar,
+  googleDrive,
   instagram,
   kakao,
   naver,
