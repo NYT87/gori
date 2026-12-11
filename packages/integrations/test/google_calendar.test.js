@@ -279,3 +279,27 @@ test('a 400 on a write is invalid_input, and an already-deleted event (410) is n
   );
   assert.deepEqual([result.status, result.error], [404, 'no_data']);
 });
+
+test('an all-day event ends after its start day; a timed one may end at its start', () => {
+  const day = { summary: 'x', start: '2026-05-01' };
+  assert.equal(
+    parseCalendarInput('google_calendar.create_event', {
+      ...day,
+      end: '2026-05-01',
+    }),
+    null,
+  );
+  assert.ok(
+    parseCalendarInput('google_calendar.create_event', {
+      ...day,
+      end: '2026-05-02',
+    }),
+  );
+  assert.ok(
+    parseCalendarInput('google_calendar.create_event', {
+      summary: 'x',
+      start: START,
+      end: START,
+    }),
+  );
+});

@@ -152,7 +152,7 @@ export function renderDoc(
 
 // The theme toggle carries both icons; client.js only shows the one for the current theme.
 const THEME_ICONS = `${icon('sun').replace('<svg ', '<svg data-theme-icon="dark" ')}${icon('moon').replace('<svg ', '<svg data-theme-icon="light"')}`;
-export const ARROW = icon('arrow-right');
+const ARROW = icon('arrow-right');
 
 /** Full HTML document around a body. `root` is the relative path back to the site root ('', '../', or '/gori/'). */
 export function layout({ title, description, root, page, body, path }) {

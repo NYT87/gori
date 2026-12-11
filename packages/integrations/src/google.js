@@ -1,5 +1,7 @@
 // Google's OAuth provider, shared by Gmail, YouTube, Google Calendar and Google Drive (each names it as its `oauth`, so core keeps
 // one app for all four), and the one request helper their tools use.
+import { readCapped } from './read.js';
+
 const GMAIL_READONLY = 'https://www.googleapis.com/auth/gmail.readonly';
 const YOUTUBE_READONLY = 'https://www.googleapis.com/auth/youtube.readonly';
 
@@ -128,26 +130,12 @@ export async function googleCall(
         throw new Error('not an object');
       return { body };
     }
-    const reader = response.body.getReader();
-    const chunks = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return {
-          failure: {
-            status: 413,
-            error: 'file_too_large',
-            providerAttempts: 1,
-          },
-        };
-      }
-      chunks.push(value);
-    }
-    return { body: await new Blob(chunks).arrayBuffer() };
+    const bytes = await readCapped(response, maxBytes);
+    if (!bytes)
+      return {
+        failure: { status: 413, error: 'file_too_large', providerAttempts: 1 },
+      };
+    return { body: bytes };
   } catch {
     return {
       failure: { status: 502, error: 'provider_error', providerAttempts: 1 },

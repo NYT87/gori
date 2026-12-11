@@ -501,3 +501,23 @@ test('is_business_day refuses to answer from an incomplete holiday list', async 
     providerAttempts: 1,
   });
 });
+
+test('a reply over the size cap is a provider_error and the read stops', async () => {
+  let pulls = 0;
+  const chunk = new Uint8Array(1_000_000).fill(32);
+  const body = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      controller.enqueue(chunk);
+    },
+  });
+  const fetcher = scriptedFetcher(() => new Response(body, { status: 200 }));
+  const result = await runDatagokr(
+    COMPANIES,
+    parseDatagokrInput(COMPANIES, { name: '삼성' }),
+    { serviceKey: KEY },
+    fetcher,
+  );
+  assert.equal(result.error, 'provider_error');
+  assert.ok(pulls < 20, `read ${pulls} chunks`);
+});

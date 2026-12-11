@@ -1,7 +1,10 @@
 // Read-only Korean economic statistics from the Bank of Korea's ECOS Open API (한국은행 경제통계시스템), on the workspace's own
 // key. The key goes only into the request URL path, which is never logged or returned. Provider bodies and messages are never
 // forwarded: failures become stable error codes.
+import { readCappedText } from '../read.js';
+
 const BASE = 'https://ecos.bok.or.kr/api/';
+const MAX_REPLY_BYTES = 5_000_000;
 const SOURCE = '한국은행 경제통계시스템 (ECOS)';
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 const isObject = (value) =>
@@ -118,7 +121,8 @@ async function call(parsed, key, start, end, fetcher) {
     );
     if (response.status === 429) return fail(429, 'provider_rate_limited');
     if (!response.ok) return fail(502, 'provider_error');
-    text = await response.text();
+    text = await readCappedText(response, MAX_REPLY_BYTES);
+    if (text === null) return fail(502, 'provider_error');
   } catch {
     return fail(502, 'provider_unavailable');
   }

@@ -74,7 +74,7 @@ async function secretsFor(credentials, provider, name) {
 
 // `credentials` is { get(provider, name) -> { secrets } | { error, connections? } | null, missing: { status, error } } (see principal.js).
 // `input.connection`, when given, names which of the workspace's key connections to use; it is not sent to the provider.
-// The result carries `providerAttempts` (0 or 1) for usage recording; callers must not return it to clients.
+// The result carries `providerAttempts` (the number of provider requests this call sent) for usage recording; callers must not return it to clients.
 export async function executeTool(id, input, credentials, fetcher = fetch) {
   const tool = tools.find((entry) => entry.id === id);
   if (!tool) return { status: 404, error: 'unknown_tool', providerAttempts: 0 };

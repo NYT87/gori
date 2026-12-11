@@ -277,15 +277,31 @@ async function call(tool, input, secrets, host, fetcher, refused) {
 }
 
 // `input` comes from parseKisInput. A key whose account fields or mode are malformed is as good as not configured.
-export function runKis(toolId, input, secrets, fetcher = fetch) {
-  const { appKey, appSecret, accountNumber, productCode, mode } = secrets;
+export async function runKis(toolId, input, secrets, fetcher = fetch) {
+  const { appKey, appSecret, accountNumber, productCode } = secrets;
+  const normalized =
+    typeof secrets.mode === 'string' ? secrets.mode.trim().toLowerCase() : '';
   if (
     !appKey ||
     !appSecret ||
     !/^\d{8}$/.test(accountNumber) ||
     !/^\d{2}$/.test(productCode) ||
-    !Object.hasOwn(HOSTS, mode)
+    !Object.hasOwn(HOSTS, normalized)
   )
-    return fail(503, 'provider_not_configured');
-  return call(TOOLS[toolId], input, secrets, HOSTS[mode], fetcher, undefined);
+    return { ...fail(503, 'provider_not_configured'), providerAttempts: 0 };
+  // Counts the requests this call makes itself (a token issue, the call, a retry); a token shared from another call's issue is not its own.
+  let providerAttempts = 0;
+  const counted = (...args) => {
+    providerAttempts += 1;
+    return fetcher(...args);
+  };
+  const result = await call(
+    TOOLS[toolId],
+    input,
+    { ...secrets, mode: normalized },
+    HOSTS[normalized],
+    counted,
+    undefined,
+  );
+  return { ...result, providerAttempts };
 }
