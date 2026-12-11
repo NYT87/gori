@@ -127,6 +127,10 @@ test('listProviders returns ids and field names, never secrets', async () => {
     { id: 'nts', fields: ['serviceKey'] },
     { id: 'krx', fields: ['serviceKey'] },
     { id: 'ecos', fields: ['apiKey'] },
+    {
+      id: 'kis',
+      fields: ['appKey', 'appSecret', 'accountNumber', 'productCode', 'mode'],
+    },
     { id: 'solapi', fields: ['apiKey', 'apiSecret', 'sender'] },
   ]);
 });
@@ -939,6 +943,11 @@ test('listTools returns id, provider, title, summary, description and input sche
       'ecos.search_tables',
       'ecos.list_items',
       'ecos.get_series',
+      'kis.get_price',
+      'kis.get_daily_prices',
+      'kis.get_balance',
+      'kis.get_buying_power',
+      'kis.list_orders',
       'gmail.search_messages',
       'gmail.get_message',
       'gmail.send_email',
@@ -1039,6 +1048,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
     kakao_search: { limit: 60, used: 3, source: 'builtin' },
     instagram: { limit: 60, used: 0, source: 'builtin' },
     kakao: { limit: 60, used: 0, source: 'builtin' },
+    kis: { limit: 60, used: 0, source: 'builtin' },
     krx: { limit: 60, used: 0, source: 'builtin' },
     law: { limit: 60, used: 0, source: 'builtin' },
     naver: { limit: 60, used: 0, source: 'builtin' },

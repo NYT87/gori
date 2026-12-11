@@ -61,6 +61,7 @@ test('the built-in list installs the catalog core reads', () => {
     'krx',
     'law',
     'ecos',
+    'kis',
     'gmail',
     'youtube',
     'instagram',
@@ -88,6 +89,9 @@ test('the built-in list installs the catalog core reads', () => {
     nts: { fields: ['serviceKey'] },
     krx: { fields: ['serviceKey'] },
     ecos: { fields: ['apiKey'] },
+    kis: {
+      fields: ['appKey', 'appSecret', 'accountNumber', 'productCode', 'mode'],
+    },
     solapi: { fields: ['apiKey', 'apiSecret', 'sender'] },
   });
   assert.deepEqual(RATE_PROVIDERS, [
@@ -98,6 +102,7 @@ test('the built-in list installs the catalog core reads', () => {
     'instagram',
     'kakao',
     'kakao_search',
+    'kis',
     'krx',
     'law',
     'naver',
@@ -387,6 +392,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'instagram',
       'kakao',
       'kakao_search',
+      'kis',
       'krx',
       'law',
       'mcp',

@@ -101,6 +101,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'krx',
     'law',
     'ecos',
+    'kis',
     'gmail',
     'youtube',
     'instagram',

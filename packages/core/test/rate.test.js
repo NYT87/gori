@@ -19,6 +19,7 @@ test('the providers come from the catalog and the default is 60', () => {
     'instagram',
     'kakao',
     'kakao_search',
+    'kis',
     'krx',
     'law',
     'naver',
@@ -38,6 +39,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     instagram: 60,
     kakao: 60,
     kakao_search: 60,
+    kis: 60,
     krx: 60,
     law: 60,
     naver: 60,
@@ -53,6 +55,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     instagram: 60,
     kakao: 60,
     kakao_search: 60,
+    kis: 60,
     krx: 60,
     law: 60,
     naver: 60,
@@ -68,6 +71,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     instagram: 60,
     kakao: 60,
     kakao_search: 60,
+    kis: 60,
     krx: 60,
     law: 60,
     naver: 60,
@@ -98,6 +102,7 @@ test('parseRateLimits tolerates spaces and rejects unknown names', () => {
     instagram: 60,
     kakao: 60,
     kakao_search: 10,
+    kis: 60,
     krx: 60,
     law: 60,
     naver: 60,
@@ -142,7 +147,7 @@ test('checkRateLimitConfig names the variable, never the value', () => {
     () => checkRateLimitConfig({ GORI_RATE_LIMITS: 'secretish:9' }),
     (error) =>
       error.message ===
-        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: dart, datagokr, ecos, gmail, instagram, kakao, kakao_search, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
+        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: dart, datagokr, ecos, gmail, instagram, kakao, kakao_search, kis, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
       !error.message.includes('secretish'),
   );
 });

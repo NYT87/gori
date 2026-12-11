@@ -7,6 +7,7 @@ import nts from './nts/index.js';
 import krx from './krx/index.js';
 import law from './law/index.js';
 import ecos from './ecos/index.js';
+import kis from './kis/index.js';
 import gmail from './gmail/index.js';
 import youtube from './youtube/index.js';
 import instagram from './instagram/index.js';
@@ -22,6 +23,7 @@ const all = [
   krx,
   law,
   ecos,
+  kis,
   gmail,
   youtube,
   instagram,
@@ -40,6 +42,7 @@ export {
   krx,
   law,
   ecos,
+  kis,
   gmail,
   youtube,
   instagram,
