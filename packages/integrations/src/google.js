@@ -1,5 +1,5 @@
-// Google's OAuth provider, shared by Gmail and YouTube (both name it as their `oauth`, so core keeps one app and one set of
-// connections for both), and the one request helper their tools use.
+// Google's OAuth provider, shared by Gmail, YouTube, Google Calendar and Google Drive (each names it as its `oauth`, so core keeps
+// one app for all four), and the one request helper their tools use.
 const GMAIL_READONLY = 'https://www.googleapis.com/auth/gmail.readonly';
 const YOUTUBE_READONLY = 'https://www.googleapis.com/auth/youtube.readonly';
 
@@ -20,6 +20,12 @@ export const google = {
     ),
     YOUTUBE_READONLY,
     'https://www.googleapis.com/auth/youtube.force-ssl',
+    ...[
+      'calendar.readonly',
+      'calendar.events',
+      'drive.readonly',
+      'drive.file',
+    ].map((name) => `https://www.googleapis.com/auth/${name}`),
   ],
   // Without these Google issues no refresh token.
   authParams: { access_type: 'offline', prompt: 'consent' },
@@ -28,6 +34,8 @@ export const google = {
 };
 
 // One request to a Google API with a connection's access token. Returns { body } or { failure }, a finished tool result.
+// `json` sends a JSON body, `body` and `type` any other one; `badRequest` maps a 400 to invalid_input (a query or event the provider rejects); `raw` returns the reply's bytes (an ArrayBuffer) instead of parsed JSON,
+// read in chunks and cut off (`413 file_too_large`) once it passes `maxBytes`, so a huge reply never sits in memory.
 // Provider bodies are never forwarded: a 403 body is read only to tell a quota refusal from any other one.
 const QUOTA_REASONS = new Set([
   'quotaExceeded',
@@ -44,19 +52,26 @@ export async function googleCall(
     notFound = false,
     method = 'GET',
     json,
+    body,
+    type,
+    raw = false,
+    maxBytes = Infinity,
+    badRequest = false,
     limitError = 'provider_rate_limited',
   } = {},
 ) {
+  if (json !== undefined)
+    [body, type] = [JSON.stringify(json), 'application/json'];
   let response;
   try {
     response = await fetcher(url, {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
-        accept: 'application/json',
-        ...(json === undefined ? {} : { 'content-type': 'application/json' }),
+        accept: raw ? '*/*' : 'application/json',
+        ...(type === undefined ? {} : { 'content-type': type }),
       },
-      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+      ...(body === undefined ? {} : { body }),
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
@@ -77,7 +92,8 @@ export async function googleCall(
         providerAttempts: 1,
       },
     };
-  if (notFound && response.status === 404)
+  // Calendar answers 410 for an event that is already deleted.
+  if (notFound && (response.status === 404 || response.status === 410))
     return { failure: { status: 404, error: 'no_data', providerAttempts: 1 } };
   if (response.status === 403) {
     const reasons = await response.json().then(
@@ -93,6 +109,10 @@ export async function googleCall(
       },
     };
   }
+  if (badRequest && response.status === 400)
+    return {
+      failure: { status: 400, error: 'invalid_input', providerAttempts: 1 },
+    };
   if (response.status === 429)
     return { failure: { status: 429, error: limitError, providerAttempts: 1 } };
   if (!response.ok)
@@ -101,7 +121,27 @@ export async function googleCall(
     };
   if (response.status === 204) return { body: {} };
   try {
-    return { body: await response.json() };
+    if (!raw) return { body: await response.json() };
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return {
+          failure: {
+            status: 413,
+            error: 'file_too_large',
+            providerAttempts: 1,
+          },
+        };
+      }
+      chunks.push(value);
+    }
+    return { body: await new Blob(chunks).arrayBuffer() };
   } catch {
     return {
       failure: { status: 502, error: 'provider_error', providerAttempts: 1 },
