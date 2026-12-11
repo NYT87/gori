@@ -279,6 +279,11 @@ test('malformed XML or JSON is a provider error', async () => {
     '[]',
     JSON.stringify({ response: {} }),
     JSON.stringify(okJson({ item: ['x'] })),
+    JSON.stringify({ response: { header: { resultCode: '00' } } }),
+    JSON.stringify({
+      header: { resultCode: '00' },
+      error: 'upstream unavailable',
+    }),
     '<response><header></header></response>',
     '<html><body>Bad gateway</body></html>',
     '<OpenAPI_ServiceResponse><cmmMsgHeader></cmmMsgHeader></OpenAPI_ServiceResponse>',

@@ -162,6 +162,8 @@ function parseJson(text) {
     (typeof code !== 'string' && typeof code !== 'number')
   )
     return null;
+  // As in XML, a success always carries a body; without one the reply is malformed, not "no results".
+  if (Number(code) === 0 && !isObject(response.body)) return null;
   const body = isObject(response.body) ? response.body : {};
   const item = isObject(body.items) ? body.items.item : undefined;
   const items = item === undefined ? [] : [item].flat();
