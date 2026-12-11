@@ -129,6 +129,8 @@ export function createApp({
     platformName: undefined,
     // Whether this deployment lets a new email sign up (member config.json `signup`, from GORI_SIGNUP).
     signup: false,
+    // Whether members may create workspaces (member config.json `create_workspace`); shown unless it says false.
+    canCreateWorkspace: true,
     // What config.json says of each installed integration and OAuth provider (names, kinds, key fields): views read it, never hardcode a provider.
     catalog: { integrations: {}, oauth_providers: {} },
     // Screens and nav entries from plugins' modules (config.json `modules`): { nav: [{ route, icon, label: { en, ko } }], views: { route: view } }.
@@ -257,9 +259,16 @@ export function createApp({
           member ? `${DASHBOARD_BASE}/config.json` : 'config.json',
           { headers: {} },
         );
-        const { name, modules, integrations, oauth_providers, signup } =
-          response.ok ? await response.json() : {};
+        const {
+          name,
+          modules,
+          integrations,
+          oauth_providers,
+          signup,
+          create_workspace,
+        } = response.ok ? await response.json() : {};
         ctx.signup = signup === true;
+        ctx.canCreateWorkspace = create_workspace !== false;
         if (typeof name === 'string' && name) {
           ctx.platformName = name;
           document.title = name;

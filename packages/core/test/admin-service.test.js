@@ -910,6 +910,8 @@ test('listTools returns id, provider, title, summary, description and input sche
       'dart.get_insider_holdings',
       'datagokr.search_companies',
       'datagokr.list_apartment_trades',
+      'datagokr.list_holidays',
+      'datagokr.is_business_day',
       'nts.business_status',
       'nts.verify_business',
       'krx.list_tickers',
@@ -1029,6 +1031,7 @@ test('listTools returns id, provider, title, summary, description and input sche
       'popbill.get_invoice',
       'popbill.request_hometax_job',
       'popbill.get_hometax_job',
+      'popbill.list_hometax_jobs',
     ],
   );
   assert.deepEqual(Object.keys(listed[0]).sort(), [

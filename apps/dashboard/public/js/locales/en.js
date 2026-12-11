@@ -366,6 +366,8 @@ export default {
     '{integration} connects through the {name} OAuth app below. Saving it changes it for {name} too.',
   'integrations.app.borrows.off':
     '{integration} is off until its permission is selected below and saved.',
+  'integrations.guide': 'Setup guide',
+  'integrations.guide.label': 'Setup guide for {name}',
   'integrations.access': 'Access',
   'integrations.access.public': 'Public: every workspace',
   'integrations.access.private': 'Private: no workspace',
@@ -437,6 +439,8 @@ export default {
   'member.home.lead': 'Signed in as {name}. Choose a workspace.',
   'member.home.empty':
     'You are not a member of any workspace yet. Create your own, or ask a workspace owner for an invite.',
+  'member.home.empty.invite_only':
+    'You are not a member of any workspace yet. Ask a workspace owner for an invite.',
   'member.quota.source.env': 'The server default applies.',
   'member.rate.hint':
     'Shared by every key in this workspace. Limits come from the server default.',

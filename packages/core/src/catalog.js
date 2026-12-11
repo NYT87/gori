@@ -45,7 +45,7 @@ export let providers = {};
 // The providers a per-minute rate limit applies to: every integration with a tool.
 export let RATE_PROVIDERS = [];
 // What the dashboards show of each integration and OAuth provider (served in their config.json): names, kinds, credential fields and
-// hints. Nothing secret. { integrations: { id: { kind, name, description?, hint?, oauth_provider?, credentials?, scopes } },
+// hints. Nothing secret. { integrations: { id: { kind, name, built_in?, description?, hint?, oauth_provider?, credentials?, scopes } },
 // oauth_providers: { id: { name, reauth, hint? } } }; `reauth` is whether its sign-in can be forced (reauthParams).
 export let integrationInfo = { integrations: {}, oauth_providers: {} };
 // The integrations every workspace and the operator key may use: the config's public ones, sorted.
@@ -478,6 +478,8 @@ function buildCatalog(config) {
       name,
       ...(description ? { description } : {}),
       ...(hint ? { hint } : {}),
+      // Built-in integrations have a setup guide on the docs site; the dashboards link to it.
+      ...(integration[BUILT_IN] === true ? { built_in: true } : {}),
       ...(provider && provider !== id ? { oauth_provider: provider } : {}),
       ...(credentials
         ? {

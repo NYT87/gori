@@ -215,6 +215,8 @@ test('every catalog tool has an English title and summary', async () => {
       'OpenDART insider holdings',
       'data.go.kr company outline',
       'data.go.kr apartment sale prices',
+      'Korean public holidays',
+      'Korean business day check',
       'NTS business status',
       'NTS verify business',
       'KRX listed securities',
@@ -334,6 +336,7 @@ test('every catalog tool has an English title and summary', async () => {
       'Popbill get invoice',
       'Popbill start 홈택스 collection',
       'Popbill 홈택스 collection result',
+      'Popbill list 홈택스 collection jobs',
     ],
   );
 });

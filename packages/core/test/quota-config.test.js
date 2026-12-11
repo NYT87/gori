@@ -78,9 +78,22 @@ test('checkApprovalConfig rejects other values', () => {
   );
 });
 
-test('GORI_WORKSPACES_PER_USER is 5 unless set to a whole number from 0 to 10000', () => {
-  assert.equal(workspacesPerUser({}), 5);
-  assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '' }), 5);
+test('GORI_WORKSPACES_PER_USER defaults to 5 with self sign-up on, else 0', () => {
+  assert.equal(workspacesPerUser({}), 0);
+  assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '' }), 0);
+  assert.equal(workspacesPerUser({ GORI_SIGNUP: 'true' }), 5);
+  assert.equal(
+    workspacesPerUser({ GORI_SIGNUP: 'true', GORI_WORKSPACES_PER_USER: '' }),
+    5,
+  );
+  assert.equal(
+    workspacesPerUser({ GORI_SIGNUP: 'true', GORI_WORKSPACES_PER_USER: '3' }),
+    3,
+  );
+  assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '7' }), 7);
+});
+
+test('GORI_WORKSPACES_PER_USER is a whole number from 0 to 10000', () => {
   assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '0' }), 0);
   assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '10000' }), 10000);
   for (const value of ['-1', 'abc', '1.5', ' 5', '10001'])
