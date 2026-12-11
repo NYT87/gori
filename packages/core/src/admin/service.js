@@ -7,6 +7,7 @@ import {
   instanceApprovalDefault,
 } from '../approvals.js';
 import { runApproved } from '../app.js';
+import { workspacesPerUser } from '../config.js';
 import { accessOf } from '../idempotency.js';
 import { providers, tools, validateProviderSecrets } from '../tools.js';
 import { parseScope } from '../scope.js';
@@ -739,11 +740,41 @@ export function createAdminService({
       );
     },
 
+    // The operator creates a workspace with no members. A signed-in member creates one they own, up to GORI_WORKSPACES_PER_USER
+    // (and whatever a plugin's admit allows).
+    // shortcut: count-then-create, and a plugin's addingMember throwing leaves the new workspace empty (its first member still becomes
+    // owner); make it one statement or add a delete if either matters.
     async createWorkspace(principal, input) {
       authorize(principal, 'workspace.create');
       const name = parseName(input?.name);
-      await requireWorkspaceRoom({});
-      return audit(principal).createWorkspace(name);
+      if (principal.kind !== 'member') {
+        await requireWorkspaceRoom({});
+        return audit(principal).createWorkspace(name);
+      }
+      if (
+        (await store.countOwnedWorkspaces(principal.userId)) >=
+        workspacesPerUser(env)
+      )
+        throw new AdminError(
+          'workspace_limit_reached',
+          'No more workspaces may be created here',
+        );
+      await requireWorkspaceRoom({
+        userId: principal.userId,
+        email: principal.email,
+      });
+      const workspace = await audit(principal).createWorkspace(name);
+      await addingMember(
+        {
+          workspaceId: workspace.id,
+          email: principal.email,
+          name: principal.name,
+          actor: principal.actor,
+        },
+        store,
+      );
+      await audit(principal).addMember(workspace.id, principal.email, {});
+      return { ...workspace, role: 'owner' };
     },
 
     async getWorkspace(principal, id) {
@@ -1864,15 +1895,21 @@ export function createAdminService({
       return { id: inviteId };
     },
 
-    // A member cannot empty the workspace; the operator can.
+    // A member cannot empty the workspace or remove its owner; the operator can.
     // shortcut: count-then-delete, so two members removing each other at once can both succeed; make it one statement if that matters.
     async removeMember(principal, workspaceId, userId) {
       await allow(principal, 'member.remove', workspaceId);
       parseId(userId);
       await requireWorkspace(workspaceId);
       const members = await store.listMembers(workspaceId);
-      if (!members.some((member) => member.user_id === userId))
-        throw new AdminError('not_found', 'Member not found');
+      const target = members.find((member) => member.user_id === userId);
+      if (!target) throw new AdminError('not_found', 'Member not found');
+      // Until ownership can be transferred, only the operator removes an owner.
+      if (principal.kind === 'member' && target.role === 'owner')
+        throw new AdminError(
+          'owner_not_removable',
+          'The workspace owner cannot be removed',
+        );
       if (principal.kind === 'member' && members.length === 1)
         throw new AdminError(
           'last_member',

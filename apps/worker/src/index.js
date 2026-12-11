@@ -10,6 +10,7 @@ import {
   checkQuotaConfig,
   checkRateLimitConfig,
   checkRetentionConfig,
+  checkWorkspaceConfig,
   legacyCredentialVariables,
 } from '@gorihq/core/config';
 import { parseKeyRing } from '@gorihq/storage/crypto';
@@ -35,6 +36,7 @@ async function setup(env) {
   checkPlatformName(env);
   checkEmailConfig(env);
   checkRetentionConfig(env);
+  checkWorkspaceConfig(env);
   // Provider keys and integration access live in storage, so there is no stateless mode.
   if (!env.DB) throw new Error('The DB binding is required');
   if (!env.GORI_ENCRYPTION_KEYS)

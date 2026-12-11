@@ -341,6 +341,12 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       }
     );
   };
+  // The first member of a workspace with no owner becomes its owner (#67); everyone after is admin. Params: workspace, user,
+  // added_by, created_at, workspace again.
+  // shortcut: two people joining an ownerless workspace at once can both become owner; add a unique partial index if that matters.
+  const ADD_MEMBER = `INSERT INTO workspace_members (workspace_id, user_id, added_by, created_at, role)
+    SELECT ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = ? AND role = 'owner') THEN 'admin' ELSE 'owner' END
+    WHERE true ON CONFLICT (workspace_id, user_id) DO NOTHING`;
   const OPEN_INVITE =
     'accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?';
   const store = {
@@ -2555,15 +2561,13 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     // Member dashboard: users, memberships, invites, sign-in codes and sessions. Emails are trimmed and lowercased everywhere.
     async addMember(workspaceId, email, { addedBy, name }) {
       const user = await ensureUser(adapter, emailOf(email), userNameOf(name));
-      const result = await adapter.run(
-        "INSERT INTO workspace_members (workspace_id, user_id, role, added_by, created_at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT (workspace_id, user_id) DO NOTHING",
-        [
-          text(workspaceId, 'workspaceId'),
-          user.id,
-          text(addedBy, 'addedBy'),
-          now(),
-        ],
-      );
+      const result = await adapter.run(ADD_MEMBER, [
+        text(workspaceId, 'workspaceId'),
+        user.id,
+        text(addedBy, 'addedBy'),
+        now(),
+        workspaceId,
+      ]);
       return { user, created: changed(result) > 0 };
     },
     async removeMember(workspaceId, userId) {
@@ -2585,12 +2589,19 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         )
       ).map(plain);
     },
-    // The workspaces the user is on.
+    async countOwnedWorkspaces(userId) {
+      const row = await adapter.first(
+        "SELECT COUNT(*) AS n FROM workspace_members WHERE user_id = ? AND role = 'owner'",
+        [text(userId, 'userId')],
+      );
+      return Number(row.n);
+    },
+    // The workspaces the user is on, with the user's role in each.
     async listUserWorkspaces(userId) {
       return (
         await adapter.all(
-          `SELECT w.id, w.name FROM workspaces w
-        WHERE w.id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?) ORDER BY w.name, w.id`,
+          `SELECT w.id, w.name, m.role FROM workspaces w
+        JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = ? ORDER BY w.name, w.id`,
           [userId],
         )
       ).map(plain);
@@ -2718,10 +2729,13 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
       if (!invite) return null;
       try {
-        await adapter.run(
-          "INSERT INTO workspace_members (workspace_id, user_id, role, added_by, created_at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT (workspace_id, user_id) DO NOTHING",
-          [invite.workspace_id, userId, invite.invited_by, stamp],
-        );
+        await adapter.run(ADD_MEMBER, [
+          invite.workspace_id,
+          userId,
+          invite.invited_by,
+          stamp,
+          invite.workspace_id,
+        ]);
       } catch (error) {
         // The store has no transactions, so a failed insert reopens the invite by hand instead of using it up.
         await adapter.run(

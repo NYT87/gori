@@ -423,6 +423,7 @@ export default {
   'error.workspace_not_found':
     'That workspace was not found, or you are not a member of it.',
   'error.last_member': 'A workspace keeps at least one member.',
+  'error.owner_not_removable': 'The workspace owner cannot be removed.',
   'member.signin.lead':
     'Enter your email address and we will send you a sign-in code.',
   'member.signin.email': 'Email',
@@ -433,7 +434,7 @@ export default {
   'member.signin.change_email': 'Use another email',
   'member.home.lead': 'Signed in as {name}. Choose a workspace.',
   'member.home.empty':
-    'You are not a member of any workspace yet. Ask its owner for an invite.',
+    'You are not a member of any workspace yet. Create your own, or ask a workspace owner for an invite.',
   'member.quota.source.env': 'The server default applies.',
   'member.rate.hint':
     'Shared by every key in this workspace. Limits come from the server default.',
@@ -464,6 +465,8 @@ export default {
   'members.remove.body':
     '{name} will no longer be able to open this workspace.',
   'members.last': 'The last member cannot be removed',
+  'members.owner': 'Owner',
+  'members.owner.locked': 'The owner cannot be removed',
   'members.invite': 'Invite',
   'members.invite.hint': 'We email a link that is valid for 7 days.',
   'members.invite.send': 'Send invite',

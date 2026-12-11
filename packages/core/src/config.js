@@ -104,6 +104,22 @@ export function checkRetentionConfig(env) {
   parseRetentionDays(env.GORI_RETENTION_DAYS);
 }
 
+// How many workspaces one signed-in user may own (create from the member dashboard): 5 unless set; 0 lets no member create one.
+export function workspacesPerUser(env) {
+  const value = env.GORI_WORKSPACES_PER_USER;
+  if (value === undefined || value === '') return 5;
+  const limit = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(limit >= 0 && limit <= 10000))
+    throw new Error(
+      'GORI_WORKSPACES_PER_USER must be a whole number from 0 to 10000',
+    );
+  return limit;
+}
+
+export function checkWorkspaceConfig(env) {
+  workspacesPerUser(env);
+}
+
 // Provider keys used to come from these variables; they now live only in storage (admin dashboard). Names only, never values.
 const LEGACY_CREDENTIAL_VARIABLES = [
   'NAVER_CLIENT_ID',

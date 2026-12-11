@@ -1143,3 +1143,59 @@ test('Settings lets a member set the workspace approval default, posting null, r
     { approval: 'required' },
   ]);
 });
+
+test('a member with no workspace creates one from the home page and lands in it, listed in the account menu', async () => {
+  const { app, document, window, state } = setup({
+    signedIn: true,
+    workspaces: [],
+    extra: {
+      'POST workspaces': (url, options) => {
+        state.posts.push(['create', JSON.parse(options.body)]);
+        return { id: 'w5', name: 'Mine', created_at: 'x', role: 'owner' };
+      },
+      'GET workspaces/w5': () => memberWorkspace('w5'),
+    },
+  });
+  await app.start();
+  const create = await waitFor(
+    () => document.querySelector('.ds-empty__action'),
+    'create action',
+  );
+  create.click();
+  const name = await waitFor(
+    () => document.querySelector('dialog #workspace-name'),
+    'name field',
+  );
+  fill(window, name, 'Mine');
+  submit(window, name.form);
+  await waitFor(() => window.location.hash === '#/workspaces/w5', 'navigated');
+  assert.deepEqual(state.posts, [['create', { name: 'Mine' }]]);
+  const { panel } = await openMenu(window, document);
+  assert.deepEqual(
+    [...panel.querySelectorAll('[data-workspace]')].map(
+      (row) => row.dataset.workspace,
+    ),
+    ['w5'],
+  );
+});
+
+test('the account menu offers Create workspace to a member of other workspaces', async () => {
+  const { app, document, window } = setup({
+    signedIn: true,
+    hash: '#/workspaces/w1',
+  });
+  await app.start();
+  await waitFor(
+    () => document.querySelector('[data-tab=members]'),
+    'workspace',
+  );
+  const { panel } = await openMenu(window, document);
+  panel.querySelector('[data-action=create-workspace]').click();
+  assert.ok(
+    await waitFor(
+      () => document.querySelector('dialog #workspace-name'),
+      'dialog',
+    ),
+  );
+  assert.equal(panel.hidden, true);
+});

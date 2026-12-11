@@ -247,7 +247,9 @@ test('verify sets the __Host-gori_session cookie with exactly HttpOnly, SameSite
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.user.email, 'm@x.test');
-  assert.deepEqual(body.workspaces, [{ id: w.id, name: 'Acme' }]);
+  assert.deepEqual(body.workspaces, [
+    { id: w.id, name: 'Acme', role: 'owner' },
+  ]);
   const [pair, ...attributes] = response.headers.get('set-cookie').split('; ');
   assert.match(pair, /^__Host-gori_session=[A-Za-z0-9_-]{20,}$/);
   assert.deepEqual(attributes.sort(), [
@@ -359,8 +361,8 @@ test('me lists the workspaces; after sign-out me is 401', async (t) => {
   const body = await me.json();
   assert.equal(body.user.email, 'm@x.test');
   assert.deepEqual(body.workspaces, [
-    { id: a.id, name: 'Acme' },
-    { id: b.id, name: 'Beta' },
+    { id: a.id, name: 'Acme', role: 'owner' },
+    { id: b.id, name: 'Beta', role: 'owner' },
   ]);
 
   const out = await call('POST', 'sign-out', { cookie });
@@ -471,7 +473,7 @@ test('invites: read and accept with the invited email', async (t) => {
   );
   assert.deepEqual(
     (await (await call('GET', 'me', { cookie })).json()).workspaces,
-    [{ id: w.id, name: 'Acme' }],
+    [{ id: w.id, name: 'Acme', role: 'owner' }],
   );
   // Used now.
   const again = await call('POST', `invites/${invite.token}/accept`, {
