@@ -463,3 +463,17 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
   color: var(--link);
   font-weight: 500;
 }
+
+/* Short pages (the home page) keep the footer at the bottom of the window: main takes the spare height. */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+main {
+  flex: 1 0 auto;
+}
+.ds-footer__bar {
+  justify-content: center;
+  text-align: center;
+}
