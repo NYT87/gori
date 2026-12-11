@@ -32,3 +32,33 @@ button.addEventListener('click', () => {
 });
 mq.addEventListener('change', syncIcon);
 syncIcon();
+
+// Integrations filters: only on the integrations page; without JavaScript every card stays visible.
+const filters = document.getElementById('integration-filters');
+if (filters) {
+  const q = document.getElementById('filter-q');
+  const kind = document.getElementById('filter-kind');
+  const access = document.getElementById('filter-access');
+  const count = document.getElementById('filter-count');
+  const empty = document.getElementById('filter-empty');
+  const cards = [...document.querySelectorAll('article.integration')];
+  const apply = () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const card of cards) {
+      const ok =
+        words.every((w) => card.dataset.search.includes(w)) &&
+        (kind.value === 'all' || card.dataset.kind === kind.value) &&
+        (access.value === 'all' ||
+          card.dataset.access.split(' ').includes(access.value));
+      card.hidden = !ok;
+      if (ok) shown++;
+    }
+    count.textContent = `${shown} of ${cards.length}`;
+    empty.hidden = shown > 0;
+  };
+  filters.addEventListener('input', apply);
+  filters.addEventListener('change', apply);
+  filters.hidden = false;
+  apply();
+}

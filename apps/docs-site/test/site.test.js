@@ -4,11 +4,13 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from '../src/build.js';
+import integrations from '@gorihq/integrations';
 import {
   CLOUD_URL,
   PUBLIC_DOCS,
   REPO,
   homePage,
+  integrationsPage,
   layout,
   overviewPage,
   renderDoc,
@@ -145,8 +147,84 @@ test('overviewPage: doc layout with Overview current and a card per doc', () => 
   );
 });
 
+const SAMPLE = [
+  {
+    id: 'acme',
+    kind: 'oauth',
+    name: { en: 'Acme <b>', ko: '애크미' },
+    description: { en: 'Does "things" & more' },
+    tools: [
+      { id: 'acme.read_x', title: 'Read X', access: 'read' },
+      { id: 'acme.send_y', title: 'Send Y', access: 'write' },
+    ],
+  },
+  {
+    id: 'kakao_search',
+    kind: 'platform_key',
+    name: { en: 'Kakao Search', ko: '카카오 검색' },
+    description: { en: 'Places' },
+    tools: [
+      {
+        id: 'kakao_search.search_places',
+        title: 'Search places',
+        access: 'read',
+      },
+    ],
+  },
+];
+
+test('integrationsPage: a card per integration with kind, access and search data', () => {
+  const { body } = integrationsPage(SAMPLE);
+  const cards = [
+    ...body.matchAll(/<article class="integration[^"]*"([^>]*)>/g),
+  ].map((m) => m[1]);
+  assert.equal(cards.length, 2);
+  assert.match(cards[0], /data-kind="oauth"/);
+  assert.match(cards[0], /data-access="read write"/);
+  assert.match(
+    cards[1],
+    /data-search="[^"]*카카오 검색[^"]*kakao_search.search_places/,
+  );
+  assert.match(body, /OAuth sign-in/);
+  assert.match(body, /<code>acme.send_y<\/code>/);
+});
+
+test('integrationsPage: escapes names and descriptions', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /Acme &lt;b&gt;/);
+  assert.match(body, /Does &quot;things&quot; &amp; more/);
+  assert.doesNotMatch(body, /<b>/);
+});
+
+test('integrationsPage: filters start hidden, cards visible, empty message is live', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /id="integration-filters"[^>]*hidden/);
+  assert.doesNotMatch(body, /<article class="integration[^>]*hidden/);
+  assert.match(body, /id="filter-empty"[^>]*aria-live="polite"/);
+});
+
+test('build: the integrations page lists every built-in integration', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build(out);
+  const html = await readFile(join(out, 'integrations/index.html'), 'utf8');
+  assert.equal(
+    (html.match(/<article class="integration ds-card"/g) ?? []).length,
+    integrations.length,
+  );
+  assert.match(html, /href="\.\.\/assets\/site\.css"/);
+});
+
+// Pages at the root and one folder down, as paths relative to the site root.
 async function htmlFiles(dir) {
-  return (await readdir(dir)).filter((f) => f.endsWith('.html'));
+  const pages = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.html')) pages.push(entry.name);
+    else if (entry.isDirectory() && entry.name !== 'assets')
+      for (const f of await readdir(join(dir, entry.name)))
+        if (f.endsWith('.html')) pages.push(`${entry.name}/${f}`);
+  }
+  return pages;
 }
 
 test('build: publishes exactly the allow-list, with no third-party requests', async (t) => {
@@ -162,6 +240,7 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
       '404.html',
       'docs.html',
       'index.html',
+      'integrations/index.html',
     ].sort(),
   );
   await readFile(join(out, 'assets/banner.png'));
@@ -223,7 +302,10 @@ test('build: every relative link and anchor between published docs resolves', as
     for (const [, href] of html[page].matchAll(/<a\b[^>]*?href="([^"]*)"/g)) {
       if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) continue;
       const [path, hash] = href.split('#');
-      const target = path === '' ? page : path;
+      const target =
+        path === ''
+          ? page
+          : new URL(path, `https://site/${page}`).pathname.slice(1);
       if (!ids[target]) broken.push(`${page}: ${href} (no such page)`);
       else if (hash && !ids[target].has(hash))
         broken.push(`${page}: ${href} (no such heading)`);

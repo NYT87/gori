@@ -257,3 +257,66 @@ export function homePage() {
 </section>`;
   return { title: 'Gori', body };
 }
+
+export const KIND_LABELS = {
+  oauth: 'OAuth sign-in',
+  platform_key: 'Platform key',
+  own_key_only: 'Own key',
+};
+
+/** Integrations list: one card per integration, with filters client.js turns on. */
+export function integrationsPage(integrations) {
+  const option = (value, label) => `<option value="${value}">${label}</option>`;
+  const cards = integrations
+    .map((i) => {
+      const access = [...new Set(i.tools.map((t) => t.access))].sort();
+      const search = [
+        i.id,
+        i.name.en,
+        i.name.ko,
+        i.description.en,
+        ...i.tools.flatMap((t) => [t.id, t.title]),
+      ]
+        .join(' ')
+        .toLowerCase();
+      const tools = i.tools
+        .map(
+          (t) =>
+            `<li><code>${escapeHtml(t.id)}</code> <span>${escapeHtml(t.title)}</span> <span class="ds-badge${t.access === 'write' ? ' ds-badge--warn' : ''}">${escapeHtml(t.access)}</span></li>`,
+        )
+        .join('');
+      const count = `${i.tools.length} tool${i.tools.length === 1 ? '' : 's'}`;
+      return `<article class="integration ds-card" data-kind="${escapeHtml(i.kind)}" data-access="${access.join(' ')}" data-search="${escapeHtml(search)}">
+  <header><h2>${escapeHtml(i.name.en)}</h2><span class="ko" lang="ko">${escapeHtml(i.name.ko)}</span></header>
+  <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span></p>
+  <p>${escapeHtml(i.description.en)}</p>
+  <details><summary>${count}</summary><ul class="tools">${tools}</ul></details>
+</article>`;
+    })
+    .join('\n');
+  const body = `<section class="page-hero" aria-labelledby="integrations-h">
+  <div class="ds-container">
+    <div class="eyebrow">Integrations</div>
+    <h1 id="integrations-h">Integrations</h1>
+    <p class="lede">Built-in integrations that ship with Gori. Each workspace connects its own accounts and keys.</p>
+  </div>
+</section>
+<section aria-label="Integration list">
+  <div class="ds-container integrations">
+    <div id="integration-filters" class="filters" role="search" hidden>
+      <label class="ds-field">Search<input id="filter-q" type="search" placeholder="Name, service or tool" autocomplete="off"></label>
+      <label class="ds-field">Sign-in<select id="filter-kind">${option('all', 'All')}${Object.entries(
+        KIND_LABELS,
+      )
+        .map(([k, v]) => option(k, v))
+        .join('')}</select></label>
+      <label class="ds-field">Tools<select id="filter-access">${option('all', 'All')}${option('read', 'Has read tools')}${option('write', 'Has write tools')}</select></label>
+      <p id="filter-count" class="count"></p>
+    </div>
+    <div class="integration-grid">${cards}</div>
+    <p id="filter-empty" class="empty" aria-live="polite" hidden>No integrations match these filters.</p>
+    <p class="more">Want another service? <a href="../integrations.html">Write an integration</a>.</p>
+  </div>
+</section>`;
+  return { title: 'Integrations', body };
+}

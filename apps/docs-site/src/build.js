@@ -3,11 +3,13 @@
 import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import integrations from '@gorihq/integrations';
 import {
   PUBLIC_DOCS,
   docPage,
   homePage,
   htmlName,
+  integrationsPage,
   layout,
   overviewPage,
 } from './render.js';
@@ -82,6 +84,30 @@ export async function build(outDir = join(siteRoot, '_site')) {
       page: 'home',
       body: homePage().body,
       path: '',
+    }),
+  );
+
+  // Built at build time from the installed package, so the page fetches nothing.
+  const list = integrationsPage(
+    integrations.map((i) => ({
+      id: i.id,
+      kind: i.kind,
+      name: i.name,
+      description: i.description,
+      tools: i.tools.map(({ id, title, access }) => ({ id, title, access })),
+    })),
+  );
+  await mkdir(join(outDir, 'integrations'));
+  await write(
+    'integrations/index.html',
+    layout({
+      title: list.title,
+      description:
+        'The integrations that ship with Gori, with their sign-in type and tools.',
+      root: '../',
+      page: 'integrations',
+      body: list.body,
+      path: 'integrations/',
     }),
   );
 

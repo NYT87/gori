@@ -279,11 +279,134 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
 }
 
 /* Home */
-.home-hero .ds-container { gap: 28px; }
-.home-hero img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); }
-.home-hero .lede { max-width: 62ch; }
-.cloud-note { color: var(--fg-muted); font-size: 15px; }
-.cloud-note a { color: var(--link); font-weight: 500; }
+.home-hero .ds-container {
+  gap: 28px;
+}
+.home-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.home-hero .lede {
+  max-width: 62ch;
+}
+.cloud-note {
+  color: var(--fg-muted);
+  font-size: 15px;
+}
+.cloud-note a {
+  color: var(--link);
+  font-weight: 500;
+}
 /* The overview is a doc page whose article holds the cards. */
-.prose.overview .doc-cards { margin-block: 1.5em 2.5em; }
-.prose.overview .doc-card { color: inherit; text-decoration: none; }
+.prose.overview .doc-cards {
+  margin-block: 1.5em 2.5em;
+}
+.prose.overview .doc-card {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Integrations */
+.integrations {
+  display: grid;
+  gap: 24px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+}
+.filters .ds-field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--fg-muted);
+}
+.filters input,
+.filters select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 180px;
+}
+.filters input {
+  min-width: min(320px, 100%);
+}
+.filters .count {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+.integration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+@media (max-width: 400px) {
+  .integration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.integration {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 22px 24px;
+}
+.integration[hidden] {
+  display: none;
+}
+.integration header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.integration h2 {
+  font-size: 20px;
+}
+.integration .ko {
+  color: var(--fg-muted);
+}
+.integration > p {
+  color: var(--fg-muted);
+  font-size: 15px;
+}
+.integration summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+.integration .tools {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.integration .tools li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.integration .tools code {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.empty,
+.more {
+  color: var(--fg-muted);
+}
+.more a {
+  color: var(--link);
+  font-weight: 500;
+}
