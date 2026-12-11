@@ -165,6 +165,8 @@ test('invalid input is refused before calling Solapi', async () => {
     [SMS, { to: '01012345678', text: '' }],
     [SMS, { to: '01012345678', text: '  ' }],
     [SMS, { to: '01012345678', text: 'x'.repeat(2001) }],
+    // 1,001 Korean characters are 2,002 bytes, over the LMS limit.
+    [SMS, { to: '01012345678', text: '가'.repeat(1001) }],
     [SMS, { to: '010-1234-5678', text: 'x' }],
     [SMS, { to: '+821012345678', text: 'x' }],
     [SMS, { to: '0101', text: 'x' }],

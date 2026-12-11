@@ -104,13 +104,17 @@ const id = (description) => ({
 });
 const sent = output({ groupInfo: { type: 'object' }, failedMessageList: list });
 
+// Solapi counts message length in EUC-KR bytes: ASCII is 1 byte, Korean and other characters 2. An LMS holds 2,000.
+const smsBytes = (text) =>
+  [...text].reduce((n, c) => n + (c.codePointAt(0) <= 0x7f ? 1 : 2), 0);
+
 const parseSms = (input) =>
   only(input, ['to', 'text']) &&
   typeof input.to === 'string' &&
   PHONE.test(input.to) &&
   typeof input.text === 'string' &&
   input.text.trim() &&
-  input.text.length <= 2000
+  smsBytes(input.text) <= 2000
     ? { to: input.to, text: input.text }
     : null;
 
@@ -217,7 +221,7 @@ export default {
             minLength: 1,
             maxLength: 2000,
             description:
-              'Message text. Up to 90 bytes is an SMS, longer an LMS (up to 2,000 bytes).',
+              'Message text. Up to 90 bytes is an SMS, longer an LMS (up to 2,000 bytes; a Korean character counts 2).',
           },
         },
         ['to', 'text'],
