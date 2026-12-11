@@ -18,20 +18,27 @@ const pageSize = (maximum) => ({
   default: 10,
   description: 'Results per page.',
 });
-const tool = (name, title, summary, description, input) => ({
+const tool = (
+  name,
+  title,
+  summary,
+  description,
+  input,
+  out = {
+    total_count: int,
+    page: int,
+    page_size: int,
+    items: list,
+    source: str,
+  },
+) => ({
   access: 'read',
   id: `datagokr.${name}`,
   title,
   summary,
   description,
   input,
-  output: output({
-    total_count: int,
-    page: int,
-    page_size: int,
-    items: list,
-    source: str,
-  }),
+  output: output(out),
   parse: (value) => parseDatagokrInput(`datagokr.${name}`, value),
   run: ({ input: params, secrets, fetch }) =>
     runDatagokr(`datagokr.${name}`, params, secrets, fetch),
@@ -43,12 +50,12 @@ export default {
   kind: 'own_key_only',
   name: { en: 'data.go.kr', ko: '공공데이터포털' },
   description: {
-    en: 'Read chosen Korean public-sector APIs from data.go.kr: company registry data and apartment sale prices.',
-    ko: '공공데이터포털의 일부 공공 API(기업기본정보, 아파트 매매 실거래가)를 조회합니다.',
+    en: 'Read chosen Korean public-sector APIs from data.go.kr: company registry data, apartment sale prices and Korean public holidays.',
+    ko: '공공데이터포털의 일부 공공 API(기업기본정보, 아파트 매매 실거래가, 특일 정보)를 조회합니다.',
   },
   hint: {
-    en: 'Each workspace enters its own service key, and applies on data.go.kr (활용신청) for every API its tools use: 금융위원회_기업기본정보 and 국토교통부_아파트 매매 실거래가 자료.',
-    ko: '각 워크스페이스가 자체 인증키를 입력하고, 도구가 쓰는 API마다 공공데이터포털에서 활용신청합니다: 금융위원회_기업기본정보, 국토교통부_아파트 매매 실거래가 자료.',
+    en: 'Each workspace enters its own service key, and applies on data.go.kr (활용신청) for every API its tools use: 금융위원회_기업기본정보, 국토교통부_아파트 매매 실거래가 자료 and 한국천문연구원_특일 정보.',
+    ko: '각 워크스페이스가 자체 인증키를 입력하고, 도구가 쓰는 API마다 공공데이터포털에서 활용신청합니다: 금융위원회_기업기본정보, 국토교통부_아파트 매매 실거래가 자료, 한국천문연구원_특일 정보.',
   },
   credentials: [
     {
@@ -107,6 +114,52 @@ export default {
         },
         ['region_code', 'deal_month'],
       ),
+    ),
+    tool(
+      'list_holidays',
+      'Korean public holidays',
+      'Official Korean public holidays (공휴일) for a year or one month, as the Korea Astronomy and Space Science Institute lists them: date (locdate, YYYYMMDD), name (dateName) and isHoliday. Substitute and temporary holidays appear once officially announced, so a future year may be empty or incomplete. Source: 한국천문연구원, data.go.kr.',
+      '한국천문연구원_특일 정보 공휴일 정보 조회',
+      object(
+        {
+          year: {
+            type: 'integer',
+            minimum: 1900,
+            maximum: 2100,
+            description: 'Year, for example 2026.',
+          },
+          month: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 12,
+            description: 'Month 1 to 12. Omit for the whole year.',
+          },
+        },
+        ['year'],
+      ),
+    ),
+    tool(
+      'is_business_day',
+      'Korean business day check',
+      'Whether a date is a Korean business day: false on a Saturday, a Sunday or an official public holiday (substitute holidays included), otherwise true. Saturday counts as not a business day. If the year has no holiday data published yet it fails with 422 holiday_data_unavailable instead of guessing. Source: 한국천문연구원, data.go.kr.',
+      '한국천문연구원_특일 정보 공휴일 정보 조회',
+      object(
+        {
+          date: {
+            type: 'string',
+            pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+            description: 'Date, YYYY-MM-DD.',
+          },
+        },
+        ['date'],
+      ),
+      {
+        date: str,
+        is_business_day: { type: 'boolean' },
+        reason: { type: 'string', enum: ['weekday', 'weekend', 'holiday'] },
+        holiday_name: str,
+        source: str,
+      },
     ),
   ],
 };

@@ -328,3 +328,162 @@ test('parseXml decodes entities and reads the gateway error code', () => {
     'A & <B>&C',
   );
 });
+
+const LIST = 'datagokr.list_holidays';
+const BUSINESS = 'datagokr.is_business_day';
+const holidayItem = (locdate, dateName, isHoliday = 'Y') =>
+  `<item><dateKind>01</dateKind><dateName>${dateName}</dateName><isHoliday>${isHoliday}</isHoliday><locdate>${locdate}</locdate><seq>1</seq></item>`;
+const holidays = (...items) =>
+  xml(
+    `<response><header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header><body><items>${items.join('')}</items><numOfRows>100</numOfRows><pageNo>1</pageNo><totalCount>${items.length}</totalCount></body></response>`,
+  );
+const YEAR_2026 = () =>
+  holidays(
+    holidayItem('20260101', '1월1일'),
+    holidayItem('20260302', '대체공휴일'),
+    holidayItem('20260603', '전국동시지방선거'),
+  );
+const business = async (date, respond = YEAR_2026) => {
+  const fetcher = scriptedFetcher(respond);
+  const parsed = parseDatagokrInput(BUSINESS, { date });
+  return [
+    await runDatagokr(BUSINESS, parsed, { serviceKey: KEY }, fetcher),
+    fetcher,
+  ];
+};
+
+test('parses list_holidays and is_business_day input', () => {
+  assert.deepEqual(parseDatagokrInput(LIST, { year: 2026, month: 3 }), {
+    pageNo: 1,
+    numOfRows: 100,
+    solYear: '2026',
+    solMonth: '03',
+  });
+  assert.equal(parseDatagokrInput(LIST, { year: 2026 }).solMonth, undefined);
+  assert.deepEqual(parseDatagokrInput(BUSINESS, { date: '2026-03-02' }), {
+    pageNo: 1,
+    numOfRows: 100,
+    date: '2026-03-02',
+    solYear: '2026',
+  });
+  for (const bad of [
+    null,
+    {},
+    { year: '2026' },
+    { year: 1800 },
+    { year: 2026, month: 0 },
+    { year: 2026, month: 13 },
+    { year: 2026, page: 1 },
+  ])
+    assert.equal(parseDatagokrInput(LIST, bad), null, JSON.stringify(bad));
+  for (const bad of [
+    null,
+    {},
+    { date: '2026-02-30' },
+    { date: '2026-13-01' },
+    { date: '20260302' },
+    { date: 20260302 },
+    { date: '1800-01-01' },
+    { date: '2026-03-02', x: 1 },
+  ])
+    assert.equal(parseDatagokrInput(BUSINESS, bad), null, JSON.stringify(bad));
+});
+
+test('list_holidays reads the month items', async () => {
+  const fetcher = scriptedFetcher(() => YEAR_2026());
+  const result = await runDatagokr(
+    LIST,
+    parseDatagokrInput(LIST, { year: 2026, month: 3 }),
+    { serviceKey: KEY },
+    fetcher,
+  );
+  const url = new URL(fetcher.calls[0].url);
+  assert.equal(
+    url.pathname,
+    '/B090041/openapi/service/SpcdeInfoService/getRestDeInfo',
+  );
+  assert.equal(url.searchParams.get('solYear'), '2026');
+  assert.equal(url.searchParams.get('solMonth'), '03');
+  assert.equal(result.data.items[1].dateName, '대체공휴일');
+  assertMatchesSchema(datagokr.tools[2].output, result.data);
+});
+
+test('is_business_day: weekday, weekend, holiday and substitute holiday', async () => {
+  const [weekday] = await business('2026-03-03');
+  assert.deepEqual(weekday.data, {
+    date: '2026-03-03',
+    is_business_day: true,
+    reason: 'weekday',
+    source: '한국천문연구원_특일 정보 (data.go.kr 15012690)',
+  });
+  const [holiday, fetcher] = await business('2026-01-01');
+  assert.equal(holiday.data.is_business_day, false);
+  assert.equal(holiday.data.reason, 'holiday');
+  assert.equal(holiday.data.holiday_name, '1월1일');
+  assert.equal(
+    new URL(fetcher.calls[0].url).searchParams.get('solMonth'),
+    null,
+  );
+  const [substitute] = await business('2026-03-02');
+  assert.equal(substitute.data.holiday_name, '대체공휴일');
+  assert.equal(substitute.data.is_business_day, false);
+  // An election day is listed with isHoliday Y like any holiday.
+  assert.equal((await business('2026-06-03'))[0].data.is_business_day, false);
+  assertMatchesSchema(datagokr.tools[3].output, holiday.data);
+  // An item that is listed but not a holiday does not count.
+  const [notHoliday] = await business('2026-03-03', () =>
+    holidays(holidayItem('20260303', '기념일', 'N')),
+  );
+  assert.equal(notHoliday.data.is_business_day, true);
+});
+
+test('is_business_day: a weekend is not a business day and needs no call', async () => {
+  for (const date of ['2026-03-07', '2026-03-08']) {
+    const [result, fetcher] = await business(date, () => {
+      throw new Error('no call expected');
+    });
+    assert.equal(result.data.is_business_day, false);
+    assert.equal(result.data.reason, 'weekend');
+    assert.equal(fetcher.calls.length, 0);
+  }
+});
+
+test('is_business_day: a year with no data yet is an error, not a business day', async () => {
+  for (const respond of [
+    () => holidays(),
+    () =>
+      xml(
+        '<response><header><resultCode>03</resultCode><resultMsg>NODATA_ERROR</resultMsg></header></response>',
+      ),
+  ])
+    assert.deepEqual((await business('2031-03-03', respond))[0], {
+      status: 422,
+      error: 'holiday_data_unavailable',
+      providerAttempts: 1,
+    });
+});
+
+test('holiday tools map key errors, 5xx and non-XML replies', async () => {
+  const cases = [
+    [() => gateway(30, 'x'), 403, 'provider_key_not_approved'],
+    [() => gateway(22, 'x'), 429, 'provider_rate_limited'],
+    [() => new Response('down', { status: 500 }), 502, 'provider_error'],
+    [() => new Response('<html>Bad gateway</html>'), 502, 'provider_error'],
+    [() => new Response('not json {'), 502, 'provider_error'],
+    [() => new Error('network'), 502, 'provider_unavailable'],
+  ];
+  for (const [response, status, error] of cases)
+    for (const [tool, input] of [
+      [LIST, { year: 2026 }],
+      [BUSINESS, { date: '2026-03-03' }],
+    ])
+      assert.deepEqual(
+        await runDatagokr(
+          tool,
+          parseDatagokrInput(tool, input),
+          { serviceKey: KEY },
+          scriptedFetcher(response),
+        ),
+        { status, error, providerAttempts: 1 },
+      );
+});
