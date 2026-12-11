@@ -117,6 +117,7 @@ for (const [name, open] of [
       );
       assert.deepEqual(await store.resolveCredentials(w.id, 'kakao_search'), {
         id: own.id,
+        version: 0,
         secrets: { restApiKey: 'own' },
       });
       assert.deepEqual(
@@ -140,6 +141,7 @@ for (const [name, open] of [
       await store.setWorkspaceKeySource(w.id, 'kakao_search', 'own');
       assert.deepEqual(await store.resolveCredentials(w.id, 'kakao_search'), {
         id: own.id,
+        version: 0,
         secrets: { restApiKey: 'own' },
       });
       await store.deleteProviderCredentials(w.id, own.id);
@@ -238,11 +240,11 @@ for (const [name, open] of [
       });
       assert.deepEqual(
         await store.resolveCredentials(w.id, 'kakao_search', 'Team B'),
-        { id: b.id, secrets: { restApiKey: 'b' } },
+        { id: b.id, version: 0, secrets: { restApiKey: 'b' } },
       );
       assert.deepEqual(
         await store.resolveCredentials(w.id, 'kakao_search', a.id),
-        { id: a.id, secrets: { restApiKey: 'a' } },
+        { id: a.id, version: 0, secrets: { restApiKey: 'a' } },
       );
       assert.deepEqual(
         await store.resolveCredentials(w.id, 'kakao_search', 'Team C'),

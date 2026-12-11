@@ -36,7 +36,7 @@ Some `own_key_only` and `platform_key` providers trade the saved key for an acce
 
 ```js
 async run({ input, secrets, fetch, tokens }) {
-  const issue = async () => {
+  const issue = async ({ signal }) => {
     // Call the provider's token endpoint; return { token, expires } (expires in epoch milliseconds, minus a safety margin).
     return { token: body.access_token, expires: Date.now() + body.expires_in * 1000 - 60000 };
   };
@@ -45,9 +45,9 @@ async run({ input, secrets, fetch, tokens }) {
 }
 ```
 
-- `tokens.issue(issue)` returns the cached token, or calls `issue` and caches what it returns. Only one caller issues at a time (a 30 second lease in the store); concurrent callers, in this process or another, wait and read that caller's token instead of issuing their own. If `issue` throws, the error reaches its caller only and the next waiter tries.
+- `tokens.issue(issue)` returns the cached token, or calls `issue` and caches what it returns. Only one caller issues at a time (a 30 second lease in the store); concurrent callers, in this process or another, wait and read that caller's token instead of issuing their own. `issue` gets an `AbortSignal` and is cut off after 20 seconds, and the whole call (waiting included) ends after 45 seconds, both by throwing `{ status: 502, error: 'provider_unavailable', providerAttempts: 0 }`. If `issue` throws, the error reaches its caller only and the next waiter tries. Return the thrown plain-object outcomes as the tool result, but let a thrown `Error` (a storage failure) propagate: core reports it without its details.
 - `tokens.get()` reads the cached token (or `null`); `tokens.drop(token)` forgets a token the provider refused, unless a newer one is already stored, so several calls refused together cause one new issue.
-- The token is encrypted with the `GORI_ENCRYPTION_KEYS` key ring like the saved key, and is never logged or returned to clients. It is dropped when the saved key is replaced (its secrets edited) or deleted; renaming keeps it.
+- The token is encrypted with the `GORI_ENCRYPTION_KEYS` key ring like the saved key, and is never logged or returned to clients. It is bound to the saved key's secrets as they were when the call resolved them: replacing the secrets (or deleting the key) drops the token, and a call still holding the old secrets can neither read, issue nor store one. Renaming keeps it.
 - `tokens` is `undefined` when there is no saved key to hang a token on (the operator's or a platform key), so fall back to issuing per call.
 - Use it only for a key-for-token exchange. OAuth integrations already keep their tokens on the connection, and a provider response must still never be cached.
 

@@ -208,6 +208,9 @@ async function call(tool, input, secrets, host, fetcher, tokens, retried) {
   try {
     token = await tokenFor(host, secrets, fetcher, tokens);
   } catch (error) {
+    // Only an outcome (a plain object: ours, or the token cache's) is a result; an Error, such as a storage failure, is not
+    // ours to turn into a tool answer, so it propagates to core's error path.
+    if (error instanceof Error) throw error;
     return error;
   }
   const account = {

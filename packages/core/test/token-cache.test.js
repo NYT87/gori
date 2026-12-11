@@ -83,7 +83,7 @@ test('two handler instances on one store issue one KIS token for concurrent firs
 
 test('the handle reads, drops and re-issues, and a failed issue lets the next caller try', async (t) => {
   const { store, ws, saved } = await setup(t);
-  const cache = tokenCache(store, ws.id, saved.id);
+  const cache = tokenCache(store, ws.id, saved.id, 0);
   assert.equal(await cache.get(), null);
   await assert.rejects(
     () =>

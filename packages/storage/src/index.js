@@ -351,6 +351,26 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     WHERE true ON CONFLICT (workspace_id, user_id) DO NOTHING`;
   const OPEN_INVITE =
     'accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?';
+  // A saved key's secrets with its secrets_version, read in one statement so the two always go together.
+  const readCredentials = async (workspaceId, credentialId) => {
+    const keys = ring();
+    if (typeof workspaceId !== 'string' || typeof credentialId !== 'string')
+      return null;
+    const row = await adapter.first(
+      'SELECT provider, key_id, ciphertext, secrets_version FROM provider_credentials WHERE workspace_id = ? AND id = ?',
+      [workspaceId, credentialId],
+    );
+    if (!row) return null;
+    return {
+      version: Number(row.secrets_version),
+      secrets: JSON.parse(
+        await keys.decrypt(
+          { keyId: row.key_id, ciphertext: row.ciphertext },
+          aadOf(workspaceId, row.provider),
+        ),
+      ),
+    };
+  };
   const store = {
     ping:
       adapter.ping ??
@@ -599,16 +619,17 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           : []),
       ];
       try {
-        // A replaced key invalidates the token issued for the old one.
-        if (sealed)
-          await adapter.run(
-            'DELETE FROM provider_tokens WHERE credential_id = ? AND workspace_id = ?',
-            [credentialId, workspaceId],
-          );
         await adapter.run(
-          `UPDATE provider_credentials SET ${set.map(([column]) => `${column} = ?`).join(', ')} WHERE workspace_id = ? AND id = ?`,
+          // New secrets bump secrets_version in this one statement: a token cached or being issued for the old secrets is then
+          // refused by every token query, whatever order the callers interleave in.
+          `UPDATE provider_credentials SET ${set.map(([column]) => `${column} = ?`).join(', ')}${sealed ? ', secrets_version = secrets_version + 1' : ''} WHERE workspace_id = ? AND id = ?`,
           [...set.map(([, value]) => value), workspaceId, credentialId],
         );
+        if (sealed)
+          await adapter.run(
+            'DELETE FROM provider_tokens WHERE credential_id = ? AND secrets_version < (SELECT secrets_version FROM provider_credentials WHERE id = ?)',
+            [credentialId, credentialId],
+          );
       } catch (error) {
         if (await clash()) throw new TypeError('Label already used');
         throw error;
@@ -626,19 +647,8 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
     },
     async getProviderCredentials(workspaceId, credentialId) {
-      const keys = ring();
-      if (typeof workspaceId !== 'string' || typeof credentialId !== 'string')
-        return null;
-      const row = await adapter.first(
-        'SELECT provider, key_id, ciphertext FROM provider_credentials WHERE workspace_id = ? AND id = ?',
-        [workspaceId, credentialId],
-      );
-      if (!row) return null;
-      return JSON.parse(
-        await keys.decrypt(
-          { keyId: row.key_id, ciphertext: row.ciphertext },
-          aadOf(workspaceId, row.provider),
-        ),
+      return (
+        (await readCredentials(workspaceId, credentialId))?.secrets ?? null
       );
     },
     // The removed connection's { provider, label }, or null when there was none.
@@ -655,11 +665,14 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       return { provider: row.provider, label: row.label };
     },
     // The provider token cache (#81): one encrypted token per saved key, never returned by any listing. A token is valid until
-    // expires_at (ISO). Issuing is one caller at a time: claimProviderTokenIssue hands out a lease, and everyone else waits.
-    async getProviderToken(workspaceId, credentialId) {
+    // expires_at (ISO) and only for the saved key's secrets_version the caller resolved: replacing the secrets bumps it in the same
+    // statement, so a caller holding the old secrets can neither read, claim nor save a token. Issuing is one caller at a time:
+    // claimProviderTokenIssue hands out a lease and everyone else waits.
+    async getProviderToken(workspaceId, credentialId, version) {
       const row = await adapter.first(
-        'SELECT key_id, ciphertext, expires_at FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND ciphertext IS NOT NULL AND expires_at > ?',
-        [credentialId, workspaceId, now()],
+        `SELECT key_id, ciphertext FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND ciphertext IS NOT NULL AND expires_at > ?
+        AND EXISTS (SELECT 1 FROM provider_credentials c WHERE c.id = provider_tokens.credential_id AND c.secrets_version = ?)`,
+        [credentialId, workspaceId, version, now(), version],
       );
       if (!row) return null;
       try {
@@ -668,38 +681,65 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           providerTokenAad(workspaceId, credentialId),
         );
       } catch (error) {
-        // A token sealed with a key no longer in the ring is as good as expired: the next caller issues a new one.
         if (error?.name !== 'CredentialUnavailableError') throw error;
+        // Sealed with a key no longer in the ring: clear exactly that ciphertext so the next caller can issue a new token.
+        await adapter.run(
+          'UPDATE provider_tokens SET key_id = NULL, ciphertext = NULL, expires_at = NULL WHERE credential_id = ? AND ciphertext = ?',
+          [credentialId, row.ciphertext],
+        );
         return null;
       }
     },
     // { token } when a valid one exists, { lease } when the caller may issue one (for `leaseMs`), { wait: true } when another caller is
-    // issuing, { gone: true } when the saved key no longer exists.
-    async claimProviderTokenIssue(workspaceId, credentialId, leaseMs) {
-      const token = await store.getProviderToken(workspaceId, credentialId);
+    // issuing, { gone: true } when the saved key no longer exists or its secrets are no longer the caller's `version`.
+    async claimProviderTokenIssue(workspaceId, credentialId, version, leaseMs) {
+      const token = await store.getProviderToken(
+        workspaceId,
+        credentialId,
+        version,
+      );
       if (token) return { token };
+      const current = `EXISTS (SELECT 1 FROM provider_credentials c WHERE c.id = provider_tokens.credential_id AND c.workspace_id = provider_tokens.workspace_id AND c.secrets_version = ?)`;
       await adapter.run(
-        'INSERT INTO provider_tokens (credential_id, workspace_id, updated_at) SELECT id, workspace_id, ? FROM provider_credentials WHERE id = ? AND workspace_id = ? ON CONFLICT (credential_id) DO NOTHING',
-        [now(), credentialId, workspaceId],
+        'INSERT INTO provider_tokens (credential_id, workspace_id, secrets_version, updated_at) SELECT id, workspace_id, secrets_version, ? FROM provider_credentials WHERE id = ? AND workspace_id = ? AND secrets_version = ? ON CONFLICT (credential_id) DO NOTHING',
+        [now(), credentialId, workspaceId, version],
+      );
+      // A row left by an older version of the secrets starts over.
+      await adapter.run(
+        `UPDATE provider_tokens SET secrets_version = ?, key_id = NULL, ciphertext = NULL, expires_at = NULL, issuing_id = NULL, issuing_until = NULL, updated_at = ?
+        WHERE credential_id = ? AND workspace_id = ? AND secrets_version < ? AND ${current}`,
+        [version, now(), credentialId, workspaceId, version, version],
       );
       const lease = id();
       const stamp = now();
       // Only one caller's UPDATE matches while a lease is live and no valid token is held.
       const won = await adapter.run(
-        'UPDATE provider_tokens SET issuing_id = ?, issuing_until = ?, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND (issuing_until IS NULL OR issuing_until <= ?) AND (expires_at IS NULL OR expires_at <= ?)',
-        [lease, later(leaseMs), stamp, credentialId, workspaceId, stamp, stamp],
+        `UPDATE provider_tokens SET issuing_id = ?, issuing_until = ?, updated_at = ?
+        WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND (issuing_until IS NULL OR issuing_until <= ?) AND (expires_at IS NULL OR expires_at <= ?) AND ${current}`,
+        [
+          lease,
+          later(leaseMs),
+          stamp,
+          credentialId,
+          workspaceId,
+          version,
+          stamp,
+          stamp,
+          version,
+        ],
       );
       if (changed(won) > 0) return { lease };
       const row = await adapter.first(
-        'SELECT 1 FROM provider_tokens WHERE credential_id = ? AND workspace_id = ?',
-        [credentialId, workspaceId],
+        'SELECT 1 FROM provider_credentials WHERE id = ? AND workspace_id = ? AND secrets_version = ?',
+        [credentialId, workspaceId, version],
       );
       return row ? { wait: true } : { gone: true };
     },
-    // Stores the issued token under the caller's lease and ends it; false when the lease was lost or the key replaced meanwhile.
+    // Stores the issued token under the caller's lease and ends it; false when the lease was lost or the secrets replaced meanwhile.
     async saveProviderToken(
       workspaceId,
       credentialId,
+      version,
       lease,
       token,
       expiresAt,
@@ -711,7 +751,9 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       return (
         changed(
           await adapter.run(
-            'UPDATE provider_tokens SET key_id = ?, ciphertext = ?, expires_at = ?, issuing_id = NULL, issuing_until = NULL, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND issuing_id = ?',
+            `UPDATE provider_tokens SET key_id = ?, ciphertext = ?, expires_at = ?, issuing_id = NULL, issuing_until = NULL, updated_at = ?
+            WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND issuing_id = ?
+            AND EXISTS (SELECT 1 FROM provider_credentials c WHERE c.id = provider_tokens.credential_id AND c.secrets_version = ?)`,
             [
               sealed.keyId,
               sealed.ciphertext,
@@ -719,7 +761,9 @@ export function createStore(adapter, { keyRing, extend } = {}) {
               now(),
               credentialId,
               workspaceId,
+              version,
               lease,
+              version,
             ],
           ),
         ) > 0
@@ -733,14 +777,15 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
     },
     // The provider refused `token`: forget it, unless a newer one has replaced it already.
-    async dropProviderToken(workspaceId, credentialId, token) {
+    async dropProviderToken(workspaceId, credentialId, version, token) {
       const row = await adapter.first(
-        'SELECT ciphertext FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND ciphertext IS NOT NULL',
-        [credentialId, workspaceId],
+        'SELECT ciphertext FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND ciphertext IS NOT NULL',
+        [credentialId, workspaceId, version],
       );
       if (
         !row ||
-        (await store.getProviderToken(workspaceId, credentialId)) !== token
+        (await store.getProviderToken(workspaceId, credentialId, version)) !==
+          token
       )
         return false;
       return (
@@ -844,11 +889,14 @@ export function createStore(adapter, { keyRing, extend } = {}) {
     async resolveCredentials(workspaceId, provider, name) {
       const picked = await store.credentialRef(workspaceId, provider, name);
       if (!picked || picked.error) return picked;
-      if (picked.id !== 'platform')
+      if (picked.id !== 'platform') {
+        const found = await readCredentials(workspaceId, picked.id);
         return {
           id: picked.id,
-          secrets: await store.getProviderCredentials(workspaceId, picked.id),
+          version: found?.version,
+          secrets: found?.secrets ?? null,
         };
+      }
       const secrets = await store.getPlatformCredentials(provider);
       return secrets && { secrets };
     },

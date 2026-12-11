@@ -78,9 +78,9 @@ export async function principalFromKey(key, { store, log = console.error }) {
           provider,
         ),
       // The token cache of a saved key (not the platform key, which has no row to hang one on).
-      tokens: (id) =>
-        id && id !== 'platform'
-          ? tokenCache(store, key.workspace_id, id)
+      tokens: (id, version) =>
+        id && id !== 'platform' && version !== undefined
+          ? tokenCache(store, key.workspace_id, id, version)
           : undefined,
       // Which saved key a call would use, without decrypting it: a write members approve pins it (#77).
       ref: (provider, name) =>
