@@ -1,0 +1,246 @@
+// Read-only 공공데이터포털 (data.go.kr) tools on the workspace's own service key. One key works across APIs, but each API needs
+// its own usage approval (활용신청), so "not approved" is its own error code. The key goes only into the request URL, which is
+// never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
+const API = 'https://apis.data.go.kr/';
+const isObject = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const isInt = (value, min, max) =>
+  Number.isInteger(value) && value >= min && value <= max;
+const fail = (status, error) => ({ status, error, providerAttempts: 1 });
+
+// Each tool: its path, the data set it reads (returned as `source` for attribution), and the API's own query parameters.
+// `json`: the API takes resultType=json; otherwise it answers XML only.
+export const APIS = {
+  'datagokr.search_companies': {
+    path: '1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2',
+    source: '금융위원회_기업기본정보 (data.go.kr 15043184)',
+    json: true,
+    maxPageSize: 100,
+  },
+  'datagokr.list_apartment_trades': {
+    path: '1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade',
+    source: '국토교통부_아파트 매매 실거래가 자료 (data.go.kr 15126469)',
+    json: false,
+    // shortcut: the API page states no numOfRows limit; 1000 is a guess, raise it once confirmed on a live key.
+    maxPageSize: 1000,
+  },
+};
+
+const thisMonthInKorea = () =>
+  new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+
+// Validates a datagokr tool call's input. Returns the API's query parameters (without the key and paging names), or null.
+export function parseDatagokrInput(toolId, input, month = thisMonthInKorea()) {
+  const api = APIS[toolId];
+  if (!api || !isObject(input)) return null;
+  const { page = 1, page_size = 10, ...rest } = input;
+  if (!isInt(page, 1, 99999) || !isInt(page_size, 1, api.maxPageSize))
+    return null;
+  const paging = { pageNo: page, numOfRows: page_size };
+  if (toolId === 'datagokr.search_companies') {
+    const { crno, name, ...extra } = rest;
+    if (Object.keys(extra).length || (crno === undefined && name === undefined))
+      return null;
+    if (
+      crno !== undefined &&
+      !(typeof crno === 'string' && /^\d{13}$/.test(crno))
+    )
+      return null;
+    if (
+      name !== undefined &&
+      !(typeof name === 'string' && name.trim() && name.length <= 100)
+    )
+      return null;
+    return {
+      ...paging,
+      ...(crno !== undefined ? { crno } : {}),
+      ...(name !== undefined ? { corpNm: name.trim() } : {}),
+    };
+  }
+  const { region_code, deal_month, ...extra } = rest;
+  if (Object.keys(extra).length) return null;
+  if (!(typeof region_code === 'string' && /^\d{5}$/.test(region_code)))
+    return null;
+  // Published from January 2006; a month after this one has no contracts yet.
+  if (
+    !(
+      typeof deal_month === 'string' &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(deal_month)
+    ) ||
+    deal_month < '2006-01' ||
+    deal_month > month
+  )
+    return null;
+  return {
+    ...paging,
+    LAWD_CD: region_code,
+    DEAL_YMD: deal_month.replace('-', ''),
+  };
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unescape = (text) =>
+  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, name) =>
+    name[0] === '#'
+      ? String.fromCodePoint(
+          name[1].toLowerCase() === 'x'
+            ? parseInt(name.slice(2), 16)
+            : Number(name.slice(1)),
+        )
+      : (ENTITIES[name] ?? match),
+  );
+const CDATA = /<!\[CDATA\[([\s\S]*?)\]\]>|[^<]+/g;
+const LEAF =
+  /<([A-Za-z_][\w.-]*)\s*>((?:[^<]|<!\[CDATA\[[\s\S]*?\]\]>)*)<\/\1>|<([A-Za-z_][\w.-]*)\s*\/>/g;
+// Flat elements (<name>text</name> or <name/>) of an XML fragment as an object of strings. CDATA text is taken verbatim.
+const leaves = (xml) =>
+  Object.fromEntries(
+    [...xml.matchAll(LEAF)].map(([, name, text, empty]) =>
+      empty
+        ? [empty, '']
+        : [
+            name,
+            text
+              .replace(CDATA, (part, cdata) => cdata ?? unescape(part))
+              .trim(),
+          ],
+    ),
+  );
+
+// data.go.kr's XML: the API's own <response><header>…<body><items><item>, or the gateway's <OpenAPI_ServiceResponse> error.
+// Not a general XML parser (no DOMParser in the Worker): it reads only these flat shapes, and returns null for anything else.
+// shortcut: an <item> with nested elements is treated as malformed; switch to a real parser if a chosen API needs them.
+export function parseXml(xml) {
+  const gateway =
+    /<OpenAPI_ServiceResponse>([\s\S]*)<\/OpenAPI_ServiceResponse>/.exec(xml);
+  if (gateway) {
+    const header = leaves(gateway[1]);
+    return header.returnReasonCode ? { code: header.returnReasonCode } : null;
+  }
+  const response = /<response>([\s\S]*)<\/response>/.exec(xml);
+  const header = response && /<header>([\s\S]*)<\/header>/.exec(response[1]);
+  if (!header) return null;
+  const { resultCode } = leaves(header[1]);
+  if (!resultCode) return null;
+  const body = /<body>([\s\S]*)<\/body>/.exec(response[1])?.[1];
+  // Success always carries a body; other codes may not.
+  if (body === undefined && Number(resultCode) === 0) return null;
+  const raw = [...(body ?? '').matchAll(/<item>([\s\S]*?)<\/item>/g)];
+  // An unclosed <item>, or one with nested elements, is malformed.
+  if (
+    raw.length !== (body ?? '').split('<item>').length - 1 ||
+    raw.some(([, item]) => item.replace(LEAF, '').includes('<'))
+  )
+    return null;
+  const items = raw.map(([, item]) => leaves(item));
+  const outside = leaves((body ?? '').replace(/<items>[\s\S]*<\/items>/, ''));
+  return {
+    code: resultCode,
+    body: {
+      totalCount: outside.totalCount,
+      pageNo: outside.pageNo,
+      numOfRows: outside.numOfRows,
+      items,
+    },
+  };
+}
+
+// data.go.kr's JSON: { response: { header: { resultCode }, body: { items: { item: [...] | {...} } | '' } } }.
+function parseJson(text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const response = isObject(value) ? value.response : null;
+  const code = response?.header?.resultCode;
+  if (
+    !isObject(response) ||
+    (typeof code !== 'string' && typeof code !== 'number')
+  )
+    return null;
+  const body = isObject(response.body) ? response.body : {};
+  const item = isObject(body.items) ? body.items.item : undefined;
+  const items = item === undefined ? [] : [item].flat();
+  if (!items.every(isObject)) return null;
+  return { code: String(code), body: { ...body, items } };
+}
+
+const number = (value) => {
+  const parsed = Number(value);
+  return value === '' || value == null || !Number.isInteger(parsed)
+    ? null
+    : parsed;
+};
+
+// Result codes: 00 (or 000) is success and 03 no data, an empty page. The rest are data.go.kr's common codes: 20 access denied,
+// 30 key not registered for this API, 31 approval expired and 32 unregistered IP mean the key is not approved for this API;
+// 22 is the daily quota. Any other code is a provider error.
+const NOT_APPROVED = ['20', '30', '31', '32'];
+
+// `params` come from parseDatagokrInput. data.go.kr reports errors in the body, also with HTTP 200.
+export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
+  const api = APIS[toolId];
+  const url = new URL(api.path, API);
+  // URLSearchParams encodes the key exactly once, which is what data.go.kr expects of the decoded key. A pasted
+  // URL-encoded key (it has %XX; a decoded key never does) is decoded first, since encoding it again fails with code 30.
+  let key = secrets.serviceKey;
+  if (key.includes('%'))
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      /* not valid percent-encoding: send as entered */
+    }
+  url.searchParams.set('serviceKey', key);
+  for (const [name, value] of Object.entries(params))
+    url.searchParams.set(name, String(value));
+  if (api.json) url.searchParams.set('resultType', 'json');
+  let text;
+  try {
+    const response = await fetcher(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    // shortcut: data.go.kr's newer gateway answers some key and quota errors with a bare HTTP status (seen in community clients,
+    // not in the API pages); 401/403 are read as "not approved" and 429 as the quota.
+    if (response.status === 401 || response.status === 403)
+      return fail(403, 'provider_key_not_approved');
+    if (response.status === 429) return fail(429, 'provider_rate_limited');
+    if (!response.ok) return fail(502, 'provider_error');
+    text = await response.text();
+  } catch {
+    return fail(502, 'provider_unavailable');
+  }
+  // Gateway errors are XML even when JSON was asked for.
+  let parsed;
+  try {
+    parsed = text.trimStart().startsWith('<')
+      ? parseXml(text)
+      : parseJson(text);
+  } catch {
+    parsed = null; // e.g. an out-of-range numeric entity
+  }
+  if (!parsed) return fail(502, 'provider_error');
+  const code = /^\d+$/.test(parsed.code)
+    ? String(Number(parsed.code))
+    : parsed.code;
+  if (NOT_APPROVED.includes(code))
+    return fail(403, 'provider_key_not_approved');
+  if (code === '22') return fail(429, 'provider_rate_limited');
+  if (code !== '0' && code !== '3') return fail(502, 'provider_error');
+  // A gateway reply has no body: its no-data code 03 is an empty page too.
+  const { body = { items: [] } } = parsed;
+  const items = code === '3' ? [] : body.items;
+  return {
+    status: 200,
+    data: {
+      total_count: number(body.totalCount) ?? items.length,
+      page: number(body.pageNo) ?? params.pageNo,
+      page_size: number(body.numOfRows) ?? params.numOfRows,
+      items,
+      source: api.source,
+    },
+    providerAttempts: 1,
+  };
+}

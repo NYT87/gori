@@ -21,6 +21,7 @@ const post = (body, headers = {}, method = 'POST') =>
 const ALL = new Set([
   'kakao_search',
   'dart',
+  'datagokr',
   'gmail',
   'youtube',
   'instagram',
@@ -214,6 +215,8 @@ test('tools/list returns every catalog tool in one page', async () => {
       'dart_get_treasury_stock',
       'dart_get_major_holdings',
       'dart_get_insider_holdings',
+      'datagokr_search_companies',
+      'datagokr_list_apartment_trades',
       'gmail_search_messages',
       'gmail_get_message',
       'gmail_send_email',
@@ -1004,6 +1007,13 @@ test('idempotency errors and write-tool provider errors have their texts', () =>
       { provider: 'acme', access: 'read' },
     ),
     /^provider_rate_limited: .*Retry later/,
+  );
+  assert.match(
+    toolErrorText(
+      { error: 'provider_key_not_approved', status: 403 },
+      { provider: 'datagokr', access: 'read' },
+    ),
+    /^provider_key_not_approved: the saved datagokr key is not approved .*Do not retry/,
   );
 });
 test('a built-in write tool lists idempotency_key as required', () => {

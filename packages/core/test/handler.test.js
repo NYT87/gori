@@ -96,6 +96,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
   assert.deepEqual(Object.keys(integrations), [
     'kakao_search',
     'dart',
+    'datagokr',
     'gmail',
     'youtube',
     'instagram',

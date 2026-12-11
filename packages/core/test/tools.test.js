@@ -213,6 +213,8 @@ test('every catalog tool has an English title and summary', async () => {
       'OpenDART treasury stock',
       'OpenDART large holdings',
       'OpenDART insider holdings',
+      'data.go.kr company outline',
+      'data.go.kr apartment sale prices',
       'Gmail message search',
       'Gmail message',
       'Gmail send email',
@@ -381,6 +383,32 @@ test("dart without credentials returns the resolver's missing response", async (
   assert.deepEqual(
     await executeTool('dart.get_company', { corp_code: '00126380' }, none),
     { status: 503, error: 'provider_not_configured', providerAttempts: 0 },
+  );
+});
+
+test("datagokr tools run with the workspace's service key, and need one", async () => {
+  let seen;
+  const result = await executeTool(
+    'datagokr.list_apartment_trades',
+    { region_code: '11110', deal_month: '2024-01' },
+    resolver({ datagokr: { serviceKey: 'K' } }),
+    async (url) => {
+      seen = new URL(url);
+      return new Response(
+        '<response><header><resultCode>000</resultCode></header><body><items></items></body></response>',
+      );
+    },
+  );
+  assert.equal(result.status, 200);
+  assert.equal(seen.searchParams.get('serviceKey'), 'K');
+  assert.deepEqual(providers.datagokr.fields, ['serviceKey']);
+  assert.deepEqual(
+    await executeTool('datagokr.search_companies', { name: '삼성전자' }, none),
+    { status: 503, error: 'provider_not_configured', providerAttempts: 0 },
+  );
+  assert.equal(
+    (await executeTool('datagokr.search_companies', {}, none)).status,
+    400,
   );
 });
 

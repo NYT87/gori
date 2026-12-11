@@ -56,6 +56,7 @@ test('the built-in list installs the catalog core reads', () => {
   assert.deepEqual(Object.keys(integrations), [
     'kakao_search',
     'dart',
+    'datagokr',
     'gmail',
     'youtube',
     'instagram',
@@ -78,9 +79,11 @@ test('the built-in list installs the catalog core reads', () => {
   assert.deepEqual(providers, {
     kakao_search: { fields: ['restApiKey'] },
     dart: { fields: ['apiKey'] },
+    datagokr: { fields: ['serviceKey'] },
   });
   assert.deepEqual(RATE_PROVIDERS, [
     'dart',
+    'datagokr',
     'gmail',
     'instagram',
     'kakao',
@@ -364,6 +367,7 @@ test('the startup config sets each integration public or private: defaultAccess,
     publicIntegrations,
     [
       'dart',
+      'datagokr',
       'gmail',
       'instagram',
       'kakao',
