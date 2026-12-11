@@ -279,18 +279,67 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
 }
 
 /* Home */
+/* The README banner rebuilt in HTML (as on the Gori Cloud site), so it uses the active light or dark palette. */
 .home-hero .ds-container {
-  gap: 28px;
+  justify-items: center;
+  gap: 24px;
+  text-align: center;
 }
-.home-hero img {
-  display: block;
+.brand-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
   width: 100%;
-  height: auto;
-  border-radius: 12px;
+  margin-bottom: 16px;
+  padding: clamp(24px, 5vw, 64px);
+  background: var(--bg);
+  color: var(--fg);
   border: 1px solid var(--border);
+  border-radius: 12px;
+  text-align: left;
+}
+.brand-banner .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 30px;
+}
+.brand-banner .wordmark .ko {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.home-hero h1.banner-title {
+  max-width: none;
+  margin-block: 14px;
+  font-size: clamp(22px, 4vw, 50px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+.banner-ko {
+  color: var(--fg-muted);
+  font-size: clamp(14px, 2vw, 24px);
+}
+.brand-banner svg {
+  width: clamp(80px, 17vw, 200px);
+  flex-shrink: 0;
+}
+@media (max-width: 480px) {
+  .brand-banner {
+    gap: 16px;
+    padding: 20px;
+  }
+  .brand-banner svg {
+    width: 64px;
+  }
 }
 .home-hero .lede {
   max-width: 62ch;
+}
+.home-hero .ctas {
+  justify-content: center;
 }
 .cloud-note {
   color: var(--fg-muted);

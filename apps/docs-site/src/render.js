@@ -244,9 +244,9 @@ export function overviewPage(docs) {
 
 /** Home page: the banner, what self-hosting means, and where to go next. */
 export function homePage() {
-  const body = `<section class="page-hero home-hero" aria-label="Gori">
+  const body = `<section class="page-hero home-hero">
   <div class="ds-container">
-    <img src="assets/banner.png" width="1280" height="320" alt="Gori 고리: Korean services. Connected to your agents. AI 에이전트를 현실 세계와 잇는 고리.">
+    <div class="brand-banner"><div><div class="wordmark">Gori <span class="ko" lang="ko">고리</span></div><h1 class="banner-title">Korean services.<br>Connected to your agents.</h1><p class="banner-ko" lang="ko">AI 에이전트를 현실 세계와 잇는 고리.</p></div><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="none" stroke="var(--fg)" stroke-width="4" stroke-linecap="round" stroke-dasharray="250.81767632271192 301.59289474462014" transform="rotate(-14.695773755934905 50 50)"/><circle cx="50" cy="50" r="48" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-dasharray="33.17521842190821 301.59289474462014" transform="rotate(-64.8 50 50)"/></svg></div>
     <p class="lede">Gori is self-hosted. Deploy it on your own Cloudflare account or with Docker, and your API keys, provider credentials and call records stay on infrastructure you control.</p>
     <div class="ctas">
       <a class="ds-btn ds-btn--primary ds-btn--lg" href="deployment.html">Deploy it yourself</a>

@@ -129,7 +129,14 @@ test('layout: header links Home, Documentation, Integrations, Gori Cloud and mar
 
 test('homePage: banner hero, self-hosted copy, and a link to Gori Cloud', () => {
   const { body } = homePage();
-  assert.match(body, /<img[^>]+src="assets\/banner.png"[^>]+alt="Gori 고리/);
+  // The banner is HTML in the theme's colours, so it follows light and dark.
+  assert.match(body, /class="brand-banner"/);
+  assert.match(
+    body,
+    /<h1 class="banner-title">Korean services\.<br>Connected to your agents\.<\/h1>/,
+  );
+  assert.match(body, /stroke="var\(--accent\)"/);
+  assert.doesNotMatch(body, /<img/);
   assert.match(body, /self-hosted/i);
   assert.match(body, /href="deployment.html"/);
   assert.match(body, /href="integrations\/index.html"/);
@@ -263,7 +270,6 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
       'integrations/index.html',
     ].sort(),
   );
-  await readFile(join(out, 'assets/banner.png'));
   assert.ok(!pages.includes('brand-guidelines.html'));
 
   for (const page of pages) {

@@ -185,10 +185,6 @@ export async function build(outDir = join(siteRoot, '_site')) {
     join(siteRoot, '../dashboard/public/favicon.svg'),
     join(outDir, 'assets/favicon.svg'),
   );
-  await copyFile(
-    resolve(docsDir, 'assets/banners/readme-banner.png'),
-    join(outDir, 'assets/banner.png'),
-  );
   await writeFile(join(outDir, '.nojekyll'), '');
   return { outDir, pages: written };
 }
