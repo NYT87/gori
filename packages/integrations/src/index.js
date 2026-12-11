@@ -13,6 +13,7 @@ import youtube from './youtube/index.js';
 import instagram from './instagram/index.js';
 import kakao from './kakao/index.js';
 import naver from './naver/index.js';
+import cafe24 from './cafe24/index.js';
 import solapi from './solapi/index.js';
 
 const all = [
@@ -29,6 +30,7 @@ const all = [
   instagram,
   kakao,
   naver,
+  cafe24,
   solapi,
 ];
 // Core's BUILT_IN mark (catalog.js): lets these declare internal features such as triggers.
@@ -48,6 +50,7 @@ export {
   instagram,
   kakao,
   naver,
+  cafe24,
   solapi,
 };
 export default all;

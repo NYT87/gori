@@ -107,6 +107,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'instagram',
     'kakao',
     'naver',
+    'cafe24',
     'solapi',
   ]);
   assert.deepEqual(integrations.youtube.name, { en: 'YouTube', ko: '유튜브' });

@@ -305,6 +305,9 @@ export default {
   'connections.connect.label.custom_hint':
     '사용자 지정 MCP 서버는 누구의 계정인지 알려 주지 않으므로 필수입니다. 에이전트는 이 이름으로 계정을 고릅니다.',
   'connections.connect.label.missing': '이 연결의 이름을 입력하세요.',
+  'connections.connect.shop.hint':
+    '이 연결의 쇼핑몰입니다. Gori가 로그인하는 주소에 쓰이므로 정확히 입력하세요.',
+  'connections.connect.shop.missing': '쇼핑몰 ID를 입력하세요.',
   'connections.connect.go': '연결',
   'connections.permissions.title': '권한 선택',
   'connections.permissions.lead': '에이전트가 이 {name} 계정으로 할 수 있는 일',

@@ -30,6 +30,32 @@ Built-in integrations live in `packages/integrations`. Anyone can publish anothe
   keyless integration that fronts a remote MCP server can call it with `callRemoteTool` from `@gorihq/core/mcp-client` (the client
   custom MCP servers use) and ship a static snapshot of the server's tools, so the catalog never depends on the network.
 
+## A provider whose URLs depend on one value
+
+Most OAuth providers have fixed URLs. Cafe24's are per shop (`https://{mall_id}.cafe24api.com/api/v2/oauth/token`), so the person's
+shop id must be known before the redirect. An `oauth` provider can declare it:
+
+```js
+oauth: {
+  authUrl: 'https://{shop}.cafe24api.com/api/v2/oauth/authorize',
+  tokenUrl: 'https://{shop}.cafe24api.com/api/v2/oauth/token',
+  style: 'cafe24',
+  shop: { pattern: '^[a-z0-9]{2,30}$', label: { en: 'Cafe24 mall ID', ko: '카페24 쇼핑몰 ID' } },
+  // ...
+}
+```
+
+- A provider with a `shop` must use `style: 'cafe24'`; startup refuses any other style, because the account (the shop) is read from the token answer by that style. The style also marks the refresh token as rotating: a caller whose refresh is refused waits a second and uses the tokens a concurrent caller saved before marking the connection as needing reconnecting.
+- `{shop}` may appear only as the first label of the host of `authUrl` and `tokenUrl`, and `shop.pattern` must be an anchored regular
+  expression; startup refuses anything else. A provider with a `shop` takes no `revokeUrl` or `userinfoUrl` (they are fixed URLs).
+- `POST /v1/connections/start` then needs `shop` (and refuses it for any other provider). Core accepts it only as a DNS label of
+  lower-case letters, digits and hyphens (never a dot) that also matches `pattern`, so it cannot leave the provider's domain.
+- The shop rides in the OAuth `state` (`<random>.<shop>`, stored only as a hash) from the redirect to the callback, so no storage
+  column is added. The connection's account (`account_ref`) is the shop, which the token response must name (the built-in `cafe24` style
+  reads `mall_id`); a refresh and every tool call build the host from it.
+- `run` receives it as `account` next to `token`. Build the host from it and check it again; never trust it as a URL.
+- A shop provider cannot verify an approval sign-in (it would need the shop in that flow), so give it read tools or leave approval off.
+
 ## Contract versions
 
 `CONTRACT` (exported by `@gorihq/core/catalog` and by the kit) is the major version of the integration contract the installed

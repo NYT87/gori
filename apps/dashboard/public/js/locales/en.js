@@ -304,6 +304,9 @@ export default {
   'connections.connect.label.custom_hint':
     'Required for a custom MCP server: it does not say whose account it is. Agents use this name to choose the account.',
   'connections.connect.label.missing': 'Enter a name for this connection.',
+  'connections.connect.shop.hint':
+    'The shop this connection is for. It is part of the address Gori signs in at, so check it carefully.',
+  'connections.connect.shop.missing': 'Enter the shop ID.',
   'connections.connect.go': 'Connect',
   'connections.permissions.title': 'Choose permissions',
   'connections.permissions.lead': 'What agents may do with this {name} account',

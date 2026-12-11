@@ -103,6 +103,7 @@ export function createConnectionResolver({
           provider,
           oauthApp: connection.oauth_app,
           oauthClientId: connection.oauth_client_id,
+          shop: connection.account_ref,
         });
         if (found.missing) return refuse(409, 'provider_disabled');
         if (found.changed) {

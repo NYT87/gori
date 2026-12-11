@@ -6,16 +6,18 @@
 // - `name`, `description` (what it does, the header of its workspace page) and `hint` (a setup note on the operator's page of an
 //   own_key_only integration) are { en, ko } texts the dashboards show; they never name a secret.
 // - `oauth` is an OAuth provider as data: { id?, title, authUrl, tokenUrl, userinfoUrl?, revokeUrl?, allowedScopes, baseScopes?,
-//   scopeSeparator?, pkce?, style?, authParams?, reauthParams?, approvalParams?, name?, hint? }. `name` ({ en, ko }) is the provider as
+//   scopeSeparator?, pkce?, style?, tokenAuthMethod?, shop?, authParams?, reauthParams?, approvalParams?, name?, hint? }. `name` ({ en, ko }) is the provider as
 //   the dashboards and approval pages name it, by default the integration's name (Google's names the shared app); `hint` ({ en, ko })
 //   is a note on its OAuth app form (Naver: where its profile items are chosen). `style` names one of the variations oauth/flow.js
-//   handles (omitted: standard OIDC). Its `id` defaults to the integration's; integrations that share a provider (Gmail and YouTube
+//   handles (omitted: standard OIDC). `shop` ({ pattern, label }) is for a provider whose URLs depend on one value the person enters
+//   before sign-in (Cafe24's mall id): `{shop}` is the first host label of authUrl and tokenUrl, `pattern` an anchored regular expression
+//   the value must match, `label` ({ en, ko }) what it is called. Its connection's account is the shop, and `run` is given it as `account`. Its `id` defaults to the integration's; integrations that share a provider (Gmail and YouTube
 //   use Google's accounts and app) pass the same object, with its own `id`.
 // - `credentials` lists the secret fields of a key: a field's name, or { name, label?, hint? } with { en, ko } texts the key forms
 //   show (the label, by default the name, and where to find the value), for example ['apiKey'].
 // - A tool is { id: '<integration id>.<action>', access: 'read' | 'write', approval? ('required' | 'none', writes only), destructive?,
 //   title, summary, description, scope? (oauth only: a scope or an array of them), input (object schema, without `connection`),
-//   output (object schema), parse(input) -> validated input | null, run({ input, token | secrets, fetch }) -> { status, data | error, providerAttempts } }.
+//   output (object schema), parse(input) -> validated input | null, run({ input, token | secrets, account?, fetch }) -> { status, data | error, providerAttempts } }.
 //   Core adds the optional `connection` input, splits it off before `parse`, and hands `run` only the resolved connection's access
 //   token (oauth) or saved key's secrets (key kinds) and a fetch. A keyless integration (a public service that needs no key or
 //   account) takes neither `credentials` nor `oauth`; its tools get no `connection` input and `run` gets only `{ input, fetch }`.
@@ -97,7 +99,7 @@ const ID = /^[a-z][a-z0-9_]*$/;
 const KINDS = ['oauth', 'platform_key', 'own_key_only', 'keyless'];
 const ACCESS = ['public', 'private'];
 // The variations oauth/flow.js and oauth/targets.js handle besides standard OIDC.
-const STYLES = ['instagram', 'kakao', 'naver'];
+const STYLES = ['instagram', 'kakao', 'naver', 'cafe24'];
 const CONNECTION = { type: 'string', minLength: 1, maxLength: 100 };
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -140,8 +142,63 @@ function checkOAuth(where, oauth) {
     'oauth.id must be lower-case letters, digits and _',
   );
   check(isText(oauth.title), where, 'oauth.title is required');
+  // A `{shop}` URL (oauth.shop) takes the shop as the first label of its host and nowhere else.
+  const shopUrl = (url) =>
+    oauth.shop
+      ? typeof url === 'string' &&
+        /^https:\/\/\{shop\}\.[a-z0-9.-]+\//.test(url)
+        ? url.replace('{shop}', 'x')
+        : null
+      : url;
   for (const field of ['authUrl', 'tokenUrl'])
-    check(isHttps(oauth[field]), where, `oauth.${field} must be an https URL`);
+    check(
+      isHttps(shopUrl(oauth[field])) &&
+        (!oauth.shop || !shopUrl(oauth[field]).includes('{')),
+      where,
+      oauth.shop
+        ? `oauth.${field} must be an https URL whose host starts with {shop}.`
+        : `oauth.${field} must be an https URL`,
+    );
+  if (oauth.shop !== undefined) {
+    check(
+      isObject(oauth.shop) && isNames(oauth.shop.label),
+      where,
+      'oauth.shop needs a pattern and a label with en and ko',
+    );
+    let valid = false;
+    try {
+      valid =
+        typeof oauth.shop.pattern === 'string' &&
+        oauth.shop.pattern.startsWith('^') &&
+        oauth.shop.pattern.endsWith('$') &&
+        Boolean(new RegExp(oauth.shop.pattern));
+    } catch {
+      /* not a pattern */
+    }
+    check(
+      valid,
+      where,
+      'oauth.shop.pattern must be an anchored regular expression',
+    );
+    check(
+      oauth.style === 'cafe24',
+      where,
+      "oauth.shop needs style 'cafe24': the account comes from the token answer",
+    );
+    check(
+      !oauth.revokeUrl && !oauth.userinfoUrl,
+      where,
+      'oauth.shop takes no revokeUrl or userinfoUrl',
+    );
+  }
+  check(
+    oauth.tokenAuthMethod === undefined ||
+      ['client_secret_post', 'client_secret_basic'].includes(
+        oauth.tokenAuthMethod,
+      ),
+    where,
+    'oauth.tokenAuthMethod must be client_secret_post or client_secret_basic',
+  );
   for (const field of ['userinfoUrl', 'revokeUrl'])
     check(
       oauth[field] === undefined || isHttps(oauth[field]),
@@ -387,6 +444,7 @@ function buildCatalog(config) {
         info.oauth_providers[provider] = {
           name: config.name,
           reauth: Boolean(oauth.reauthParams),
+          ...(oauth.shop ? { shop: { label: oauth.shop.label } } : {}),
           ...(oauth.hint ? { hint: oauth.hint } : {}),
         };
       }

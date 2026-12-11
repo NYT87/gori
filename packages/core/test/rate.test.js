@@ -12,6 +12,7 @@ import { checkRateLimitConfig } from '../src/config.js';
 
 test('the providers come from the catalog and the default is 60', () => {
   assert.deepEqual(RATE_PROVIDERS, [
+    'cafe24',
     'dart',
     'datagokr',
     'ecos',
@@ -32,6 +33,7 @@ test('the providers come from the catalog and the default is 60', () => {
 
 test('parseRateLimits defaults to 60 and applies overrides', () => {
   assert.deepEqual(parseRateLimits(undefined), {
+    cafe24: 60,
     dart: 60,
     datagokr: 60,
     ecos: 60,
@@ -48,6 +50,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     youtube: 60,
   });
   assert.deepEqual(parseRateLimits(''), {
+    cafe24: 60,
     dart: 60,
     datagokr: 60,
     ecos: 60,
@@ -64,6 +67,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     youtube: 60,
   });
   assert.deepEqual(parseRateLimits('dart:30,gmail:0'), {
+    cafe24: 60,
     dart: 30,
     datagokr: 60,
     ecos: 60,
@@ -95,6 +99,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
 
 test('parseRateLimits tolerates spaces and rejects unknown names', () => {
   assert.deepEqual(parseRateLimits(' dart:30 , ,kakao_search:10'), {
+    cafe24: 60,
     dart: 30,
     datagokr: 60,
     ecos: 60,
@@ -147,7 +152,7 @@ test('checkRateLimitConfig names the variable, never the value', () => {
     () => checkRateLimitConfig({ GORI_RATE_LIMITS: 'secretish:9' }),
     (error) =>
       error.message ===
-        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: dart, datagokr, ecos, gmail, instagram, kakao, kakao_search, kis, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
+        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: cafe24, dart, datagokr, ecos, gmail, instagram, kakao, kakao_search, kis, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
       !error.message.includes('secretish'),
   );
 });

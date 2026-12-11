@@ -28,3 +28,16 @@ export function parseScopes(provider, scopes) {
   }
   return [...new Set([...baseScopesOf(provider), ...scopes])];
 }
+
+// A provider's `shop` (catalog.js): the value that becomes the first label of its hosts. Returns the value when it is a DNS label of
+// lower-case letters, digits and hyphens (never a dot, so it cannot leave the provider's domain) that also matches the integration's
+// pattern; null otherwise, and for a provider with no shop.
+export function shopOf(provider, value) {
+  const { shop } = oauthProviders[provider] ?? {};
+  return shop &&
+    typeof value === 'string' &&
+    /^[a-z0-9][a-z0-9-]{0,62}$/.test(value) &&
+    new RegExp(shop.pattern).test(value)
+    ? value
+    : null;
+}

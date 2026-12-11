@@ -529,22 +529,29 @@ function connectionsSection(
       ? () =>
           openConnectNamed(ctx, (label) => start({ provider: entry.id, label }))
       : null;
+  // A shop provider (Cafe24) asks for its shop id first; the catalog names it.
+  const shopField = oauthProviderOf(ctx, entry.id)?.shop;
   const connect = (app, button) => {
-    const allowed = allowedBy(app);
-    if (allowed.length < 2)
-      return start({ provider: entry.id, oauth_app: app }, button);
-    openPermissions(ctx, {
-      integration: entry.id,
-      allowed,
-      held: allowed,
-      tools,
-      onSave: (scopes) =>
-        startConnection(ctx, workspace, {
-          provider: entry.id,
-          scopes,
-          oauth_app: app,
-        }),
-    });
+    const go = (shop) => {
+      const extra = shop ? { shop } : {};
+      const allowed = allowedBy(app);
+      if (allowed.length < 2)
+        return start({ provider: entry.id, oauth_app: app, ...extra }, button);
+      openPermissions(ctx, {
+        integration: entry.id,
+        allowed,
+        held: allowed,
+        tools,
+        onSave: (scopes) =>
+          startConnection(ctx, workspace, {
+            provider: entry.id,
+            scopes,
+            oauth_app: app,
+            ...extra,
+          }),
+      });
+    };
+    return shopField ? openConnectNamed(ctx, go, shopField) : go();
   };
   // Narrowing is a PATCH; ticking a permission the connection lacks signs in again with the ticked list.
   const editPermissions = (connection) => {
@@ -650,6 +657,7 @@ function connectionsSection(
                   );
                   return start({
                     provider: entry.id,
+                    ...(shopField ? { shop: connection.account_ref } : {}),
                     ...(connection.user_id === ''
                       ? { connection_id: connection.id }
                       : {}),

@@ -1,6 +1,6 @@
 import { OAuthError } from './errors.js';
 import { recordedTarget } from './targets.js';
-import { baseScopesOf } from './providers.js';
+import { baseScopesOf, oauthProviders } from './providers.js';
 import {
   authorizeUrlOf,
   redirectUri,
@@ -30,6 +30,11 @@ export async function startVerification({
     throw new OAuthError(
       'invalid_input',
       'The approval is for another connection',
+    );
+  if (oauthProviders[connection.provider]?.shop)
+    throw new OAuthError(
+      'invalid_input',
+      'This provider cannot verify an approval sign-in',
     );
   const redirect = redirectUri(env);
   if (!redirect)

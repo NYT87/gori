@@ -289,14 +289,15 @@ export function openRename(
   });
 }
 
-// A custom MCP server does not say whose account signs in, so its connections need a name before the flow starts.
-export function openConnectNamed(ctx, onName) {
+// A custom MCP server does not say whose account signs in, so its connections need a name before the flow starts. A shop provider
+// (Cafe24) needs its shop id the same way: `field` ({ label: { en, ko } } from the catalog) turns the dialog into that question.
+export function openConnectNamed(ctx, onName, field) {
   const { t } = ctx.i18n;
   const input = h('input', {
     class: 'ds-control',
     id: 'connection-new-label',
-    name: 'label',
-    maxlength: '100',
+    name: field ? 'shop' : 'label',
+    maxlength: field ? '63' : '100',
     autocomplete: 'off',
     required: true,
   });
@@ -309,7 +310,13 @@ export function openConnectNamed(ctx, onName) {
         event.preventDefault();
         const label = input.value.trim();
         if (!label) {
-          error.replaceChildren(t('connections.connect.label.missing'));
+          error.replaceChildren(
+            t(
+              field
+                ? 'connections.connect.shop.missing'
+                : 'connections.connect.label.missing',
+            ),
+          );
           return;
         }
         opened.close();
@@ -322,13 +329,19 @@ export function openConnectNamed(ctx, onName) {
       h(
         'label',
         { class: 'ds-field__label', for: input.id },
-        t('connections.connect.label.required'),
+        field
+          ? (field.label[ctx.i18n.lang] ?? field.label.en)
+          : t('connections.connect.label.required'),
       ),
       input,
       h(
         'p',
         { class: 'ds-field__hint' },
-        t('connections.connect.label.custom_hint'),
+        t(
+          field
+            ? 'connections.connect.shop.hint'
+            : 'connections.connect.label.custom_hint',
+        ),
       ),
     ),
     error,

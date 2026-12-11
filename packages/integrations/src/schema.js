@@ -22,8 +22,9 @@ export const accessOf = (write) =>
         ...(write === 'soft' ? { destructive: false } : {}),
       }
     : { access: 'read' };
-// Wraps a provider module's (toolId, input) parser and (toolId, input, token, fetch) runner as one tool's contract functions.
+// Wraps a provider module's (toolId, input) parser and (toolId, input, token, fetch, account) runner as one tool's contract functions.
 export const connected = (id, parse, run) => ({
   parse: (input) => parse(id, input)?.input ?? null,
-  run: ({ input, token, fetch }) => run(id, input, token, fetch),
+  run: ({ input, token, account, fetch }) =>
+    run(id, input, token, fetch, account),
 });
