@@ -910,6 +910,8 @@ test('listTools returns id, provider, title, summary, description and input sche
       'dart.get_insider_holdings',
       'datagokr.search_companies',
       'datagokr.list_apartment_trades',
+      'datagokr.list_holidays',
+      'datagokr.is_business_day',
       'nts.business_status',
       'nts.verify_business',
       'krx.list_tickers',
