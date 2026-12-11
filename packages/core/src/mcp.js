@@ -75,6 +75,7 @@ export async function handleMcp(
     getApproval,
     listConnections = async () => [],
     customTools = [],
+    ready = async () => undefined,
   },
 ) {
   if (request.method !== 'POST')
@@ -147,16 +148,18 @@ export async function handleMcp(
         id,
         result: {
           tools: [
-            ...visibleTools(principal?.scope, integrationsOf(principal)).map(
-              (tool) => ({
-                name: toMcpName(tool.id),
-                title: tool.title,
-                description: `${tool.summary} (${tool.description}) Gori tool ID: ${tool.id}`,
-                inputSchema: keyedSchema(tool),
-                outputSchema: tool.outputSchema,
-                annotations: annotationsOf(tool),
-              }),
-            ),
+            ...visibleTools(
+              principal?.scope,
+              integrationsOf(principal),
+              await ready(),
+            ).map((tool) => ({
+              name: toMcpName(tool.id),
+              title: tool.title,
+              description: `${tool.summary} (${tool.description}) Gori tool ID: ${tool.id}`,
+              inputSchema: keyedSchema(tool),
+              outputSchema: tool.outputSchema,
+              annotations: annotationsOf(tool),
+            })),
             ...customOf(principal, customTools).map((tool) => ({
               name: tool.id.replaceAll('.', '_'),
               title: tool.title,
