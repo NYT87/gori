@@ -1,3 +1,5 @@
+import { isDate } from '../schema.js';
+
 // Read-only OpenDART (전자공시) tools on the workspace's own API key. The key goes only into the request URL, which is
 // never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
 const API = 'https://opendart.fss.or.kr/api/';
@@ -66,19 +68,6 @@ const PATHS = {
     Object.entries(PERIODIC).map(([id, tool]) => [id, tool.path]),
   ),
 };
-
-// A real calendar date as 'YYYY-MM-DD', or false.
-function isDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
 
 // `date` minus three calendar months, clamped to the month's last day (2026-05-31 -> 2026-02-28).
 function threeMonthsBefore(date) {
