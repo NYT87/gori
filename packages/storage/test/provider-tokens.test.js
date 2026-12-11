@@ -407,14 +407,14 @@ for (const [name, open, options = {}] of adapters) {
           return ring.encrypt(plaintext, aad);
         },
       });
-      // The row replaced mid-rotation is read again and rotated with its new secrets.
+      // The row replaced mid-rotation is not overwritten and is reported, still under its old key.
       const result = await rotating.rotateCredentials();
-      assert.deepEqual(
-        [result.rotated, result.failed, result.skipped],
-        [1, [], []],
-      );
+      assert.equal(result.rotated, 0);
+      assert.deepEqual(result.failed, []);
+      assert.equal(result.skipped.length, 1);
+      assert.equal(result.skipped[0].key_id, 'k1');
       assert.equal(replaced, true);
-      assert.deepEqual(await rotating.resolveCredentials(w.id, 'kis'), {
+      assert.deepEqual(await store.resolveCredentials(w.id, 'kis'), {
         id: credential.id,
         version: 1,
         secrets: { appKey: 'new' },
@@ -423,101 +423,7 @@ for (const [name, open, options = {}] of adapters) {
   );
 
   test(
-    `${name}: rotation reports rows that keep changing under it instead of counting them as done`,
-    options,
-    async (t) => {
-      const k1 = generateKey();
-      const k2 = generateKey();
-      const { store, peer, reopen } = await open(
-        await parseKeyRing(`k1:${k1}`),
-        t,
-      );
-      const w = await store.createWorkspace('Acme');
-      const credential = await store.addProviderCredentials(
-        w.id,
-        'kis',
-        'Main',
-        { appKey: 'v0' },
-      );
-      const ring = await parseKeyRing(`k2:${k2},k1:${k1}`);
-      let n = 0;
-      const rotating = await reopen({
-        ...ring,
-        async encrypt(plaintext, aad) {
-          await peer.updateProviderCredentials(w.id, credential.id, {
-            secrets: { appKey: `v${++n}` },
-          });
-          return ring.encrypt(plaintext, aad);
-        },
-      });
-      const result = await rotating.rotateCredentials();
-      assert.equal(result.rotated, 0);
-      assert.deepEqual(
-        result.skipped.map(({ kind, workspace_id, key_id }) => [
-          kind,
-          workspace_id,
-          key_id,
-        ]),
-        [['credential', w.id, 'k1']],
-      );
-    },
-  );
-
-  test(
-    `${name}: dropping a refused token still works when rotation re-encrypts it meanwhile`,
-    options,
-    async (t) => {
-      const k1 = generateKey();
-      const k2 = generateKey();
-      const { store, reopen } = await open(await parseKeyRing(`k1:${k1}`), t);
-      const w = await store.createWorkspace('Acme');
-      const credential = await store.addProviderCredentials(
-        w.id,
-        'kis',
-        'Main',
-        { appKey: 'a' },
-      );
-      const { lease } = await store.claimProviderTokenIssue(
-        w.id,
-        credential.id,
-        0,
-        30000,
-      );
-      await store.saveProviderToken(
-        w.id,
-        credential.id,
-        0,
-        lease,
-        'tok',
-        SOON(),
-      );
-      const ring = await parseKeyRing(`k2:${k2},k1:${k1}`);
-      const rotator = await reopen(ring);
-      let rotated = false;
-      const dropper = await reopen({
-        ...ring,
-        async decrypt(...args) {
-          if (!rotated) {
-            rotated = true;
-            await rotator.rotateCredentials();
-          }
-          return ring.decrypt(...args);
-        },
-      });
-      assert.equal(
-        await dropper.dropProviderToken(w.id, credential.id, 0, 'tok'),
-        true,
-      );
-      assert.equal(rotated, true);
-      assert.equal(
-        await rotator.getProviderToken(w.id, credential.id, 0),
-        null,
-      );
-    },
-  );
-
-  test(
-    `${name}: deleting the workspace removes its tokens, and key rotation re-encrypts them`,
+    `${name}: key rotation drops cached tokens without reporting them, and deleting the workspace removes their rows`,
     options,
     async (t) => {
       const k1 = generateKey();
@@ -550,14 +456,20 @@ for (const [name, open, options = {}] of adapters) {
         SOON(),
       );
       const next = await reopen(await parseKeyRing(`k2:${k2},k1:${k1}`));
-      assert.deepEqual((await next.rotateCredentials()).failed, []);
+      const result = await next.rotateCredentials();
+      assert.deepEqual([result.failed, result.skipped], [[], []]);
       assert.deepEqual(
-        (await raw('SELECT key_id FROM provider_tokens')).map(
-          (row) => row.key_id,
+        (await raw('SELECT key_id, ciphertext FROM provider_tokens')).map(
+          (row) => [row.key_id, row.ciphertext],
         ),
-        ['k2'],
+        [[null, null]],
       );
-      assert.equal(await next.getProviderToken(w.id, credential.id, 0), 'tok');
+      assert.equal(await next.getProviderToken(w.id, credential.id, 0), null);
+      assert.ok(
+        (await next.claimProviderTokenIssue(w.id, credential.id, 0, 30000))
+          .lease,
+        'the next call issues a new token',
+      );
       await next.deleteWorkspace(w.id);
       assert.deepEqual(await raw('SELECT * FROM provider_tokens'), []);
     },

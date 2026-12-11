@@ -754,6 +754,46 @@ test('credential rotate names the kind of a row it cannot decrypt', async () => 
   assert.ok(!/workspace null/.test(lost.stderr));
 });
 
+test('credential rotate exits 1 for rows that changed while rotating, after naming rows it could not decrypt', async () => {
+  const env = baseEnv(undefined, 'rotate-skipped.sqlite');
+  const result = await run(['credential', 'rotate'], {
+    env,
+    openStore: async (e) => {
+      const store = await openStore(e);
+      store.rotateCredentials = async () => ({
+        rotated: 3,
+        failed: [
+          {
+            kind: 'credential',
+            workspace_id: 'w1',
+            provider: 'kis',
+            key_id: 'k0',
+          },
+        ],
+        skipped: [
+          {
+            kind: 'credential',
+            workspace_id: 'w1',
+            provider: 'kis',
+            key_id: 'k1',
+          },
+        ],
+      });
+      return store;
+    },
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /rotated 3/);
+  assert.match(
+    result.stderr,
+    /could not decrypt: workspace w1 provider kis key k0/,
+  );
+  assert.match(
+    result.stderr,
+    /1 row\(s\) changed while rotating and are still under an old key; run credential rotate again/,
+  );
+});
+
 test('key create takes --scope and --expires, and key list shows them', async () => {
   const env = baseEnv(undefined, 'scoped.sqlite');
   const id = idOf((await run(['workspace', 'create', 'Acme'], { env })).stdout);

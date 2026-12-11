@@ -465,21 +465,25 @@ async function main(argv, { env, stdin, out, openStore }) {
         const { rotated, failed, skipped } =
           await service.rotateCredentials(principal);
         out(`rotated ${rotated}`);
-        // Rows replaced while rotating, still under an old key after a second try: run it again before removing the old key.
-        if (skipped.length)
-          throw new UsageError(
-            `${skipped.length} row(s) changed while rotating and are still under an old key; run credential rotate again`,
-          );
-        if (!failed.length) return 0;
         const describe = (f) =>
           f.kind === 'oauth_provider'
             ? `oauth provider ${f.provider} key ${f.key_id}`
             : f.kind === 'connection'
               ? `workspace ${f.workspace_id} connection (${f.provider}) key ${f.key_id}`
               : `workspace ${f.workspace_id} provider ${f.provider} key ${f.key_id}`;
-        throw new UsageError(
-          `could not decrypt: ${failed.map(describe).join('; ')}`,
-        );
+        const problems = [
+          ...(failed.length
+            ? [`could not decrypt: ${failed.map(describe).join('; ')}`]
+            : []),
+          // Rows replaced while rotating stay under an old key: run it again before removing that key.
+          ...(skipped.length
+            ? [
+                `${skipped.length} row(s) changed while rotating and are still under an old key; run credential rotate again`,
+              ]
+            : []),
+        ];
+        if (problems.length) throw new UsageError(problems.join('; '));
+        return 0;
       }
       default:
         throw new UsageError(USAGE);

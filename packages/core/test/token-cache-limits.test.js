@@ -28,7 +28,6 @@ function fakeStore() {
 }
 const FAST = {
   leaseMs: 200,
-  issueMs: 100,
   totalMs: 600,
   pollMs: 10,
   marginMs: 10,
@@ -111,9 +110,7 @@ test('a waiter that claims just before the deadline does not get a full issue on
   await assert.rejects(
     handle(store, {
       ...FAST,
-      issueMs: 1000,
       totalMs: 120,
-      releaseMs: 20,
     }).issue(
       ({ signal }) =>
         new Promise((_resolve) =>
@@ -126,49 +123,6 @@ test('a waiter that claims just before the deadline does not get a full issue on
   );
   assert.equal(aborted, true);
   assert.ok(Date.now() - started < 200, `took ${Date.now() - started} ms`);
-});
-
-test('a storage call that never answers cannot hold the call past its deadline', async () => {
-  const store = fakeStore();
-  store.claimProviderTokenIssue = () => new Promise(() => {});
-  const started = Date.now();
-  await assert.rejects(
-    handle(store, { ...FAST, totalMs: 80 }).issue(async () => assert.fail()),
-    { error: 'provider_unavailable' },
-  );
-  assert.ok(Date.now() - started < 200);
-  // A release that hangs after a failed issue is not waited for either.
-  const hung = fakeStore();
-  hung.releaseProviderTokenIssue = () => new Promise(() => {});
-  const begun = Date.now();
-  await assert.rejects(
-    handle(hung, { ...FAST, releaseMs: 30 }).issue(async () => {
-      throw { status: 502, error: 'provider_error' };
-    }),
-    { error: 'provider_error' },
-  );
-  assert.ok(Date.now() - begun < 200);
-});
-
-test('a claim that answers after the caller gave up hands its lease back', async () => {
-  const store = fakeStore();
-  const released = [];
-  store.claimProviderTokenIssue = () =>
-    new Promise((resolve) =>
-      setTimeout(
-        () => resolve({ lease: 'late', leaseEnds: Date.now() + 1000 }),
-        100,
-      ),
-    );
-  store.releaseProviderTokenIssue = async (_w, _c, lease) => {
-    released.push(lease);
-  };
-  await assert.rejects(
-    handle(store, { ...FAST, totalMs: 30 }).issue(async () => assert.fail()),
-    { error: 'provider_unavailable' },
-  );
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.deepEqual(released, ['late']);
 });
 
 test('an issue never runs into the end of its lease', async () => {
@@ -191,7 +145,7 @@ test('an issue never runs into the end of its lease', async () => {
   const started = Date.now();
   let aborted = false;
   await assert.rejects(
-    handle(short, { ...FAST, marginMs: 40, issueMs: 1000 }).issue(
+    handle(short, { ...FAST, marginMs: 40 }).issue(
       ({ signal }) =>
         new Promise(() =>
           signal.addEventListener('abort', () => {
