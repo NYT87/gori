@@ -11,6 +11,7 @@ import {
   PUBLIC_DOCS,
   REPO,
   homePage,
+  integrationPage,
   integrationsPage,
   layout,
   overviewPage,
@@ -276,6 +277,7 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
       'docs.html',
       'index.html',
       'integrations/index.html',
+      ...integrations.map((i) => `integrations/${i.id}.html`),
     ].sort(),
   );
   assert.ok(!pages.includes('brand-guidelines.html'));
@@ -327,9 +329,9 @@ test('build: every relative link and anchor between published docs resolves', as
   const html = {};
   for (const page of pages) {
     html[page] = await readFile(join(out, page), 'utf8');
-    ids[page] = new Set(
-      [...html[page].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]),
-    );
+    const all = [...html[page].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+    ids[page] = new Set(all);
+    assert.equal(ids[page].size, all.length, `${page}: duplicate id`);
   }
   const broken = [];
   for (const page of pages.filter((p) => p !== '404.html')) {
@@ -355,4 +357,120 @@ test('build: the 404 page uses absolute /gori/ links', async (t) => {
   const html = await readFile(join(out, '404.html'), 'utf8');
   assert.match(html, /href="\/gori\/assets\/site\.css"/);
   assert.match(html, /href="\/gori\/"/);
+});
+
+test('rewriteDocLink: an integration setup guide is published as its page', () => {
+  assert.equal(
+    rewriteDocLink('integrations/kakao.md#running-it', 'configuration.md'),
+    'integrations/kakao.html#running-it',
+  );
+  assert.equal(
+    rewriteDocLink('../operations.md#triggers', 'integrations/dart.md'),
+    'operations.html#triggers',
+  );
+});
+
+const ACME = {
+  id: 'acme',
+  kind: 'own_key_only',
+  name: { en: 'Acme <b>', ko: '애크미' },
+  description: { en: 'Reads things.' },
+  credentials: [
+    'token',
+    {
+      name: 'apiKey',
+      label: { en: 'API key' },
+      hint: { en: 'From the console.' },
+    },
+  ],
+  tools: [
+    {
+      id: 'acme.read_x',
+      title: 'Read X',
+      summary: 'Reads one X.',
+      description: '엑스 조회',
+      access: 'read',
+      input: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The <id>.' },
+          kind: { enum: ['a', 'b'] },
+          tags: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['id'],
+      },
+    },
+    {
+      id: 'acme.send_y',
+      title: 'Send Y',
+      summary: 'Sends Y.',
+      access: 'write',
+      approval: 'required',
+      destructive: true,
+      scope: ['send', 'read'],
+      input: { type: 'object', properties: {} },
+    },
+  ],
+};
+
+test('integrationPage: every tool with its badges, inputs and MCP name', () => {
+  const { title, body } = integrationPage(ACME);
+  assert.equal(title, 'Acme <b>');
+  assert.match(body, /<h1>Acme &lt;b&gt; <span class="ko" lang="ko">애크미/);
+  assert.match(body, /<section class="tool" id="acme.read_x">/);
+  assert.match(body, /<code>acme_read_x<\/code>/);
+  assert.match(
+    body,
+    /<td><code>id<\/code><\/td><td>string<\/td><td>Yes<\/td><td>The &lt;id&gt;.<\/td>/,
+  );
+  assert.match(body, /<td>&quot;a&quot; \| &quot;b&quot;<\/td>/);
+  assert.match(body, /<td>array of string<\/td>/);
+  assert.match(body, /approval required/);
+  assert.match(body, /destructive/);
+  assert.match(body, /Needs <code>send<\/code>, <code>read<\/code>/);
+  assert.match(body, /No inputs\./);
+  assert.match(body, /href="#acme.send_y"/);
+});
+
+test('integrationPage: key fields from the code, then the guide one level down', () => {
+  const guide =
+    '# Setting up Acme\n\nGet a key at [the docs](../api.md#errors).\n\n## Running it\n\nFine.\n';
+  const { body } = integrationPage(ACME, guide, [
+    ACME,
+    { id: 'other', name: { en: 'Other' } },
+  ]);
+  assert.match(body, /<li><code>token<\/code><\/li>/);
+  assert.match(
+    body,
+    /<code>apiKey<\/code> — API key<br><span class="hint">From the console\./,
+  );
+  assert.doesNotMatch(body, /Setting up Acme/);
+  assert.match(body, /<h3 id="running-it">/);
+  assert.match(body, /href="\.\.\/api\.html#errors"/);
+  assert.match(body, /href="acme.html" aria-current="page"/);
+  assert.match(body, /href="other.html"/);
+  assert.match(body, /docs\/integrations\/acme\.md/);
+});
+
+test('integrationsPage: each card links to its page', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /<h2><a href="kakao_search.html">Kakao Search<\/a><\/h2>/);
+});
+
+test('every built-in integration has a setup guide', async () => {
+  const guides = await readdir(
+    new URL('../../../docs/integrations/', import.meta.url),
+  );
+  assert.deepEqual(
+    integrations.map((i) => `${i.id}.md`).filter((f) => !guides.includes(f)),
+    [],
+  );
+});
+
+test('integrationPage: a guide heading never takes the page ids', () => {
+  const guide = '# G\n\n## Tools\n\n## Setup\n\n## acme.read_x\n';
+  const { body } = integrationPage(ACME, guide);
+  const ids = [...body.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.match(body, /<h3 id="tools-1">/);
 });

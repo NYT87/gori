@@ -194,6 +194,16 @@ Calls work like any tool call, through `POST /v1/tools/{id}/execute` or MCP `too
 
 The URL must use `https` and name a public host: IP addresses and local names (`localhost`, `*.local`, `*.internal`, names without a dot) are refused. Hostnames that resolve to private addresses are not checked, so on a self-hosted Node deployment keep Gori's outbound network away from internal services. Local servers started by a command (stdio) are not supported.
 
+### Korean public MCP servers
+
+Public agencies run remote MCP servers of their own. When one needs no key, add it as a custom MCP server instead of waiting for a built-in integration: the agency maintains its tools, and Gori adds the workspace endpoint, quota and audit.
+
+| Server | URL | Authentication | Tools |
+| --- | --- | --- | --- |
+| 한국산업인력공단 (HRD Korea), [HRDK 데이터Talk](https://openapi.hrdkorea.or.kr/mcp.html) | `https://openapi.hrdkorea.or.kr/mcp` | `none` | About 45 read-only tools (`readOnlyHint`, so `read` in Gori): national qualification exams on Q-Net (schedules, fees, pass rates, test sites, public questions), overseas jobs on 월드잡플러스, NCS competency units, 과정평가형 and 일학습병행 qualifications, 대한민국명장, and EPS (EPS-TOPIK schedules and sites). |
+
+Check the agency's terms before relying on a server; HRD Korea's page states no usage limits or license.
+
 ## Triggers
 
 A [trigger](operations.md#triggers) watches a provider for an end user and sends each new item to the workspace [webhook](#webhooks) as a `trigger.fired` event (subscribe to it). The first is `dart.new_disclosures`: new OpenDART filings by up to 10 companies. Like the connection routes, these take the end user from `Gori-User-Id` (none means the workspace accounts), see only that user's instances, and need a workspace key; a key reaches the triggers of the integrations its scope allows a tool of.
