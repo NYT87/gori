@@ -123,6 +123,7 @@ test('listProviders returns ids and field names, never secrets', async () => {
   assert.deepEqual(providers, [
     { id: 'kakao_search', fields: ['restApiKey'] },
     { id: 'dart', fields: ['apiKey'] },
+    { id: 'datagokr', fields: ['serviceKey'] },
   ]);
 });
 
@@ -898,6 +899,8 @@ test('listTools returns id, provider, title, summary, description and input sche
       'dart.get_treasury_stock',
       'dart.get_major_holdings',
       'dart.get_insider_holdings',
+      'datagokr.search_companies',
+      'datagokr.list_apartment_trades',
       'gmail.search_messages',
       'gmail.get_message',
       'gmail.send_email',
@@ -989,6 +992,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
   const workspace = await service.getWorkspace(owner, 'a');
   assert.deepEqual(workspace.rate_limits, {
     dart: { limit: 0, used: 0, source: 'env' },
+    datagokr: { limit: 60, used: 0, source: 'builtin' },
     gmail: { limit: 60, used: 0, source: 'builtin' },
     kakao_search: { limit: 60, used: 3, source: 'builtin' },
     instagram: { limit: 60, used: 0, source: 'builtin' },

@@ -24,7 +24,7 @@ The one-time reformat is listed in `.git-blame-ignore-revs`. To skip it in `git 
 | Path | Package | Role |
 | --- | --- | --- |
 | `packages/core` | `@gorihq/core` | Portable request handler, the integration contract and catalog (`src/catalog.js`), OAuth styles, tool execution, custom MCP servers. Web APIs only. |
-| `packages/integrations` | `@gorihq/integrations` | The built-in integrations, one folder each (`kakao_search`, `dart`, `gmail`, `youtube`, `instagram`, `kakao`, `naver`): an `index.js` with the integration object and, where there is one, the provider calls in `api.js`. Web APIs only. |
+| `packages/integrations` | `@gorihq/integrations` | The built-in integrations, one folder each (`kakao_search`, `dart`, `datagokr`, `gmail`, `youtube`, `instagram`, `kakao`, `naver`): an `index.js` with the integration object and, where there is one, the provider calls in `api.js`. Web APIs only. |
 | `packages/integration-kit` | `@gorihq/integration-kit` | The kit for writing an integration in its own package: core's contract checks (`defineIntegration`, `checkIntegration`, `CONTRACT`), and for tests a recording `fakeFetch` and `checkWebOnly`. See [Writing an integration](integrations.md). |
 | `packages/storage` | `@gorihq/storage` | Store contract, migrations, SQLite, PostgreSQL, and D1 adapters. |
 | `apps/server` | `@gorihq/server` | Node HTTP adapter used by Docker. Opens storage, adds `/ready`, handles signals. |
