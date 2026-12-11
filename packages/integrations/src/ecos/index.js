@@ -21,7 +21,7 @@ const page = {
 };
 const table = {
   type: 'string',
-  pattern: '^[0-9A-Za-z_]{1,30}$',
+  pattern: '^[0-9A-Za-z_*]{1,30}$',
   description:
     'Statistic table code (통계표코드, STAT_CODE), e.g. 722Y001 for the base rate; find it with ecos.search_tables.',
 };
@@ -123,7 +123,7 @@ export default {
         items: {
           type: 'array',
           maxItems: 4,
-          items: { type: 'string', pattern: '^[0-9A-Za-z_]{1,30}$' },
+          items: { type: 'string', pattern: '^[0-9A-Za-z_*]{1,30}$' },
           description:
             'Item codes (up to four, in the table order) from list_items; omit for every item.',
         },

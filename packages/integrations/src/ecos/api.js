@@ -12,7 +12,7 @@ const isInt = (value, min, max) =>
 // shortcut: table and item codes are assumed to be letters, digits and underscores (722Y001, 0101000, 0000000620); widen if
 // a real code turns out to differ.
 const isCode = (value) =>
-  typeof value === 'string' && /^[0-9A-Za-z_]{1,30}$/.test(value);
+  typeof value === 'string' && /^[0-9A-Za-z_*]{1,30}$/.test(value);
 // The date format ECOS requires per frequency; any other format answers ERROR-101 (checked against the live API).
 const DATE = {
   A: /^\d{4}$/,
@@ -156,7 +156,7 @@ export async function runEcos(parsed, secrets, fetcher = fetch) {
   const key = secrets.apiKey;
   // The key is a path segment: reject anything that could change the path (a dot segment) before it is sent.
   if (typeof key !== 'string' || !/^[\w-]{1,100}$/.test(key))
-    return fail(403, 'provider_key_invalid');
+    return { status: 403, error: 'provider_key_invalid', providerAttempts: 0 };
   const { page, page_size } = parsed;
   const local = parsed.query !== undefined;
   const got = await call(

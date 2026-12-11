@@ -55,7 +55,7 @@ test('get_series puts the key and parameters in the URL path', async () => {
       frequency: 'M',
       start: '202301',
       end: '202306',
-      items: ['0101000'],
+      items: ['0101000', '*AA'],
       page_size: 10,
     },
     fetcher,
@@ -69,7 +69,7 @@ test('get_series puts the key and parameters in the URL path', async () => {
   );
   assert.equal(
     fetcher.calls[0].url,
-    'https://ecos.bok.or.kr/api/StatisticSearch/ABCDEF0123456789/json/kr/1/10/722Y001/M/202301/202306/0101000',
+    'https://ecos.bok.or.kr/api/StatisticSearch/ABCDEF0123456789/json/kr/1/10/722Y001/M/202301/202306/0101000/*AA',
   );
 });
 
@@ -180,7 +180,11 @@ test('a key that could change the path is never sent', async () => {
       fetcher,
       withKey(key),
     );
-    assert.deepEqual(result, failed(403, 'provider_key_invalid'), key);
+    assert.deepEqual(
+      result,
+      { status: 403, error: 'provider_key_invalid', providerAttempts: 0 },
+      key,
+    );
   }
   assert.equal(fetcher.calls.length, 0);
 });
