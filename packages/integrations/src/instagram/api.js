@@ -1,3 +1,4 @@
+import { isObject } from '../schema.js';
 // Instagram tools (#35): reads, publishing and comment moderation on a connected Instagram Business or Creator account (Instagram API with Instagram Login).
 // The access token comes from a resolved connection; nothing here stores or logs it. Meta bodies are never forwarded: failures become stable codes.
 const API = 'https://graph.instagram.com/v27.0';
@@ -56,8 +57,6 @@ const POLLS = 5;
 const POLL_MS = 2000;
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const limit = (value, fallback) =>
   value === undefined
     ? fallback

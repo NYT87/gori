@@ -1,6 +1,6 @@
 // Solapi SMS and Kakao Alimtalk on the workspace's own Solapi API key: messages go out from that account's registered sender number
 // and are billed to it, so each workspace enters its own. Sends are writes on a saved key, so a workspace member approves each one.
-import { int, list, nullable, object, output } from '../schema.js';
+import { int, isObject, list, nullable, object, output } from '../schema.js';
 
 const API = 'https://api.solapi.com/';
 const PHONE = /^0\d{8,10}$/; // a Korean number, digits only (Solapi rejects hyphens)
@@ -36,8 +36,6 @@ export async function authorization(
 }
 
 const failed = { status: 502, error: 'provider_error', providerAttempts: 1 };
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const only = (input, keys) =>
   isObject(input) && Object.keys(input).every((key) => keys.includes(key));
 

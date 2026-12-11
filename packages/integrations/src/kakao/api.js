@@ -1,3 +1,4 @@
+import { isObject } from '../schema.js';
 // Kakao account tools on a connected Kakao Login account: profile, friends and KakaoTalk calendar reads; message and calendar writes.
 // The access token comes from a resolved connection; nothing here stores or logs it. Kakao bodies are never forwarded: failures become stable codes.
 const API = 'https://kapi.kakao.com';
@@ -5,8 +6,6 @@ const RFC3339 =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const MAX_SPAN_MS = 31 * 86400000;
 
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const extra = (rest) => Object.keys(rest).length > 0;
 const stamp = (value) =>
   typeof value === 'string' && RFC3339.test(value) ? Date.parse(value) : NaN;

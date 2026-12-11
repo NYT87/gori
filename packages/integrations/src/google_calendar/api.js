@@ -1,11 +1,9 @@
-import { googleCall } from '../google.js';
-import { isDate } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
+import { googleCall, ok, optional, PAGE, pick } from '../google.js';
 
 // Google Calendar tools. The access token comes from a resolved connection; nothing here stores, caches or logs it or a reply.
 // Event text (titles, descriptions, locations) is written by third parties: untrusted text for the agent, as with Gmail.
 const BASE = 'https://www.googleapis.com/calendar/v3';
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const MAX_TEXT = 8000;
 
 // Calendar ids are `primary`, email addresses or ids like `…#holiday@group.v.calendar.google.com`: no space or control character.
@@ -13,7 +11,6 @@ const CALENDAR = /^[^\s\p{Cc}]{1,256}$/u;
 // `.` and `..` would be resolved out of the path by URL.
 const calendarOk = (id) => CALENDAR.test(id) && id !== '.' && id !== '..';
 const EVENT = /^[A-Za-z0-9_-]{1,256}$/;
-const PAGE = /^[A-Za-z0-9_.~+/=-]{1,2048}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -31,8 +28,6 @@ const isTime = (value) => valid(DATE_TIME, value);
 const isWhen = (value) => isTime(value) || valid(DATE, value);
 const text = (value, max) =>
   value === undefined || (typeof value === 'string' && value.length <= max);
-const optional = (value, pattern) =>
-  value === undefined || (typeof value === 'string' && pattern.test(value));
 const attendeesOk = (value) =>
   value === undefined ||
   (Array.isArray(value) &&
@@ -41,8 +36,6 @@ const attendeesOk = (value) =>
       (item) =>
         typeof item === 'string' && item.length <= 320 && ADDRESS.test(item),
     ));
-const pick = (object) =>
-  Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined));
 
 // An event's fields as create and update take them; null when any is invalid.
 function eventFields({
@@ -277,7 +270,6 @@ const eventUrl = ({ calendar_id, event_id }) =>
   new URL(
     `${BASE}/calendars/${encodeURIComponent(calendar_id)}/events${event_id ? `/${event_id}` : ''}`,
   );
-const ok = (data) => ({ status: 200, providerAttempts: 1, data });
 
 // `input` is already validated by parseCalendarInput. Result: { status, data | error, providerAttempts }.
 export async function runCalendar(toolId, input, token, fetcher = fetch) {

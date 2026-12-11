@@ -100,7 +100,7 @@ export default {
     tool(
       'google_drive.read_file',
       'Google Drive read file',
-      'The text of a file: Google Docs and Slides as plain text, Sheets as CSV, text files as they are. Files over 1 MB fail with file_too_large and other types with file_not_text.',
+      'The text of a file: Google Docs and Slides as plain text, Sheets as CSV (the first sheet only), text files as they are. Files over 1 MB fail with file_too_large and other types with file_not_text.',
       '구글 드라이브 파일 내용 읽기',
       { file_id: fileId },
       ['file_id'],
