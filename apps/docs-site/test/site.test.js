@@ -329,9 +329,9 @@ test('build: every relative link and anchor between published docs resolves', as
   const html = {};
   for (const page of pages) {
     html[page] = await readFile(join(out, page), 'utf8');
-    ids[page] = new Set(
-      [...html[page].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]),
-    );
+    const all = [...html[page].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+    ids[page] = new Set(all);
+    assert.equal(ids[page].size, all.length, `${page}: duplicate id`);
   }
   const broken = [];
   for (const page of pages.filter((p) => p !== '404.html')) {
@@ -465,4 +465,12 @@ test('every built-in integration has a setup guide', async () => {
     integrations.map((i) => `${i.id}.md`).filter((f) => !guides.includes(f)),
     [],
   );
+});
+
+test('integrationPage: a guide heading never takes the page ids', () => {
+  const guide = '# G\n\n## Tools\n\n## Setup\n\n## acme.read_x\n';
+  const { body } = integrationPage(ACME, guide);
+  const ids = [...body.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.match(body, /<h3 id="tools-1">/);
 });

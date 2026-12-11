@@ -99,11 +99,16 @@ export function rewriteDocLink(
 
 /** Render one Markdown doc: its title (first h1), HTML, and h2 outline. */
 // `root` is the path from the page back to the site root, put before every rewritten relative link.
-export function renderDoc(markdown, fromFile, { root = '' } = {}) {
+// `reserved` lists ids the surrounding page already uses, so a heading with the same text gets a suffix instead.
+export function renderDoc(
+  markdown,
+  fromFile,
+  { root = '', reserved = [] } = {},
+) {
   let title = '';
   const outline = [];
   const ids = new Map();
-  const used = new Set();
+  const used = new Set(reserved);
   const marked = new Marked({
     gfm: true,
     walkTokens(token) {
@@ -410,7 +415,15 @@ export function integrationPage(i, guide = '', all = [i]) {
         // The page's h1 is the integration; the guide's sections sit under Setup, one level down.
         guide.replace(/^#\s+.+\n/m, '').replace(/^(#{2,5}) /gm, '#$1 '),
         file,
-        { root: '../' },
+        {
+          root: '../',
+          reserved: [
+            'setup',
+            'tools',
+            'key-fields',
+            ...i.tools.map((t) => t.id),
+          ],
+        },
       ).html
     : '';
   const tools = i.tools.map(toolSection).join('\n');
