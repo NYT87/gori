@@ -3,6 +3,7 @@
 import kakaoSearch from './kakao_search/index.js';
 import dart from './dart/index.js';
 import datagokr from './datagokr/index.js';
+import nts from './nts/index.js';
 import gmail from './gmail/index.js';
 import youtube from './youtube/index.js';
 import instagram from './instagram/index.js';
@@ -14,6 +15,7 @@ const all = [
   kakaoSearch,
   dart,
   datagokr,
+  nts,
   gmail,
   youtube,
   instagram,
@@ -28,6 +30,7 @@ export {
   kakaoSearch,
   dart,
   datagokr,
+  nts,
   gmail,
   youtube,
   instagram,

@@ -45,7 +45,7 @@ Usage reporting and configurable quotas belong in the shared platform. Future Sa
 
 ## Current scope
 
-An initial API with Kakao place search, OpenDART disclosures, financial statements, dividends, people and shareholdings, data.go.kr (공공데이터포털) company outlines and apartment sale prices, and Kakao and Naver Login account tools (profile, friends, calendar reads; KakaoTalk message, Kakao calendar and Naver calendar writes). Shared Web Fetch code runs in Cloudflare Workers and a standalone Node Docker container. No build step; npm workspaces link the shared core. PostgreSQL support uses the `pg` driver, a locked dependency of the Node server.
+An initial API with Kakao place search, OpenDART disclosures, financial statements, dividends, people and shareholdings, data.go.kr (공공데이터포털) company outlines and apartment sale prices, NTS business registration status, and Kakao and Naver Login account tools (profile, friends, calendar reads; KakaoTalk message, Kakao calendar and Naver calendar writes). Shared Web Fetch code runs in Cloudflare Workers and a standalone Node Docker container. No build step; npm workspaces link the shared core. PostgreSQL support uses the `pg` driver, a locked dependency of the Node server.
 
 This is a foundation: a typed SDK and billing are not implemented; workspace members (signing in with an emailed code to their own dashboard), OAuth connections (Google: Gmail with write tools (send, forward, drafts, labels, trash) and YouTube with write tools (playlists, videos, comments); Instagram: reads, publishing and comment moderation (publishing needs Meta app review); Kakao and Naver Login, with read tools and a few write tools: KakaoTalk messages, Kakao and Naver calendar events) and limits (a monthly call quota per workspace, set in the dashboard or by an environment default, and per-minute provider limits) are. Built-in write tools can be held for the account owner's approval (a fresh provider sign-in in their own browser) before they run. They run at once by default: turn approval on per tool or per workspace in the dashboard, or for the whole instance with `GORI_APPROVAL_DEFAULT=required`; see [Write approvals](docs/operations.md#write-approvals). Agents and IDEs connect over MCP (`/mcp`, stateless Streamable HTTP) with the same keys as the HTTP API. Each workspace can have one signed webhook (Standard Webhooks) for connection and approval events, delivered with retries by a background job that runs every minute (see [Webhooks](docs/api.md#webhooks)). Where the Custom MCP integration is public (the default), a workspace's admins and members can also add its own remote MCP servers (no authentication, an API key, or OAuth with dynamic client registration, where each user connects their own account) in the dashboard, and their tools appear next to the built-in ones (see [Custom MCP servers](docs/api.md#custom-mcp-servers)). Storage is required (SQLite or PostgreSQL on Node/Docker, D1 on Cloudflare): `gori.config.js` lists the integrations and makes each public or private, an admin enters platform keys in the dashboard, workspace API keys authenticate requests (optionally limited to chosen tools and given an expiry), each workspace has its own encrypted provider credentials, and an operator dashboard and admin API manage them.
 
@@ -84,7 +84,7 @@ Run Gori with Docker, Docker Compose and PostgreSQL, or on Cloudflare Workers (t
 
 - `packages/storage/` (`@gorihq/storage`): workspace and hashed API-key persistence, shared migrations, SQLite, D1, and PostgreSQL adapters. See [storage setup and limitations](packages/storage/README.md).
 - `packages/core/` (`@gorihq/core`): shared HTTP API, the integration contract and tool catalog, and tool execution; tests live in `test/` within this package.
-- `packages/integrations/` (`@gorihq/integrations`): the built-in integrations (Kakao Search, OpenDART, data.go.kr, Gmail, YouTube, Instagram, Kakao, Naver, Solapi), one folder each.
+- `packages/integrations/` (`@gorihq/integrations`): the built-in integrations (Kakao Search, OpenDART, data.go.kr, NTS business status, Gmail, YouTube, Instagram, Kakao, Naver, Solapi), one folder each.
 - `packages/integration-kit/` (`@gorihq/integration-kit`): the kit for writing an integration in its own package: core's contract checks, a fake `fetch` and a Web-APIs-only check. See [writing an integration](docs/integrations.md).
 - `apps/server/` (`@gorihq/server`): standalone Node HTTP adapter used by Docker.
 - `apps/worker/` (`@gorihq/worker`): Cloudflare entry point (D1 store, admin API, dashboard) and its tests.
@@ -105,6 +105,7 @@ Use ES modules, two-space indentation, and descriptive names. Keep provider call
 - [OpenDART guide](https://opendart.fss.or.kr/guide/main.do)
 - data.go.kr: [금융위원회_기업기본정보](https://www.data.go.kr/data/15043184/openapi.do), [국토교통부_아파트 매매 실거래가 자료](https://www.data.go.kr/data/15126469/openapi.do)
 [Solapi API](https://solapi.com/developers/api/start)
+[NTS business registration status API (data.go.kr)](https://www.data.go.kr/data/15081808/openapi.do)
 - [Cloudflare Fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/)
 
 ## Releases
