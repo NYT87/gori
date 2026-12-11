@@ -22,6 +22,14 @@ async function setup(t, scope) {
     rmSync(dir, { recursive: true, force: true });
   });
   const workspace = await store.createWorkspace('W');
+  const googleApp = (enabled) =>
+    store.setOAuthProvider('google', {
+      clientId: 'c',
+      clientSecret: 's',
+      scopes: [],
+      enabled,
+    });
+  await googleApp(true);
   const { token } = await store.createApiKey(workspace.id, 'k', { scope });
   const send = (path, { key = token, user, body } = {}) =>
     handleRequest(
@@ -54,8 +62,12 @@ async function setup(t, scope) {
         })
       ).json()
     ).result.tools.map((tool) => tool.name);
-  // An OAuth account of `integration` for `userId` ('' is the workspace's), in the given state.
-  const connect = async (integration, userId = '') => {
+  // An OAuth account of `integration` for `userId` ('' is the workspace's), active, or left pending with `{ pending: true }`.
+  const connect = async (
+    integration,
+    userId = '',
+    { pending = false, oauthApp = null } = {},
+  ) => {
     const { id } = await store.createPendingConnection({
       workspaceId: workspace.id,
       userId,
@@ -63,7 +75,10 @@ async function setup(t, scope) {
       integration,
       requestedLabel: 'a',
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      oauthApp,
+      oauthClientId: oauthApp ? 'c' : null,
     });
+    if (pending) return id;
     await store.activateConnection({
       workspaceId: workspace.id,
       connectionId: id,
@@ -74,7 +89,7 @@ async function setup(t, scope) {
     });
     return id;
   };
-  return { store, workspace, send, providers, mcpNames, connect };
+  return { store, workspace, send, providers, mcpNames, connect, googleApp };
 }
 
 test('a key integration is listed only with a platform key or a saved key of the workspace', async (t) => {
@@ -101,7 +116,7 @@ test('a workspace pinned to the platform key or to its own key follows that sour
   assert.deepEqual(await providers(), ['law']);
 });
 
-test('an OAuth integration is listed for the end user who has an account, in any settled state', async (t) => {
+test('an OAuth integration is listed for the end user who has an account, also one that needs reconnecting', async (t) => {
   const { store, workspace, providers, mcpNames, connect } = await setup(t);
   assert.ok(!(await providers()).includes('gmail'));
   const id = await connect('gmail');
@@ -179,4 +194,17 @@ test('a store failure fails the listing instead of showing a wrong one', async (
   // handleRequest rethrows; createHandler turns it into a 500.
   await assert.rejects(() => send('/v1/tools'), /down/);
   assert.equal((await send('/v1/tools?all=true')).status, 200);
+});
+
+test('a sign-in that never finished, or an account on a turned-off Gori app, does not list the tools', async (t) => {
+  const { providers, connect, googleApp } = await setup(t);
+  await connect('gmail', '', { pending: true });
+  assert.deepEqual(await providers(), ['law']);
+  await connect('gmail');
+  assert.deepEqual(await providers(), ['gmail', 'law']);
+  await googleApp(false);
+  assert.deepEqual(await providers(), ['law']);
+  // An account made through the workspace's own app does not depend on the Gori app.
+  await connect('youtube', '', { oauthApp: 'workspace' });
+  assert.deepEqual(await providers(), ['law', 'youtube']);
 });

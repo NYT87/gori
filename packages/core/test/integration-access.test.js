@@ -55,6 +55,7 @@ function world({ open = [], platform = {}, own = {} } = {}) {
     },
     reserveRate: async () => ({ allowed: true }),
     listConnections: async () => [],
+    listOAuthProviders: async () => [],
   };
   const fetched = [];
   const fetcher = async (url, options) => {

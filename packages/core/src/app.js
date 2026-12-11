@@ -1022,8 +1022,8 @@ export async function handleRequest(
       : undefined;
   // The integrations this workspace and end user can run now (ready.js); undefined lists everything. The operator key has no workspace
   // to ask, so it keeps the full list.
-  const readyFor = async (wanted = true) =>
-    wanted && principal.kind === 'workspace' && store
+  const readyFor = async () =>
+    principal.kind === 'workspace' && store
       ? readyIntegrations({
           store,
           workspaceId: principal.workspaceId,
@@ -1043,9 +1043,9 @@ export async function handleRequest(
         ...visibleTools(
           principal.scope,
           principal.integrations,
-          await readyFor(
-            new URL(request.url).searchParams.get('all') !== 'true',
-          ),
+          new URL(request.url).searchParams.get('all') === 'true'
+            ? undefined
+            : await readyFor(),
         ),
         ...own,
       ],

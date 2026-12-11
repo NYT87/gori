@@ -32,6 +32,7 @@ export const withAccess = (store, { platform = {} } = {}) => ({
   listProviderCredentials: async () => [],
   listWorkspaceIntegrations: async () => [],
   listConnections: async () => [],
+  listOAuthProviders: async () => [],
   async resolveCredentials(workspaceId, provider) {
     const secrets = this.getProviderCredentials
       ? await this.getProviderCredentials(workspaceId, provider)
