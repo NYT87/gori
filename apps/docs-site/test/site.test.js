@@ -162,7 +162,7 @@ const SAMPLE = [
     id: 'kakao_search',
     kind: 'platform_key',
     name: { en: 'Kakao Search', ko: '카카오 검색' },
-    description: { en: 'Places' },
+    description: { en: 'Places', ko: '로컬 장소 검색' },
     tools: [
       {
         id: 'kakao_search.search_places',
@@ -189,6 +189,27 @@ test('integrationsPage: a card per integration with kind, access and search data
   assert.match(body, /<code>acme.send_y<\/code>/);
 });
 
+test('integrationsPage: search covers the Korean description', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /data-search="[^"]*로컬 장소 검색/);
+});
+
+test('integrationsPage: filters hide without JavaScript and results are announced', async () => {
+  const css = await readFile(
+    new URL('../src/site.css', import.meta.url),
+    'utf8',
+  );
+  // .filters sets display, which beats the browser's own [hidden] rule.
+  assert.match(css, /\.filters\[hidden\][^{]*\{\s*display:\s*none/);
+  const { body } = integrationsPage(SAMPLE);
+  // A live region must stay rendered, or screen readers miss its changes.
+  assert.match(body, /id="filter-count"[^>]*aria-live="polite"/);
+  assert.doesNotMatch(
+    body,
+    /aria-live="polite"[^>]*hidden|hidden[^>]*aria-live/,
+  );
+});
+
 test('integrationsPage: escapes names and descriptions', () => {
   const { body } = integrationsPage(SAMPLE);
   assert.match(body, /Acme &lt;b&gt;/);
@@ -200,7 +221,6 @@ test('integrationsPage: filters start hidden, cards visible, empty message is li
   const { body } = integrationsPage(SAMPLE);
   assert.match(body, /id="integration-filters"[^>]*hidden/);
   assert.doesNotMatch(body, /<article class="integration[^>]*hidden/);
-  assert.match(body, /id="filter-empty"[^>]*aria-live="polite"/);
 });
 
 test('build: the integrations page lists every built-in integration', async (t) => {

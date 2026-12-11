@@ -275,6 +275,7 @@ export function integrationsPage(integrations) {
         i.name.en,
         i.name.ko,
         i.description.en,
+        i.description.ko ?? '',
         ...i.tools.flatMap((t) => [t.id, t.title]),
       ]
         .join(' ')
@@ -311,10 +312,9 @@ export function integrationsPage(integrations) {
         .map(([k, v]) => option(k, v))
         .join('')}</select></label>
       <label class="ds-field">Tools<select id="filter-access">${option('all', 'All')}${option('read', 'Has read tools')}${option('write', 'Has write tools')}</select></label>
-      <p id="filter-count" class="count"></p>
+      <p id="filter-count" class="count" aria-live="polite"></p>
     </div>
     <div class="integration-grid">${cards}</div>
-    <p id="filter-empty" class="empty" aria-live="polite" hidden>No integrations match these filters.</p>
     <p class="more">Want another service? <a href="../integrations.html">Write an integration</a>.</p>
   </div>
 </section>`;

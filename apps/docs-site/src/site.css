@@ -360,6 +360,7 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
   align-content: start;
   padding: 22px 24px;
 }
+.filters[hidden],
 .integration[hidden] {
   display: none;
 }
@@ -402,7 +403,6 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
   overflow-wrap: anywhere;
   font-size: 13px;
 }
-.empty,
 .more {
   color: var(--fg-muted);
 }

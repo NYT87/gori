@@ -40,7 +40,6 @@ if (filters) {
   const kind = document.getElementById('filter-kind');
   const access = document.getElementById('filter-access');
   const count = document.getElementById('filter-count');
-  const empty = document.getElementById('filter-empty');
   const cards = [...document.querySelectorAll('article.integration')];
   const apply = () => {
     const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -54,8 +53,10 @@ if (filters) {
       card.hidden = !ok;
       if (ok) shown++;
     }
-    count.textContent = `${shown} of ${cards.length}`;
-    empty.hidden = shown > 0;
+    // The count is the live region: it stays rendered, so screen readers hear each change.
+    count.textContent = shown
+      ? `${shown} of ${cards.length} integrations`
+      : 'No integrations match these filters.';
   };
   filters.addEventListener('input', apply);
   filters.addEventListener('change', apply);
