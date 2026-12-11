@@ -186,6 +186,14 @@ const integrations = [
     uses: 'own',
     platform_available: false,
   },
+  {
+    id: 'popbill',
+    kind: 'own_key_only',
+    allowed: true,
+    key_source: null,
+    uses: 'own',
+    platform_available: false,
+  },
 ];
 
 function setup(

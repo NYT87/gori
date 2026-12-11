@@ -1,7 +1,7 @@
 {
   "name": "@gorihq/integrations",
   "version": "1.2.0",
-  "description": "Gori's built-in integrations: Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Bank of Korea ECOS, Korea Investment & Securities, Gmail, YouTube, Instagram, Kakao, Naver and Solapi.",
+  "description": "Gori's built-in integrations: Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Bank of Korea ECOS, Korea Investment & Securities, Gmail, YouTube, Instagram, Kakao, Naver, Solapi and Popbill.",
   "keywords": [
     "gori",
     "gori-integration",
@@ -17,7 +17,9 @@
     "instagram",
     "solapi",
     "sms",
-    "alimtalk"
+    "alimtalk",
+    "popbill",
+    "tax-invoice"
   ],
   "homepage": "https://github.com/NYT87/gori/tree/main/packages/integrations#readme",
   "bugs": {
@@ -41,7 +43,7 @@
   ],
   "scripts": {
     "test": "node --import ./test/setup.js --test test/*.test.js",
-    "check": "node --check src/index.js && node --check src/schema.js && node --check src/google.js && for dir in kakao_search dart datagokr nts krx law ecos kis gmail youtube instagram kakao naver solapi; do node --check src/$dir/index.js || exit 1; done && for dir in dart datagokr krx ecos gmail youtube instagram kakao naver; do node --check src/$dir/api.js || exit 1; done && node --check src/dart/trigger.js && node --check src/law/tools.js"
+    "check": "node --check src/index.js && node --check src/schema.js && node --check src/google.js && for dir in kakao_search dart datagokr nts krx law ecos kis gmail youtube instagram kakao naver solapi popbill; do node --check src/$dir/index.js || exit 1; done && for dir in dart datagokr krx ecos gmail youtube instagram kakao naver; do node --check src/$dir/api.js || exit 1; done && node --check src/popbill/api.js && node --check src/dart/trigger.js && node --check src/law/tools.js"
   },
   "peerDependencies": {
     "@gorihq/core": "^2.0.0"

@@ -15,6 +15,7 @@ import kakao from './kakao/index.js';
 import naver from './naver/index.js';
 import cafe24 from './cafe24/index.js';
 import solapi from './solapi/index.js';
+import popbill from './popbill/index.js';
 
 const all = [
   kakaoSearch,
@@ -32,6 +33,7 @@ const all = [
   naver,
   cafe24,
   solapi,
+  popbill,
 ];
 // Core's BUILT_IN mark (catalog.js): lets these declare internal features such as triggers.
 for (const integration of all) integration[Symbol.for('gori.built_in')] = true;
@@ -52,5 +54,6 @@ export {
   naver,
   cafe24,
   solapi,
+  popbill,
 };
 export default all;

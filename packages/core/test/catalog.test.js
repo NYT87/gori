@@ -69,6 +69,7 @@ test('the built-in list installs the catalog core reads', () => {
     'naver',
     'cafe24',
     'solapi',
+    'popbill',
     'mcp',
   ]);
   assert.deepEqual(integrations.gmail, {
@@ -95,6 +96,7 @@ test('the built-in list installs the catalog core reads', () => {
       fields: ['appKey', 'appSecret', 'accountNumber', 'productCode', 'mode'],
     },
     solapi: { fields: ['apiKey', 'apiSecret', 'sender'] },
+    popbill: { fields: ['linkId', 'secretKey', 'corpNum', 'mode'] },
   });
   assert.deepEqual(RATE_PROVIDERS, [
     'cafe24',
@@ -110,6 +112,7 @@ test('the built-in list installs the catalog core reads', () => {
     'law',
     'naver',
     'nts',
+    'popbill',
     'solapi',
     'youtube',
   ]);
@@ -444,6 +447,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'mcp',
       'naver',
       'nts',
+      'popbill',
       'solapi',
       'youtube',
     ],

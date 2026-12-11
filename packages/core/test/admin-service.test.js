@@ -132,6 +132,7 @@ test('listProviders returns ids and field names, never secrets', async () => {
       fields: ['appKey', 'appSecret', 'accountNumber', 'productCode', 'mode'],
     },
     { id: 'solapi', fields: ['apiKey', 'apiSecret', 'sender'] },
+    { id: 'popbill', fields: ['linkId', 'secretKey', 'corpNum', 'mode'] },
   ]);
 });
 
@@ -1011,6 +1012,11 @@ test('listTools returns id, provider, title, summary, description and input sche
       'solapi.send_sms',
       'solapi.send_alimtalk',
       'solapi.list_templates',
+      'popbill.get_balance',
+      'popbill.search_invoices',
+      'popbill.get_invoice',
+      'popbill.request_hometax_job',
+      'popbill.get_hometax_job',
     ],
   );
   assert.deepEqual(Object.keys(listed[0]).sort(), [
@@ -1058,6 +1064,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
     law: { limit: 60, used: 0, source: 'builtin' },
     naver: { limit: 60, used: 0, source: 'builtin' },
     nts: { limit: 60, used: 0, source: 'builtin' },
+    popbill: { limit: 60, used: 0, source: 'builtin' },
     solapi: { limit: 60, used: 0, source: 'builtin' },
     youtube: { limit: 60, used: 0, source: 'builtin' },
   });
