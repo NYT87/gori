@@ -109,6 +109,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'instagram',
     'kakao',
     'naver',
+    'naverworks',
     'cafe24',
     'solapi',
     'popbill',

@@ -261,6 +261,45 @@ test('get_invoice reads one invoice by its document number', async () => {
   );
 });
 
+test('get_invoice with the optional fields missing still matches its output schema', async () => {
+  const fetcher = popbill(() => jsonResponse({ stateCode: 300 }));
+  const result = await executeTool(
+    INVOICE,
+    { direction: 'buy', mgt_key: 'B-001' },
+    withKey,
+    fetcher,
+  );
+  assert.equal(result.data.item_key, null);
+  assertMatchesSchema(
+    tools.find((tool) => tool.id === INVOICE).outputSchema,
+    result.data,
+  );
+});
+
+test('job state reads errorCode sent as a string', async () => {
+  for (const [errorCode, state] of [
+    ['1', 'done'],
+    ['-99', 'failed'],
+  ]) {
+    const one = await executeTool(
+      JOB,
+      { job_id: JOB_ID },
+      withKey,
+      popbill(() =>
+        jsonResponse({ jobState: '3', errorCode, collectCount: 0 }),
+      ),
+    );
+    assert.equal(one.data.state, state);
+    const many = await executeTool(
+      JOBS,
+      {},
+      withKey,
+      popbill(() => jsonResponse([{ jobID: JOB_ID, jobState: 3, errorCode }])),
+    );
+    assert.equal(many.data.jobs[0].state, state);
+  }
+});
+
 test('request_hometax_job starts a collection and returns the job id', async () => {
   const fetcher = popbill(() => jsonResponse({ code: 1, jobID: JOB_ID }));
   const result = await executeTool(

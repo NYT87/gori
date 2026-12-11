@@ -15,6 +15,7 @@ import googleDrive from './google_drive/index.js';
 import instagram from './instagram/index.js';
 import kakao from './kakao/index.js';
 import naver from './naver/index.js';
+import naverworks from './naverworks/index.js';
 import cafe24 from './cafe24/index.js';
 import solapi from './solapi/index.js';
 import popbill from './popbill/index.js';
@@ -35,6 +36,7 @@ const all = [
   instagram,
   kakao,
   naver,
+  naverworks,
   cafe24,
   solapi,
   popbill,
@@ -58,6 +60,7 @@ export {
   instagram,
   kakao,
   naver,
+  naverworks,
   cafe24,
   solapi,
   popbill,

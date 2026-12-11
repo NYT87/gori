@@ -1,4 +1,4 @@
-import { isObject } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
 import { googleCall, ok, optional, PAGE, pick } from '../google.js';
 
 // Google Calendar tools. The access token comes from a resolved connection; nothing here stores, caches or logs it or a reply.
@@ -8,6 +8,8 @@ const MAX_TEXT = 8000;
 
 // Calendar ids are `primary`, email addresses or ids like `…#holiday@group.v.calendar.google.com`: no space or control character.
 const CALENDAR = /^[^\s\p{Cc}]{1,256}$/u;
+// `.` and `..` would be resolved out of the path by URL.
+const calendarOk = (id) => CALENDAR.test(id) && id !== '.' && id !== '..';
 const EVENT = /^[A-Za-z0-9_-]{1,256}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME =
@@ -18,6 +20,8 @@ const ZONE = /^[A-Za-z0-9_+/-]{1,64}$/;
 const valid = (pattern, value) =>
   typeof value === 'string' &&
   pattern.test(value) &&
+  isDate(value.slice(0, 10)) &&
+  value.slice(11, 13) !== '24' &&
   !Number.isNaN(Date.parse(value));
 const isTime = (value) => valid(DATE_TIME, value);
 // An event's start or end: a date (all day) or a date-time with an offset.
@@ -106,7 +110,7 @@ const PARSERS = {
   }) =>
     Object.keys(extra).length ||
     typeof calendar_id !== 'string' ||
-    !CALENDAR.test(calendar_id) ||
+    !calendarOk(calendar_id) ||
     (time_min !== undefined && !isTime(time_min)) ||
     (time_max !== undefined && !isTime(time_max)) ||
     (time_min && time_max && Date.parse(time_max) <= Date.parse(time_min)) ||
@@ -134,7 +138,7 @@ const PARSERS = {
   }) =>
     Object.keys(extra).length ||
     typeof calendar_id !== 'string' ||
-    !CALENDAR.test(calendar_id) ||
+    !calendarOk(calendar_id) ||
     typeof event_id !== 'string' ||
     !EVENT.test(event_id)
       ? null
@@ -153,7 +157,7 @@ const PARSERS = {
     !Array.isArray(calendar_ids) ||
     calendar_ids.length < 1 ||
     calendar_ids.length > 50 ||
-    !calendar_ids.every((id) => typeof id === 'string' && CALENDAR.test(id)) ||
+    !calendar_ids.every((id) => typeof id === 'string' && calendarOk(id)) ||
     !optional(time_zone, ZONE)
       ? null
       : pick({ time_min, time_max, calendar_ids, time_zone }),
@@ -165,7 +169,7 @@ const PARSERS = {
     if (
       Object.keys(rest).some((key) => !EVENT_FIELDS.includes(key)) ||
       typeof calendar_id !== 'string' ||
-      !CALENDAR.test(calendar_id) ||
+      !calendarOk(calendar_id) ||
       typeof send_updates !== 'boolean' ||
       typeof rest.summary !== 'string' ||
       !rest.summary.trim() ||
@@ -185,7 +189,7 @@ const PARSERS = {
     if (
       Object.keys(rest).some((key) => !EVENT_FIELDS.includes(key)) ||
       typeof calendar_id !== 'string' ||
-      !CALENDAR.test(calendar_id) ||
+      !calendarOk(calendar_id) ||
       typeof event_id !== 'string' ||
       !EVENT.test(event_id) ||
       typeof send_updates !== 'boolean' ||
@@ -207,7 +211,7 @@ const PARSERS = {
   }) =>
     Object.keys(extra).length ||
     typeof calendar_id !== 'string' ||
-    !CALENDAR.test(calendar_id) ||
+    !calendarOk(calendar_id) ||
     typeof event_id !== 'string' ||
     !EVENT.test(event_id) ||
     typeof send_updates !== 'boolean'
@@ -304,7 +308,10 @@ export async function runCalendar(toolId, input, token, fetcher = fetch) {
       ['pageToken', input.page_token],
     ])
       if (value) url.searchParams.set(name, value);
-    const { body, failure } = await call(url, { notFound: true });
+    const { body, failure } = await call(url, {
+      notFound: true,
+      badRequest: true,
+    });
     return (
       failure ??
       ok({
@@ -322,6 +329,7 @@ export async function runCalendar(toolId, input, token, fetcher = fetch) {
   if (toolId === 'google_calendar.free_busy') {
     const { body, failure } = await call(`${BASE}/freeBusy`, {
       method: 'POST',
+      badRequest: true,
       json: pick({
         timeMin: input.time_min,
         timeMax: input.time_max,

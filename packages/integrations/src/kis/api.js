@@ -1,4 +1,5 @@
-import { isObject } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
+
 // Read-only 한국투자증권 (KIS) Open API tools on the workspace's own app key, secret and account. Provider bodies and messages
 // are never forwarded: failures become stable error codes. Paths, tr_ids and parameters follow KIS's official samples
 // (github.com/koreainvestment/open-trading-api, examples_llm/domestic_stock).
@@ -10,20 +11,13 @@ const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 const isTicker = (value) =>
   typeof value === 'string' && /^[0-9A-Z]{6}$/.test(value);
 
-// A real calendar date as 'YYYY-MM-DD', or false.
-function isDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
-const threeMonthsAgoInKorea = () => {
-  const date = new Date(Date.now() + 9 * 3600e3);
+export const threeMonthsAgoInKorea = (now = Date.now()) => {
+  const date = new Date(now + 9 * 3600e3);
+  // Clamp the day: May 31 minus three months is Feb 28, not March 3.
+  const last = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 2, 0),
+  ).getUTCDate();
+  date.setUTCDate(Math.min(date.getUTCDate(), last));
   date.setUTCMonth(date.getUTCMonth() - 3);
   return date.toISOString().slice(0, 10);
 };

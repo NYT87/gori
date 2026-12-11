@@ -3,6 +3,7 @@ import { isObject } from '../schema.js';
 // workspace's own service key. The key goes only into the request URL, which is never logged or returned. Provider bodies and
 // messages are never forwarded: failures become stable error codes.
 import { request } from '../datagokr/api.js';
+import { isDate } from '../schema.js';
 
 const STOCKS = 'GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2';
 // Each tool's data.go.kr operation, the inputs it filters on (input name -> query parameter) and the inputs it requires.
@@ -45,18 +46,6 @@ const VALID = {
   market: (value) => Object.hasOwn(MARKETS, value),
 };
 
-// A real calendar date as 'YYYY-MM-DD', or false.
-function isDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
 const compact = (date) => date.replaceAll('-', '');
 const nextDay = (date) =>
   compact(
