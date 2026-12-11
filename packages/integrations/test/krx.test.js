@@ -47,7 +47,13 @@ test('get_stock_prices calls the stock price operation with the key and a date r
   assert.equal(fetcher.calls[0].init.redirect, 'error');
   assert.deepEqual(result, {
     status: 200,
-    data: { total_count: 1, page: 1, page_size: 20, items: [item] },
+    data: {
+      total_count: 1,
+      page: 1,
+      page_size: 20,
+      items: [item],
+      source: '금융위원회, 한국거래소 (data.go.kr)',
+    },
     providerAttempts: 1,
   });
   assertMatchesSchema(
@@ -182,7 +188,8 @@ test('call limits are provider_rate_limited; other failures never forward the bo
       429,
       'provider_rate_limited',
     ],
-    [xml(30), 502, 'provider_error'],
+    // A key without approval for this API gets the same code as on the data.go.kr tools.
+    [xml(30), 403, 'provider_key_not_approved'],
     [resultCode('10'), 502, 'provider_error'],
     [new Response('SECRET-BODY', { status: 500 }), 502, 'provider_error'],
     [new Response('SECRET-BODY'), 502, 'provider_error'],
@@ -192,6 +199,10 @@ test('call limits are provider_rate_limited; other failures never forward the bo
     assert.deepEqual(result, { status, error, providerAttempts: 1 });
     assert.ok(!JSON.stringify(result).includes('SECRET'));
   }
+  // 03 is data.go.kr's "no data": an empty page, not an error.
+  const empty = await run(resultCode('03'));
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.data.items, []);
 });
 
 test('every krx tool states how fresh its data is', () => {

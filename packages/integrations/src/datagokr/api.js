@@ -146,6 +146,8 @@ export function parseXml(xml) {
 }
 
 // data.go.kr's JSON: { response: { header: { resultCode }, body: { items: { item: [...] | {...} } | '' } } }.
+// shortcut: some APIs' Swagger (the KRX ones) shows header and body without the `response` wrapper; both are read until a
+// live response settles it.
 function parseJson(text) {
   let value;
   try {
@@ -153,7 +155,7 @@ function parseJson(text) {
   } catch {
     return null;
   }
-  const response = isObject(value) ? value.response : null;
+  const response = isObject(value?.response) ? value.response : value;
   const code = response?.header?.resultCode;
   if (
     !isObject(response) ||
@@ -176,12 +178,17 @@ const number = (value) => {
 
 // Result codes: 00 (or 000) is success and 03 no data, an empty page. The rest are data.go.kr's common codes: 20 access denied,
 // 30 key not registered for this API, 31 approval expired and 32 unregistered IP mean the key is not approved for this API;
-// 22 is the daily quota. Any other code is a provider error.
+// 22 is the daily quota and 23 the per-second limit. Any other code is a provider error.
 const NOT_APPROVED = ['20', '30', '31', '32'];
+const RATE_LIMITED = ['22', '23'];
 
 // `params` come from parseDatagokrInput. data.go.kr reports errors in the body, also with HTTP 200.
-export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
-  const api = APIS[toolId];
+export const runDatagokr = (toolId, params, secrets, fetcher = fetch) =>
+  request(APIS[toolId], params, secrets, fetcher);
+
+// One data.go.kr call, shared by every integration on a data.go.kr key. `api` is { path, source, json }; `params` must
+// include pageNo and numOfRows.
+export async function request(api, params, secrets, fetcher = fetch) {
   const url = new URL(api.path, API);
   // URLSearchParams encodes the key exactly once, which is what data.go.kr expects of the decoded key. A pasted
   // URL-encoded key (it has %XX; a decoded key never does) is decoded first, since encoding it again fails with code 30.
@@ -227,7 +234,7 @@ export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
     : parsed.code;
   if (NOT_APPROVED.includes(code))
     return fail(403, 'provider_key_not_approved');
-  if (code === '22') return fail(429, 'provider_rate_limited');
+  if (RATE_LIMITED.includes(code)) return fail(429, 'provider_rate_limited');
   if (code !== '0' && code !== '3') return fail(502, 'provider_error');
   // A gateway reply has no body: its no-data code 03 is an empty page too.
   const { body = { items: [] } } = parsed;

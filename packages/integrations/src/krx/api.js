@@ -1,7 +1,8 @@
 // Read-only Korean market data from KRX, served by the Financial Services Commission (금융위원회) APIs on data.go.kr, on the
 // workspace's own service key. The key goes only into the request URL, which is never logged or returned. Provider bodies and
 // messages are never forwarded: failures become stable error codes.
-const API = 'https://apis.data.go.kr/1160100/';
+import { request } from '../datagokr/api.js';
+
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const STOCKS = 'GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2';
@@ -44,8 +45,6 @@ const VALID = {
   name: isName,
   market: (value) => Object.hasOwn(MARKETS, value),
 };
-// Gateway result codes for the daily and per-second call limits (data.go.kr's 오픈API 에러코드).
-const RATE_CODES = ['22', '23'];
 
 // A real calendar date as 'YYYY-MM-DD', or false.
 function isDate(value) {
@@ -108,66 +107,13 @@ export function parseKrxInput(toolId, input) {
   return { ...params, pageNo: page, numOfRows: page_size };
 }
 
-// data.go.kr issues the key twice, URL-encoded ("Encoding") and plain ("Decoding"); either is accepted.
-function plainKey(key) {
-  try {
-    return decodeURIComponent(key);
-  } catch {
-    return key;
-  }
-}
+const SOURCE = '금융위원회, 한국거래소 (data.go.kr)';
 
-const failure = (status, error) => ({ status, error, providerAttempts: 1 });
-const rateLimited = failure(429, 'provider_rate_limited');
-const providerError = failure(502, 'provider_error');
-
-// `params` come from parseKrxInput. Success is resultCode '00' in the JSON body.
-export async function runKrx(toolId, params, secrets, fetcher = fetch) {
-  const url = new URL(TOOLS[toolId].path, API);
-  url.searchParams.set('serviceKey', plainKey(secrets.serviceKey));
-  url.searchParams.set('resultType', 'json');
-  for (const [name, value] of Object.entries(params))
-    url.searchParams.set(name, String(value));
-  let response;
-  let text;
-  try {
-    response = await fetcher(url, {
-      headers: { accept: 'application/json' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(10000),
-    });
-    if (response.ok) text = await response.text();
-  } catch {
-    return failure(502, 'provider_unavailable');
-  }
-  if (response.status === 429) return rateLimited;
-  if (!response.ok) return providerError;
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // shortcut: data.go.kr documents the gateway codes but not their transport; this assumes its XML
-    // <returnReasonCode> envelope (the JSON resultCode below is also checked). Upgrade once a live error is captured.
-    const code = /<returnReasonCode>\s*(\d+)\s*</.exec(text)?.[1];
-    return RATE_CODES.includes(code) ? rateLimited : providerError;
-  }
-  // shortcut: the published Swagger puts header and body at the top level, but data.go.kr JSON usually wraps them in
-  // `response`; not confirmed against a live call, so both are read. Drop one once a real response is captured.
-  const root = isObject(body?.response) ? body.response : body;
-  const code = root?.header?.resultCode;
-  if (code !== '00')
-    return RATE_CODES.includes(code) ? rateLimited : providerError;
-  const result = isObject(root.body) ? root.body : {};
-  // One item may come as an object and no items as an empty string.
-  const items = isObject(result.items) ? result.items.item : undefined;
-  return {
-    status: 200,
-    data: {
-      total_count: Number(result.totalCount) || 0,
-      page: Number(result.pageNo) || params.pageNo,
-      page_size: Number(result.numOfRows) || params.numOfRows,
-      items: [items ?? []].flat().filter(isObject),
-    },
-    providerAttempts: 1,
-  };
-}
+// `params` come from parseKrxInput.
+export const runKrx = (toolId, params, secrets, fetcher = fetch) =>
+  request(
+    { path: `1160100/${TOOLS[toolId].path}`, source: SOURCE, json: true },
+    params,
+    secrets,
+    fetcher,
+  );

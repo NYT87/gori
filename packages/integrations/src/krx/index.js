@@ -1,7 +1,7 @@
 // Korean market data (KOSPI, KOSDAQ, KONEX) from KRX through the Financial Services Commission's APIs on data.go.kr, on the
 // workspace's own service key: the data is licensed 공공누리 제4유형 and its terms forbid providing it to third parties, so each
 // workspace enters its own key.
-import { int, list, object, output } from '../schema.js';
+import { int, list, object, output, str } from '../schema.js';
 import { parseKrxInput, runKrx } from './api.js';
 
 const FRESHNESS =
@@ -54,6 +54,7 @@ const result = output({
   page: int,
   page_size: int,
   items: list,
+  source: str,
 });
 const tool = (id, title, summary, description, properties, required) => ({
   access: 'read',
