@@ -47,8 +47,11 @@ export function parseVerify(input) {
   } = input;
   if (Object.keys(extra).length || !validNumber(number)) return null;
   if (!text(name, 50) || typeof date !== 'string') return null;
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!day || new Date(date).toJSON()?.slice(0, 10) !== date) return null;
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    new Date(date).toJSON()?.slice(0, 10) !== date
+  )
+    return null;
   if (name2 !== undefined && !text(name2, 50)) return null;
   if (company !== undefined && !text(company, 100)) return null;
   if (
@@ -79,7 +82,7 @@ function decodedKey(key) {
 const failed = { status: 502, error: 'provider_error', providerAttempts: 1 };
 
 // The service answers 400, 411, 413 and 500 with a JSON `status_code`, and a success with status_code "OK". A rejected
-// key is odcloud's `code: -401` and a service not applied for on the key is `code: -3`, on any HTTP status.
+// key is odcloud's `code: -401` (missing) or `-4` (unregistered) and a service not applied for on the key is `code: -3`, on any HTTP status.
 // shortcut: the spec documents no quota or rate-limit response, so only HTTP 429 maps to provider_rate_limited; map
 // odcloud's real over-quota answer once one is observed.
 async function call(path, input, secrets, fetch) {
@@ -109,7 +112,7 @@ async function call(path, input, secrets, fetch) {
       ? { status: 429, error: 'provider_rate_limited', providerAttempts: 1 }
       : failed;
   }
-  if (data?.code === -401)
+  if (data?.code === -401 || data?.code === -4)
     return { status: 403, error: 'provider_key_invalid', providerAttempts: 1 };
   if (data?.code === -3)
     return {

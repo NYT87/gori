@@ -172,6 +172,7 @@ test("business_status hides NTS's errors behind stable codes", async () => {
 test('business_status maps the key errors to stable codes', async () => {
   for (const [code, error] of [
     [-401, 'provider_key_invalid'],
+    [-4, 'provider_key_invalid'],
     [-3, 'provider_key_not_approved'],
   ])
     for (const http of [200, 401, 429]) {
@@ -298,25 +299,17 @@ test('verify_business without a key answers the missing response', async () => {
 test('verify_business maps key errors and failures without echoing the name', async () => {
   const run = (handler) =>
     executeTool(VERIFY, VERIFY_INPUT, withKey(), scriptedFetcher(handler));
-  assert.deepEqual(await run(() => jsonResponse({ code: -401, msg: 'x' })), {
-    status: 403,
-    error: 'provider_key_invalid',
-    providerAttempts: 1,
-  });
-  assert.deepEqual(await run(() => jsonResponse({ code: -3, msg: 'x' })), {
-    status: 403,
-    error: 'provider_key_not_approved',
-    providerAttempts: 1,
-  });
   for (const [code, error] of [
     [-401, 'provider_key_invalid'],
+    [-4, 'provider_key_invalid'],
     [-3, 'provider_key_not_approved'],
   ])
-    assert.deepEqual(await run(() => jsonResponse({ code }, 429)), {
-      status: 403,
-      error,
-      providerAttempts: 1,
-    });
+    for (const http of [200, 429])
+      assert.deepEqual(await run(() => jsonResponse({ code }, http)), {
+        status: 403,
+        error,
+        providerAttempts: 1,
+      });
   const failed = { status: 502, error: 'provider_error', providerAttempts: 1 };
   for (const handler of [
     () => jsonResponse({ status_code: 'INTERNAL_ERROR' }, 500),
