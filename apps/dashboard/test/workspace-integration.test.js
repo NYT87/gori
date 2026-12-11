@@ -170,6 +170,15 @@ const integrations = [
   },
   { id: 'law', kind: 'keyless', allowed: true, key_source: null, uses: null },
   {
+    id: 'cafe24',
+    kind: 'oauth',
+    oauth_provider: 'cafe24',
+    allowed: true,
+    key_source: null,
+    uses: 'platform',
+    platform_available: true,
+  },
+  {
     id: 'solapi',
     kind: 'own_key_only',
     allowed: true,
@@ -1176,4 +1185,58 @@ test('the approval switch shows the effective value, so a workspace default of n
     'tool',
   );
   assert.equal(write.querySelector('input[role=switch]').checked, false);
+});
+
+const CAFE24 = { hash: '#/workspaces/w1/integrations/cafe24' };
+test('Connect on a shop provider asks for the shop id (named by the catalog) and sends it as shop', async () => {
+  const { app, document, window, state } = setup('admin', {
+    ...CAFE24,
+    connections: [],
+  });
+  await app.start();
+  const header = await waitFor(
+    () => page(document)?.querySelector('[data-section=header]'),
+    'header',
+  );
+  header.querySelector('[data-action=connect]').click();
+  const form = await waitFor(
+    () => document.querySelector('dialog form'),
+    'dialog',
+  );
+  assert.match(form.textContent, /Cafe24 mall ID/);
+  submit(window, form);
+  assert.match(form.textContent, /Enter the shop ID/);
+  assert.deepEqual(state.starts, []);
+  fill(window, form.querySelector('[name=shop]'), 'myshop');
+  submit(window, form);
+  await waitFor(() => state.redirects.length === 1, 'redirect');
+  assert.equal(state.starts.length, 1);
+  assert.equal(state.starts[0].shop, 'myshop');
+  assert.equal(state.starts[0].provider, 'cafe24');
+});
+
+test("Reconnect on a shop provider's row sends the shop with it", async () => {
+  const { app, document, state } = setup('admin', {
+    ...CAFE24,
+    connections: [
+      connection({
+        id: 'c5',
+        provider: 'cafe24',
+        integration: 'cafe24',
+        label: 'myshop',
+        account_ref: 'myshop',
+        status: 'needs_reauth',
+      }),
+    ],
+  });
+  await app.start();
+  const row = await waitFor(
+    () => page(document)?.querySelector('[data-connection=c5]'),
+    'row',
+  );
+  row.querySelector('button[data-action=connection-menu]').click();
+  row.querySelector('[data-action=reconnect]').click();
+  await waitFor(() => state.redirects.length === 1, 'redirect');
+  assert.equal(state.starts[0].shop, 'myshop');
+  assert.equal(state.starts[0].connection_id, 'c5');
 });

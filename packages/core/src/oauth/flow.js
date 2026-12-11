@@ -1,4 +1,9 @@
-import { oauthProviders, isOAuthProvider, baseScopesOf } from './providers.js';
+import {
+  oauthProviders,
+  isOAuthProvider,
+  baseScopesOf,
+  shopOf,
+} from './providers.js';
 import { OAuthError } from './errors.js';
 import {
   chooseTarget,
@@ -22,6 +27,7 @@ export const STATE_TTL_MS = 10 * 60 * 1000;
 // Abandoned and failed connections are deleted at the next start (and by the daily background task) once this old, so an app can still poll them as expired or failed for a day.
 export const STALE_CONNECTION_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MARGIN_MS = 60 * 1000;
+export const ROTATION_WAIT_MS = 1000;
 // A custom MCP server's token without expires_in has no expiry (null) and stays valid until the server refuses it.
 const stillValid = (tokens, now) =>
   tokens.expiresAt === null ||
@@ -89,6 +95,7 @@ export async function startAuthorization({
   userId = '',
   reconnectId,
   oauthApp,
+  shop,
 }) {
   if (!['api', 'dashboard', 'member'].includes(source))
     throw new OAuthError(
@@ -142,6 +149,20 @@ export async function startAuthorization({
     );
   if (oauthApp !== undefined && oauthApp !== 'platform' && oauthApp !== 'own')
     throw new OAuthError('invalid_input', 'oauth_app must be platform or own');
+  // A provider whose URLs depend on a shop (catalog.js `oauth.shop`) needs a valid one here; any other takes none.
+  const shopConfig = oauthProviders[provider]?.shop;
+  // A reconnect names the connection, which already knows its shop.
+  if (shopConfig && shop === undefined && typeof reconnectId === 'string')
+    shop = (await store.listConnections(workspaceId, { userId })).find(
+      (row) => row.id === reconnectId && row.provider === provider,
+    )?.account_ref;
+  if (shopConfig ? !shopOf(provider, shop) : shop !== undefined)
+    throw new OAuthError(
+      'invalid_input',
+      shopConfig
+        ? `shop must be a valid ${shopConfig.label.en}`
+        : `${integration} takes no shop`,
+    );
   if (await atConnectionLimit(store, workspaceId)) {
     if (reconnectId === undefined)
       throw new OAuthError(
@@ -169,7 +190,13 @@ export async function startAuthorization({
       'oauth_not_configured',
       'GORI_PUBLIC_URL is not set on this deployment',
     );
-  const target = await chooseTarget({ store, workspaceId, provider, oauthApp });
+  const target = await chooseTarget({
+    store,
+    workspaceId,
+    provider,
+    oauthApp,
+    shop,
+  });
   const allowed = custom
     ? target.scopes
     : connectableScopes(integration, target.scopes);
@@ -201,7 +228,9 @@ export async function startAuthorization({
     );
   }
   const recorded = target.recorded;
-  const state = random();
+  // shortcut: the shop rides in the state as `<random>.<shop>` (the stored hash covers all of it, so it cannot be altered) to avoid a
+  // column in every adapter; give oauth_states a column when a second per-flow value needs carrying.
+  const state = shopConfig ? `${random()}.${shop}` : random();
   const verifier = random();
   const now = Date.now();
   const expiresAt = new Date(now + STATE_TTL_MS).toISOString();
@@ -309,6 +338,12 @@ const expiryOf = (expiresIn, now) =>
         : 3600) *
         1000,
   ).toISOString();
+// The expiry of a token answer: expires_in, else the style's `maxLifetime` (seconds). Cafe24 sends only a zone-less `expires_at`,
+// whose zone is unknown, so its documented 2 hours is used instead of parsing it.
+const expiryFrom = (body, now, style) =>
+  !(Number(body?.expires_in) > 0) && style.maxLifetime
+    ? expiryOf(style.maxLifetime, now)
+    : expiryOf(body?.expires_in, now);
 // A GET to a provider endpoint. Same contract as postForm, plus the raw `text`. The URL may carry secrets: never log it.
 async function getJson(url, fetcher, headers = {}) {
   try {
@@ -368,6 +403,22 @@ const STYLES = {
     }),
     exchange: (state) => ({ state }),
     rejected: (answered) => answered.body?.error === 'invalid_grant',
+  },
+  // Cafe24 (a shop provider) has no user-info endpoint: its token answer names the mall, and a flow answered by another mall fails.
+  // shortcut: refresh failures are taken as invalid_grant / invalid_token (Cafe24 documents those names, not a refresh error body); confirm live.
+  cafe24: {
+    maxLifetime: 7200,
+    // Cafe24 rotates the refresh token: the old one dies when the new one is issued.
+    rotatesRefresh: true,
+    // A refresh answer that names another mall is refused; one that names none is taken as this mall's (the host was built from it).
+    mismatch: (body, target) =>
+      body?.mall_id !== undefined && body.mall_id !== target.shop,
+    fromToken: (body, target) => ({
+      account: nonEmpty(body?.mall_id) === target.shop ? target.shop : null,
+      label: target.shop,
+    }),
+    rejected: (answered) =>
+      ['invalid_grant', 'invalid_token'].includes(answered.body?.error),
   },
 };
 const styleOf = (target) => STYLES[target.style] ?? STYLES.oidc;
@@ -579,20 +630,28 @@ async function identify({
       return { failed: true };
     }
     if (!custom) {
-      const info = await getJson(target.userinfoUrl, fetcher, {
-        Authorization: `Bearer ${token.access_token}`,
-      });
-      if (info.ok) ({ account, label: defaultLabel } = style.account(info));
+      if (style.fromToken)
+        ({ account, label: defaultLabel } = style.fromToken(token, target));
+      else {
+        const info = await getJson(target.userinfoUrl, fetcher, {
+          Authorization: `Bearer ${token.access_token}`,
+        });
+        if (info.ok) ({ account, label: defaultLabel } = style.account(info));
+      }
       if (!account) {
         log(`oauth_userinfo_failed provider=${provider}`);
         return { failed: true };
       }
     }
     accessToken = token.access_token;
+    // The granted scopes: a `scope` string, or (Cafe24) a `scopes` array.
     scopes =
       typeof token.scope === 'string' && token.scope
         ? token.scope.split(' ')
-        : null;
+        : Array.isArray(token.scopes) &&
+            token.scopes.every((scope) => typeof scope === 'string')
+          ? token.scopes
+          : null;
     refreshToken =
       typeof token.refresh_token === 'string' && token.refresh_token
         ? token.refresh_token
@@ -601,7 +660,7 @@ async function identify({
     expiresAt =
       custom && !(Number(token.expires_in) > 0)
         ? null
-        : expiryOf(token.expires_in, now);
+        : expiryFrom(token, now, styleOf(target));
   }
   return {
     account,
@@ -719,6 +778,7 @@ export async function completeAuthorization({
     provider: row.provider,
     oauthApp: row.oauthApp,
     oauthClientId: row.oauthClientId,
+    shop: state.slice(state.indexOf('.') + 1),
   });
   if (typeof code !== 'string' || !code || !redirect || !target)
     return fail('exchange_failed');
@@ -866,6 +926,7 @@ export function createTokenRefresher() {
       provider: connection.provider,
       oauthApp: connection.oauth_app,
       oauthClientId: connection.oauth_client_id,
+      shop: connection.account_ref,
     });
     if (found.changed) {
       if (await store.markConnectionAppChanged(workspaceId, connection.id))
@@ -902,6 +963,18 @@ export function createTokenRefresher() {
     const rejected = instagram
       ? answered.body?.error?.code === 190
       : Boolean(answered) && styleOf(found.target).rejected(answered);
+    // A rotating style: a caller that lost the race holds a refresh token already replaced. Wait for the winner to save, then use theirs.
+    if (rejected && styleOf(found.target).rotatesRefresh) {
+      await new Promise((resolve) => setTimeout(resolve, ROTATION_WAIT_MS));
+      const current = await store.getConnection(workspaceId, connection.id);
+      if (
+        current?.status === 'active' &&
+        current.token_version !== connection.token_version
+      )
+        return stillValid(current.tokens, now)
+          ? { accessToken: current.tokens.accessToken }
+          : { error: 'provider_unavailable' };
+    }
     if (grantGone || rejected) {
       // Only while the connection still holds the refused token version: another caller may have refreshed (or the person reconnected) since.
       const marked = await store.markConnection(
@@ -942,7 +1015,13 @@ export function createTokenRefresher() {
       }
       return { error: 'connection_expired' };
     }
-    if (!answered.ok || typeof answered.body?.access_token !== 'string') {
+    // A shop provider's refresh must name the same shop: another shop's token is never stored on this connection.
+    const refreshStyle = styleOf(found.target);
+    if (
+      !answered.ok ||
+      typeof answered.body?.access_token !== 'string' ||
+      refreshStyle.mismatch?.(answered.body, found.target)
+    ) {
       log(
         `oauth_refresh_failed provider=${connection.provider} status=${answered.status}`,
       );
@@ -969,7 +1048,7 @@ export function createTokenRefresher() {
           expiresAt:
             found.target.serverId && !(Number(answered.body.expires_in) > 0)
               ? null
-              : expiryOf(answered.body.expires_in, now),
+              : expiryFrom(answered.body, now, refreshStyle),
         };
     if (
       await store.saveRefreshedTokens(

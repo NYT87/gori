@@ -48,7 +48,7 @@ Losing every key that encrypted a row makes those credentials unrecoverable: re-
 
 ## Integration access
 
-Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law, ECOS, KIS, Gmail, YouTube, Instagram, Kakao, Naver, Solapi, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
+Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law, ECOS, KIS, Gmail, YouTube, Instagram, Kakao, Naver, Cafe24, Solapi, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
 
 - **Public** (the default): every workspace may use it, and so may the operator key.
 - **Private**: nobody may, the operator key included.
@@ -206,6 +206,17 @@ Kakao Login connects a person's Kakao account for the profile and KakaoTalk cale
 8. **Test.** Until Kakao approves the app, only the app's team members can sign in. On a workspace's Kakao page, choose Connect, sign in to Kakao and approve. The account appears under its nickname. With a workspace key, call `kakao.get_profile` (`POST /v1/tools/kakao.get_profile/execute` with `{}`, or the MCP tool `kakao_get_profile`); a `200` with the nickname means the setup works.
 
 **Running it.** Tokens refresh automatically. When a person revokes access, or Kakao rejects the token, calls fail with `409 connection_expired` and the connection shows "Needs reconnecting"; connecting again restores it. Disconnecting in Gori unlinks the app from the person's Kakao account (best effort). Kakao's limits answer `429 provider_rate_limited`; Gori's own per-minute limit is `kakao` in `GORI_RATE_LIMITS`.
+
+### Setting up Cafe24
+
+Cafe24 connects a shop for the order and product read tools. Each shop is its own connection, made with its mall ID.
+
+1. **Register an app.** In the [Cafe24 Developers center](https://developers.cafe24.com), create an app, add the Gori redirect URI `<GORI_PUBLIC_URL>/v1/oauth/callback`, and select the order and product read permissions (`mall.read_order`, `mall.read_product`). Copy its client ID and secret. Whether a public app needs Cafe24's review before other shops can install it is not confirmed; a self-hosted Gori can register its own app.
+2. **Enter the app in Gori.** On the dashboard's **Integrations** page open **Cafe24**, choose Configure, and enter the client ID and secret, and tick the two permissions.
+3. **Connect a shop.** On the workspace's **Cafe24** page choose Connect and enter the shop's mall ID (Reconnect reuses it). Through the API, call `POST /v1/connections/start` with `{ "provider": "cafe24", "shop": "<mall id>" }`, open the returned `authorize_url` as the shop's admin and approve.
+4. **Test.** Call `cafe24.list_orders` with a date range.
+
+**Running it.** An access token lasts 2 hours and a refresh token 2 weeks, renewed on use; a shop idle for longer, or one whose admin removes the app, answers `409 connection_expired` and shows "Needs reconnecting". Disconnecting in Gori does not revoke the token at Cafe24 (it expires on its own); remove the app in the shop's admin to end it at once. Cafe24's rate limit answers `429 provider_rate_limited`.
 
 ### Setting up Naver
 

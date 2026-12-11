@@ -851,6 +851,7 @@ export async function handleRequest(
       label,
       connection_id: reconnectId,
       oauth_app: oauthApp,
+      shop,
     } = body.input ?? {};
     const named = connectionTarget(provider);
     if (named && !principal.integrations.has(named.integration))
@@ -867,6 +868,7 @@ export async function handleRequest(
           label,
           reconnectId,
           oauthApp,
+          shop,
         });
       return json({
         connection_id: connectionId,

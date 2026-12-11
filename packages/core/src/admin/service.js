@@ -1198,6 +1198,7 @@ export function createAdminService({
               label: body.label,
               reconnectId: body.connection_id,
               oauthApp: body.oauth_app,
+              shop: body.shop,
               source: principal.kind === 'member' ? 'member' : 'dashboard',
             }),
         );

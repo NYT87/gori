@@ -1004,6 +1004,10 @@ test('listTools returns id, provider, title, summary, description and input sche
       'kakao.delete_calendar_event',
       'naver.get_profile',
       'naver.create_calendar_event',
+      'cafe24.list_orders',
+      'cafe24.get_order',
+      'cafe24.list_products',
+      'cafe24.get_product',
       'solapi.send_sms',
       'solapi.send_alimtalk',
       'solapi.list_templates',
@@ -1041,6 +1045,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
   });
   const workspace = await service.getWorkspace(owner, 'a');
   assert.deepEqual(workspace.rate_limits, {
+    cafe24: { limit: 60, used: 0, source: 'builtin' },
     dart: { limit: 0, used: 0, source: 'env' },
     datagokr: { limit: 60, used: 0, source: 'builtin' },
     ecos: { limit: 60, used: 0, source: 'builtin' },

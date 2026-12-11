@@ -1,4 +1,4 @@
-import { oauthProviders, parseScopes } from './providers.js';
+import { oauthProviders, parseScopes, shopOf } from './providers.js';
 import { OAuthError } from './errors.js';
 import { appFor, chooseApp } from './apps.js';
 
@@ -14,11 +14,13 @@ export const mcpServerOf = (provider) =>
     ? provider.slice(4)
     : null;
 
-function builtin(provider, oauthApp, app) {
+function builtin(provider, oauthApp, app, shop) {
   const config = oauthProviders[provider];
+  const at = (url) => url?.replace('{shop}', shop);
   return {
-    authUrl: config.authUrl,
-    tokenUrl: config.tokenUrl,
+    shop,
+    authUrl: at(config.authUrl),
+    tokenUrl: at(config.tokenUrl),
     revokeUrl: config.revokeUrl,
     userinfoUrl: config.userinfoUrl,
     authParams: { ...config.authParams },
@@ -27,7 +29,7 @@ function builtin(provider, oauthApp, app) {
     tokenParams: {},
     clientId: app.clientId,
     clientSecret: app.clientSecret,
-    tokenAuthMethod: 'client_secret_post',
+    tokenAuthMethod: config.tokenAuthMethod ?? 'client_secret_post',
     scopes: parseScopes(provider, app.scopes),
     scopeSeparator: config.scopeSeparator ?? ' ',
     pkce: config.pkce ?? true,
@@ -60,7 +62,13 @@ const usable = (server) =>
   server?.auth === 'dcr_oauth' && server.oauth?.clientId;
 
 // For a new sign-in, to a provider startAuthorization has checked. Throws OAuthError for a custom server or an app this workspace cannot use.
-export async function chooseTarget({ store, workspaceId, provider, oauthApp }) {
+export async function chooseTarget({
+  store,
+  workspaceId,
+  provider,
+  oauthApp,
+  shop,
+}) {
   const serverId = mcpServerOf(provider);
   if (serverId) {
     const server = await store.getCustomMcpServer(workspaceId, serverId);
@@ -77,7 +85,7 @@ export async function chooseTarget({ store, workspaceId, provider, oauthApp }) {
     provider,
     force: oauthApp,
   });
-  return builtin(provider, source, app);
+  return builtin(provider, source, app, shop);
 }
 
 // For a sign-in or connection already made: { target }, { missing } (the Gori app is gone or disabled; nothing changes) or { changed }
@@ -88,8 +96,12 @@ export async function recordedTarget({
   provider,
   oauthApp,
   oauthClientId,
+  shop,
 }) {
   const serverId = mcpServerOf(provider);
+  // A shop provider's hosts need its shop: without a valid one nothing can be reached and nothing is changed.
+  if (oauthProviders[provider]?.shop && !shopOf(provider, shop))
+    return { missing: true };
   if (serverId) {
     const server = await store.getCustomMcpServer(workspaceId, serverId);
     return usable(server) && server.oauth.clientId === oauthClientId
@@ -109,6 +121,7 @@ export async function recordedTarget({
           provider,
           oauthApp === 'workspace' ? 'workspace' : 'platform',
           found.app,
+          shop,
         ),
       }
     : found;

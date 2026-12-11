@@ -198,7 +198,11 @@ export async function runTool({
       else {
         connectionId = found.connectionId;
         accountRef = found.accountRef;
-        connected = { accessToken: found.accessToken, input: parsed.input };
+        connected = {
+          accessToken: found.accessToken,
+          accountRef: found.accountRef,
+          input: parsed.input,
+        };
       }
     }
   }
@@ -407,6 +411,7 @@ export async function runTool({
                 ? await runnerOf(toolId).run({
                     input: connected.input,
                     token: connected.accessToken,
+                    account: connected.accountRef,
                     fetch: counted,
                   })
                 : await executeTool(

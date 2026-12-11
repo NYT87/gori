@@ -33,6 +33,7 @@ const ALL = new Set([
   'kakao',
   'naver',
   'solapi',
+  'cafe24',
 ]);
 const rpc = (message, headers, env = {}) =>
   handleMcp(post(JSON.stringify(message), headers), {
@@ -318,6 +319,10 @@ test('tools/list returns every catalog tool in one page', async () => {
       'kakao_delete_calendar_event',
       'naver_get_profile',
       'naver_create_calendar_event',
+      'cafe24_list_orders',
+      'cafe24_get_order',
+      'cafe24_list_products',
+      'cafe24_get_product',
       'solapi_send_sms',
       'solapi_send_alimtalk',
       'solapi_list_templates',

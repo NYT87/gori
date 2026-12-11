@@ -67,6 +67,7 @@ test('the built-in list installs the catalog core reads', () => {
     'instagram',
     'kakao',
     'naver',
+    'cafe24',
     'solapi',
     'mcp',
   ]);
@@ -80,6 +81,7 @@ test('the built-in list installs the catalog core reads', () => {
     'instagram',
     'kakao',
     'naver',
+    'cafe24',
   ]);
   assert.equal(oauthProviders.google.id, undefined);
   assert.deepEqual(providers, {
@@ -95,6 +97,7 @@ test('the built-in list installs the catalog core reads', () => {
     solapi: { fields: ['apiKey', 'apiSecret', 'sender'] },
   });
   assert.deepEqual(RATE_PROVIDERS, [
+    'cafe24',
     'dart',
     'datagokr',
     'ecos',
@@ -168,6 +171,48 @@ test('the kind, names and credentials or OAuth provider are checked', () => {
     /style/,
   );
   refused([keyed({ oauth })], /takes no oauth/);
+});
+
+test('a shop provider keeps {shop} as the first label of its https hosts and a bounded pattern', () => {
+  const shop = {
+    pattern: '^[a-z0-9]{2,30}$',
+    label: { en: 'ID', ko: '아이디' },
+  };
+  const shopped = (over) =>
+    refused(
+      [
+        keyed({
+          kind: 'oauth',
+          credentials: undefined,
+          oauth: { ...oauth, style: 'cafe24', shop, ...over },
+        }),
+      ],
+      /oauth\.|shop/,
+    );
+  shopped({}); // a plain URL has no {shop}
+  shopped({
+    authUrl: 'https://{shop}.acme.test/a',
+    tokenUrl: 'https://{shop}.acme.test/t',
+    style: undefined, // the account comes from the token answer, which only the cafe24 style reads
+  });
+  shopped({
+    authUrl: 'https://acme.test/{shop}/authorize',
+    tokenUrl: 'https://{shop}.acme.test/token',
+  });
+  shopped({
+    authUrl: 'https://{shop}.acme.test/a',
+    tokenUrl: 'https://{shop}.acme.test/t/{shop}',
+  });
+  shopped({
+    authUrl: 'https://{shop}.acme.test/a',
+    tokenUrl: 'https://{shop}.acme.test/t',
+    shop: { ...shop, pattern: '[a-z]+' },
+  });
+  shopped({
+    authUrl: 'https://{shop}.acme.test/a',
+    tokenUrl: 'https://{shop}.acme.test/t',
+    revokeUrl: 'https://acme.test/revoke',
+  });
 });
 
 test('an integration declaring another contract major is refused by name; one declaring none or the current one is accepted', () => {
@@ -385,6 +430,7 @@ test('the startup config sets each integration public or private: defaultAccess,
   assert.deepEqual(
     publicIntegrations,
     [
+      'cafe24',
       'dart',
       'datagokr',
       'ecos',

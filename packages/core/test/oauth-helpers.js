@@ -233,6 +233,7 @@ export function fakeStore({ app = GOOGLE_APP, maxConnections = null } = {}) {
       return c
         ? {
             ...structuredClone(c),
+            account_ref: c.accountRef ?? null,
             tokens: c.tokens ? structuredClone(c.tokens) : null,
           }
         : null;
