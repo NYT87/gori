@@ -8,11 +8,11 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/NYT87/gori)
 
-_The integration loop for autonomous agents._
+*The integration loop for autonomous agents.*
 
 ## Why Gori?
 
-In Korean, **고리** (_go-ree_) means a ring or a link: a small piece that connects things into something larger. It is an everyday word with a familiar shape in software—hooks that catch events, chains of tools, and agents that observe, act, and loop again.
+In Korean, **고리** (*go-ree*) means a ring or a link: a small piece that connects things into something larger. It is an everyday word with a familiar shape in software—hooks that catch events, chains of tools, and agents that observe, act, and loop again.
 
 Gori takes its name from that connection. An agent can decide what to do, but carrying out that decision means reaching real services: finding a place through Kakao, adding an event to a Naver calendar, or eventually working with the tools a Korean business uses every day. Each integration is another link between intent and action.
 
@@ -35,11 +35,11 @@ Execution, usage metering, quota policy, and billing have separate responsibilit
 
 The planned platform has three complementary capabilities, delivered together as a self-hostable application rather than three required services:
 
-| Module         | Purpose                                                                                         | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Gori Core**  | Discover tools, validate inputs, authorize execution, and call provider APIs.                   | Initial runtime implemented in `packages/core`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Gori Vault** | Manage encrypted credentials and OAuth connections, including refresh and revocation.           | Per-workspace provider keys (several labelled keys per provider, picked per call with `connection`) and OAuth connections (several accounts per workspace, each connection belonging to one integration with its own permissions within its OAuth app's; Google accounts connected to Gmail and to YouTube separately (YouTube writes cost 50 quota units each; use the workspace's own Google app), Instagram Business and Creator accounts with Instagram read, publishing and comment tools, and Kakao and Naver Login accounts with profile, KakaoTalk calendar, messages and friends, and Naver calendar tools) are stored encrypted (Node deployments), with provider apps configured in the dashboard; token refresh is automatic and connections can be revoked. |
-| **Gori Hub**   | Organize versioned connectors, tool schemas, setup instructions, and compatibility information. | Planned; two tool definitions currently live in the core.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Module | Purpose | Status |
+| --- | --- | --- |
+| **Gori Core** | Discover tools, validate inputs, authorize execution, and call provider APIs. | Initial runtime implemented in `packages/core`. |
+| **Gori Vault** | Manage encrypted credentials and OAuth connections, including refresh and revocation. | Per-workspace provider keys (several labelled keys per provider, picked per call with `connection`) and OAuth connections (several accounts per workspace, each connection belonging to one integration with its own permissions within its OAuth app's; Google accounts connected to Gmail and to YouTube separately (YouTube writes cost 50 quota units each; use the workspace's own Google app), Instagram Business and Creator accounts with Instagram read, publishing and comment tools, and Kakao and Naver Login accounts with profile, KakaoTalk calendar, messages and friends, and Naver calendar tools) are stored encrypted (Node deployments), with provider apps configured in the dashboard; token refresh is automatic and connections can be revoked. |
+| **Gori Hub** | Organize versioned connectors, tool schemas, setup instructions, and compatibility information. | Planned; two tool definitions currently live in the core. |
 
 Usage reporting and configurable quotas belong in the shared platform. Future SaaS billing will consume usage records through an optional module, keeping payment services out of connector execution.
 
@@ -104,10 +104,10 @@ Use ES modules, two-space indentation, and descriptive names. Keep provider call
 - [Kakao Local API](https://developers.kakao.com/docs/en/local/dev-guide)
 - [OpenDART guide](https://opendart.fss.or.kr/guide/main.do)
 - data.go.kr: [금융위원회_기업기본정보](https://www.data.go.kr/data/15043184/openapi.do), [국토교통부_아파트 매매 실거래가 자료](https://www.data.go.kr/data/15126469/openapi.do)
-  [Solapi API](https://solapi.com/developers/api/start)
-  [NTS business registration status API (data.go.kr)](https://www.data.go.kr/data/15081808/openapi.do)
-  [금융위원회_주식시세정보 on data.go.kr](https://www.data.go.kr/data/15094808/openapi.do) (KRX data; also 15094807 indices, 15094806 ETFs, 15094775 listed securities)
-  [Bank of Korea ECOS Open API](https://ecos.bok.or.kr/api/)
+[Solapi API](https://solapi.com/developers/api/start)
+[NTS business registration status API (data.go.kr)](https://www.data.go.kr/data/15081808/openapi.do)
+[금융위원회_주식시세정보 on data.go.kr](https://www.data.go.kr/data/15094808/openapi.do) (KRX data; also 15094807 indices, 15094806 ETFs, 15094775 listed securities)
+[Bank of Korea ECOS Open API](https://ecos.bok.or.kr/api/)
 - [Cloudflare Fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/)
 
 ## Releases
