@@ -57,6 +57,7 @@ test('the built-in list installs the catalog core reads', () => {
     'kakao_search',
     'dart',
     'datagokr',
+    'nts',
     'gmail',
     'youtube',
     'instagram',
@@ -81,6 +82,7 @@ test('the built-in list installs the catalog core reads', () => {
     kakao_search: { fields: ['restApiKey'] },
     dart: { fields: ['apiKey'] },
     datagokr: { fields: ['serviceKey'] },
+    nts: { fields: ['serviceKey'] },
     solapi: { fields: ['apiKey', 'apiSecret', 'sender'] },
   });
   assert.deepEqual(RATE_PROVIDERS, [
@@ -91,6 +93,7 @@ test('the built-in list installs the catalog core reads', () => {
     'kakao',
     'kakao_search',
     'naver',
+    'nts',
     'solapi',
     'youtube',
   ]);
@@ -377,6 +380,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'kakao_search',
       'mcp',
       'naver',
+      'nts',
       'solapi',
       'youtube',
     ],

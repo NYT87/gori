@@ -215,6 +215,7 @@ test('every catalog tool has an English title and summary', async () => {
       'OpenDART insider holdings',
       'data.go.kr company outline',
       'data.go.kr apartment sale prices',
+      'NTS business status',
       'Gmail message search',
       'Gmail message',
       'Gmail send email',
