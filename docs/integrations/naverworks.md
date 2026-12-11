@@ -7,14 +7,14 @@ Naver Works (the LINE WORKS API 2.0) connects a person's Naver Works account for
 1. **Register an app.** In the Developer Console choose **API 2.0**, then **App** (Add), and name it.
 2. **Add the redirect URL.** Add the one shown on Gori's Naver Works **Integration** page: `<GORI_PUBLIC_URL>/v1/oauth/callback`, exactly.
 3. **Choose the OAuth scopes.** Select `openid`, `email`, `calendar.read` and `task.read`. `openid` is what makes Naver Works return an `id_token`; Gori needs it to name the account.
-4. **Token settings.** The access token lives 1 hour or 24 hours (your choice in the console) and the refresh token 90 days. Gori refreshes automatically either way. With the console's **Refresh Token Rotation** on, each refresh replaces the refresh token; Gori saves the new one, and when two calls refresh at once the one that loses the race waits for the winner's tokens instead of marking the connection as needing a reconnect. Rotation off needs nothing.
+4. **Token settings.** The access token lives 1 hour or 24 hours (your choice in the console) and the refresh token 90 days. Gori refreshes automatically either way, and copes with the console's **Refresh Token Rotation** being on or off.
 5. **Enter the app in Gori.** Open the dashboard's **Integrations** page, then **Naver Works**, and choose Configure. Enter the app's Client ID and Client Secret and tick the four permissions. From a shell, `npm run admin -- oauth provider set naverworks --client-id <client id> --scopes openid,email,calendar.read,task.read` does the same; it reads the secret from a hidden prompt or stdin.
 6. **Check its access.** Naver Works is public unless `gori.config.js` makes it `private` (see [Integration access](../operations.md#integration-access)).
 7. **Test.** On a workspace's Naver Works page choose Connect, sign in and approve. Call `naverworks.list_calendar_events` with a `from` and `until` (RFC 3339 with an offset, at most 31 days apart), then `naverworks.list_tasks`.
 
 ## Tools
 
-- `naverworks.list_calendar_events` reads the default calendar, or the calendar named by `calendar_id`, between `from` and `until`. Naver Works documents no paging for it.
+- `naverworks.list_calendar_events` reads the default calendar, or the calendar named by `calendar_id`, between `from` and `until`. Naver Works documents no paging for it (only `fromDateTime` and `untilDateTime`; the 31-day cap is Gori's own). Each event carries its `recurrence` rule strings (RRULE and EXDATE).
 - `naverworks.list_tasks` reads one task category (`default` unless `category_id` is given), open tasks (`status` `TODO`, the default) or all, up to 100 a page (`max_results`); pass `next_cursor` back as `cursor` for the next page. Gori has no tool to list task categories yet, so another category needs its id.
 
 Event and task text is written by other people: treat it as untrusted. Bot messages with a service account are not supported yet.
@@ -25,7 +25,7 @@ Naver Works has no user-info endpoint. Gori reads the `email` claim (else `sub`)
 
 ## Limits
 
-Naver Works limits calls per app operation: 240 a minute for calendar, 60 a minute for task, and at most 5 concurrent requests. A limit answer (`429`) becomes `provider_rate_limited`. Gori's own per-minute limit is `naverworks` in `GORI_RATE_LIMITS` (default 60).
+Naver Works limits calls per API operation ([rate limits](https://developers.worksmobile.com/en/docs/rate-limits)): task, 60 a minute per operation; other operations, calendar included, 240 a minute on the Standard and Advanced plans; at most 5 concurrent requests. A limit answer (`429`) becomes `provider_rate_limited`. Gori's own per-minute limit is `naverworks` in `GORI_RATE_LIMITS` (default 60).
 
 ## Running it
 
@@ -33,4 +33,13 @@ Tokens refresh automatically. When the grant is revoked or the refresh token exp
 
 ## Not confirmed yet
 
-These come from the public documentation and have not been run against a real workspace: PKCE is not documented, so Gori sends no PKCE parameters (test whether `code_challenge` is accepted before turning it on); whether `me` is accepted as the user id on the calendar and task paths; the exact `scope` format in the token answer (Gori accepts space or comma separated); the refresh failure answer (taken as `invalid_grant`); which `id_token` claims a workspace returns, and the `iss` value.
+These come from the public documentation and have not been run against a real workspace. A checklist for the first live test:
+
+- [ ] Register the app (see above) and connect one account.
+- [ ] Record the real `iss` of the `id_token` (the docs' sample discovery document gives `https://auth.worksmobile.com`; discovery lives at `/{tenantId}/.well-known/openid-configuration`, see the [ID token guide](https://developers.worksmobile.com/en/docs/auth-oidc)), the format of `scope` in the token answer (Gori accepts space or comma separated) and which `id_token` claims arrive.
+- [ ] Try `code_challenge` on the authorize request. PKCE is not documented, so `pkce` stays `false` until then.
+- [ ] Call both tools with `me` as the user id (the docs say only "some operations" accept it).
+- [ ] Confirm `default` works as a task category id.
+- [ ] Force a refresh failure and record its shape (Gori takes `invalid_grant`).
+- [ ] Check whether recurring events come back expanded into instances or as one event with `recurrence`.
+- [ ] Check whether one registered app serves users of another Naver Works company.

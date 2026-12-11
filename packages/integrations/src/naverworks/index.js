@@ -27,6 +27,7 @@ const event = output({
   time_zone: nullable,
   organizer: nullable,
   view_url: nullable,
+  recurrence: { type: 'array', items: { type: 'string' } },
   attendees: {
     type: 'array',
     items: output({ email: nullable, response_status: nullable }),

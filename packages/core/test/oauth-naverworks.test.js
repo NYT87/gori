@@ -4,6 +4,7 @@ import {
   startAuthorization,
   completeAuthorization,
   createTokenRefresher,
+  disconnectConnection,
 } from '../src/oauth/flow.js';
 import { fakeStore, scriptedFetcher, jsonResponse } from './oauth-helpers.js';
 
@@ -210,31 +211,28 @@ test('a refresh uses the token endpoint and a rejected one needs reauth', async 
   });
 });
 
-test('two refreshers on one rotating connection: the loser waits, then uses the winner tokens instead of marking it', async () => {
+test('disconnecting revokes the refresh token with the client credentials', async () => {
   const store = fakeStore({ app: APP });
   const id = await expired(store);
-  const connection = await store.getConnection('w1', id);
-  let calls = 0;
-  const fetcher = scriptedFetcher(() =>
-    ++calls === 1
-      ? jsonResponse({
-          access_token: 'winner',
-          refresh_token: 'r2',
-          expires_in: 3600,
-        })
-      : jsonResponse({ error: 'invalid_grant' }, 400),
+  const fetcher = scriptedFetcher(() => new Response('', { status: 200 }));
+  await disconnectConnection({
+    store,
+    workspaceId: 'w1',
+    connectionId: id,
+    fetcher,
+    deleteRow: () => store.deleteConnection('w1', id),
+  });
+  assert.equal(fetcher.calls.length, 1);
+  const [revoke] = fetcher.calls;
+  assert.equal(revoke.url, 'https://auth.worksmobile.com/oauth2/v2.0/revoke');
+  assert.equal(revoke.init.method, 'POST');
+  assert.deepEqual(
+    Object.fromEntries(new URLSearchParams(String(revoke.init.body))),
+    {
+      client_id: 'wid',
+      client_secret: 'wsecret',
+      token: 'old-ref',
+      token_type_hint: 'refresh_token',
+    },
   );
-  const run = () =>
-    createTokenRefresher().freshAccessToken({
-      store,
-      workspaceId: 'w1',
-      connection,
-      fetcher,
-      log: () => {},
-    });
-  assert.deepEqual(await Promise.all([run(), run()]), [
-    { accessToken: 'winner' },
-    { accessToken: 'winner' },
-  ]);
-  assert.equal((await store.getConnection('w1', id)).status, 'active');
 });

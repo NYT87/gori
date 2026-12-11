@@ -1151,7 +1151,7 @@ export function createTokenRefresher() {
 export const { freshAccessToken } = createTokenRefresher();
 
 // Best effort: a provider that cannot be reached must not block disconnecting. `target` (the connection's client) is needed by Kakao
-// and Naver only; without it they skip revoking.
+// Naver and Naver Works only; without it they skip revoking.
 export async function revokeAtProvider({
   provider,
   tokens,
@@ -1181,8 +1181,8 @@ export async function revokeAtProvider({
     return;
   }
   if (!tokens?.refreshToken) return;
-  // Naver: revoking the refresh token revokes the pair.
-  if (style === 'naver') {
+  // Naver and Naver Works (client_id, client_secret and token): revoking the refresh token revokes the pair.
+  if (style === 'naver' || style === 'naverworks') {
     if (target)
       await postForm(
         revokeUrl,
@@ -1256,10 +1256,12 @@ export async function disconnectConnection({
     } catch (error) {
       if (error?.name !== 'CredentialUnavailableError') throw error;
     }
-    // Kakao and Naver revoke with the connection's own client: none when it is gone or changed.
+    // Kakao, Naver and Naver Works revoke with the connection's own client: none when it is gone or changed.
     const target =
       connection &&
-      ['kakao', 'naver'].includes(oauthProviders[summary.provider]?.style)
+      ['kakao', 'naver', 'naverworks'].includes(
+        oauthProviders[summary.provider]?.style,
+      )
         ? (
             await recordedTarget({
               store,

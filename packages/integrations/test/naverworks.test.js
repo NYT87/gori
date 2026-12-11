@@ -31,6 +31,7 @@ const EVENTS = {
           start: { dateTime: '2026-05-01T12:00:00', timeZone: 'Asia/Seoul' },
           end: { dateTime: '2026-05-01T13:00:00', timeZone: 'Asia/Seoul' },
           organizer: { email: 'a@example.com', displayName: 'A' },
+          recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TH', 7, 'EXDATE:20260507'],
           attendees: [{ email: 'b@example.com', partstat: 'ACCEPTED' }],
         },
         { eventId: 'e2', summary: 'Holiday', start: { date: '2026-05-05' } },
@@ -96,6 +97,19 @@ test('events are flattened from their groups and the request is built from the i
   assert.deepEqual(named.result.data.events, []);
 });
 
+test('an event carries its recurrence strings, and none when it has none', async () => {
+  const { result } = await run(
+    'naverworks.list_calendar_events',
+    { from: FROM, until: UNTIL },
+    () => jsonResponse(EVENTS),
+  );
+  assert.deepEqual(result.data.events[0].recurrence, [
+    'RRULE:FREQ=WEEKLY;BYDAY=TH',
+    'EXDATE:20260507',
+  ]);
+  assert.deepEqual(result.data.events[1].recurrence, []);
+});
+
 test('tasks carry their cursor and the query defaults', async () => {
   const { result, fetcher } = await run(
     'naverworks.list_tasks',
@@ -148,6 +162,10 @@ test('invalid input is refused before any call', () => {
       { from: FROM, until: '2026-07-01T00:00:00+09:00' },
     ],
     ['naverworks.list_calendar_events', { from: '2026-05-01', until: UNTIL }],
+    [
+      'naverworks.list_calendar_events',
+      { from: '2026-05-01T00:00:00.5+09:00', until: UNTIL },
+    ],
     // Impossible dates and out-of-range times that Date.parse would roll over into real ones.
     ...[
       '2026-02-30T00:00:00Z',
@@ -202,7 +220,7 @@ test('real dates and offset boundaries are accepted', () => {
   for (const [from, until] of [
     ['2028-02-29T00:00:00Z', '2028-03-05T00:00:00Z'],
     ['2026-05-01T23:59:59Z', '2026-05-03T00:00:00Z'],
-    ['2026-05-01T00:00:00.5+23:59', '2026-05-03T00:00:00Z'],
+    ['2026-05-01T00:00:00+23:59', '2026-05-03T00:00:00Z'],
     ['2026-05-01T00:00:00-23:59', '2026-05-03T00:00:00Z'],
   ])
     assert.ok(

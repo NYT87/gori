@@ -3,7 +3,7 @@
 // shortcut: userId is `me` (the user token's own id); the docs say only "some operations" accept it, confirm live for these two.
 const BASE = 'https://www.worksapis.com/v1.0';
 const RFC3339 =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:Z|[+-](\d{2}):(\d{2}))$/;
 const MAX_SPAN_MS = 31 * 86400000;
 const ID = /^[A-Za-z0-9_.@-]{1,255}$/;
 const CURSOR = /^[^\s\p{Cc}]{1,2048}$/u;
@@ -136,6 +136,11 @@ const eventOf = (event) => ({
   time_zone: text(event.start?.timeZone, 64),
   organizer: text(event.organizer?.email, 320),
   view_url: text(event.viewUrl, 2048),
+  // RRULE / EXDATE strings; the docs do not say whether a series is expanded into instances.
+  recurrence: (Array.isArray(event.recurrence) ? event.recurrence : [])
+    .filter((rule) => typeof rule === 'string')
+    .slice(0, 100)
+    .map((rule) => rule.slice(0, 500)),
   attendees: (Array.isArray(event.attendees) ? event.attendees : [])
     .filter(isObject)
     .map((attendee) => ({
