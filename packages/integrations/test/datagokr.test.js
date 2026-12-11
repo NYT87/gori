@@ -340,7 +340,7 @@ const holidays = (...items) =>
 const YEAR_2026 = () =>
   holidays(
     holidayItem('20260101', '1월1일'),
-    holidayItem('20260302', '대체공휴일'),
+    holidayItem('20260302', '대체공휴일(삼일절)'),
     holidayItem('20260603', '전국동시지방선거'),
   );
 const business = async (date, respond = YEAR_2026) => {
@@ -404,7 +404,7 @@ test('list_holidays reads the month items', async () => {
   );
   assert.equal(url.searchParams.get('solYear'), '2026');
   assert.equal(url.searchParams.get('solMonth'), '03');
-  assert.equal(result.data.items[1].dateName, '대체공휴일');
+  assert.equal(result.data.items[1].dateName, '대체공휴일(삼일절)');
   assertMatchesSchema(datagokr.tools[2].output, result.data);
 });
 
@@ -425,7 +425,7 @@ test('is_business_day: weekday, weekend, holiday and substitute holiday', async 
     null,
   );
   const [substitute] = await business('2026-03-02');
-  assert.equal(substitute.data.holiday_name, '대체공휴일');
+  assert.equal(substitute.data.holiday_name, '대체공휴일(삼일절)');
   assert.equal(substitute.data.is_business_day, false);
   // An election day is listed with isHoliday Y like any holiday.
   assert.equal((await business('2026-06-03'))[0].data.is_business_day, false);

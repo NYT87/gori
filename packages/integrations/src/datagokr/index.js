@@ -1,6 +1,6 @@
 // 공공데이터포털 (data.go.kr) reads on the workspace's own service key: development quotas are small and each API needs its own
 // usage approval, so one shared key would not scale. Each tool is one chosen API, not a generic "call any API" tool.
-// Both APIs here are published with no restriction on use (이용허락범위 제한 없음); results carry `source` for attribution.
+// The APIs here are published with no restriction on use (이용허락범위 제한 없음); results carry `source` for attribution.
 import { int, list, object, output, str } from '../schema.js';
 import { parseDatagokrInput, runDatagokr } from './api.js';
 
@@ -141,7 +141,7 @@ export default {
     tool(
       'is_business_day',
       'Korean business day check',
-      'Whether a date is a Korean business day: false on a Saturday, a Sunday or an official public holiday (substitute holidays included), otherwise true. Saturday counts as not a business day. If the year has no holiday data published yet it fails with 422 holiday_data_unavailable instead of guessing. Source: 한국천문연구원, data.go.kr.',
+      'Whether a date is a Korean business day: false on a Saturday, a Sunday or an official public holiday (substitute holidays included), otherwise true. Saturday counts as not a business day. A holiday announced later (temporary, election or newly legislated) is not known until the API lists it, so a true answer for a far-future date can change. If the year has no holiday data published yet it fails with 422 holiday_data_unavailable instead of guessing. Source: 한국천문연구원, data.go.kr.',
       '한국천문연구원_특일 정보 공휴일 정보 조회',
       object(
         {

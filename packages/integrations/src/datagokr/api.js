@@ -44,6 +44,7 @@ export function parseDatagokrInput(toolId, input, month = thisMonthInKorea()) {
     const { year, month, ...extra } = input;
     if (Object.keys(extra).length || !isInt(year, 1900, 2100)) return null;
     if (month !== undefined && !isInt(month, 1, 12)) return null;
+    // shortcut: the API page marks solMonth required, but a solYear-only request returns the whole year (as community clients use it); if that stops, it fails closed (502/422), then send 12 monthly requests.
     return {
       pageNo: 1,
       numOfRows: 100,
@@ -65,6 +66,7 @@ export function parseDatagokrInput(toolId, input, month = thisMonthInKorea()) {
       !isInt(parsed.getUTCFullYear(), 1900, 2100)
     )
       return null;
+    // shortcut: solYear only, see list_holidays above.
     return { pageNo: 1, numOfRows: 100, date, solYear: date.slice(0, 4) };
   }
   const { page = 1, page_size = 10, ...rest } = input;
