@@ -20,6 +20,15 @@ const DATE = {
   M: /^(\d{4})(0[1-9]|1[0-2])$/,
   D: /^\d{4}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/,
 };
+// A real calendar day for a YYYYMMDD string that passed the format (rejects 20230229 and 20230231).
+const isDay = (value) => {
+  const [year, month, day] = [
+    value.slice(0, 4),
+    value.slice(4, 6),
+    value.slice(6),
+  ].map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
+};
 // Each tool's ECOS service, the inputs it takes besides page and page_size, and those it requires.
 const TOOLS = {
   'ecos.list_key_statistics': { service: 'KeyStatisticList', fields: [] },
@@ -52,7 +61,9 @@ export function parseEcosInput(toolId, input) {
     return null;
   if (required.some((key) => input[key] === undefined)) return null;
   const { page = 1, page_size = 100 } = input;
+  // The last row asked for (page * page_size) stays within 100000, the most ECOS returns per call.
   if (!isInt(page, 1, 100000) || !isInt(page_size, 1, 1000)) return null;
+  if (page * page_size > 100000) return null;
   const parsed = { service, page, page_size, path: [] };
   if (input.table !== undefined) {
     if (!isCode(input.table)) return null;
@@ -65,13 +76,15 @@ export function parseEcosInput(toolId, input) {
   }
   if (toolId === 'ecos.get_series') {
     const { frequency, start, end, items = [] } = input;
-    if (!Object.hasOwn(DATE, frequency)) return null;
+    if (typeof frequency !== 'string' || !Object.hasOwn(DATE, frequency))
+      return null;
     if (
       ![start, end].every(
         (d) => typeof d === 'string' && DATE[frequency].test(d),
       )
     )
       return null;
+    if (frequency === 'D' && !(isDay(start) && isDay(end))) return null;
     // The formats sort the same as the dates they stand for.
     if (start > end) return null;
     if (!Array.isArray(items) || items.length > 4 || !items.every(isCode))
@@ -85,6 +98,7 @@ export function parseEcosInput(toolId, input) {
 // ERROR-100 missing value, ERROR-101 date format does not match the frequency, ERROR-301 bad row count.
 // shortcut: ERROR-602 (too many calls) is known from third-party clients, not from the API pages; every other code is a provider error.
 const RATE_LIMITED = ['ERROR-602'];
+const KEY_INVALID = ['INFO-100'];
 
 async function call(parsed, key, start, end, fetcher) {
   const segments = [
@@ -119,6 +133,7 @@ async function call(parsed, key, start, end, fetcher) {
   const code = result?.CODE;
   if (typeof code === 'string' && code !== 'INFO-000') {
     if (code === 'INFO-200') return { total: 0, rows: [] };
+    if (KEY_INVALID.includes(code)) return fail(403, 'provider_key_invalid');
     return RATE_LIMITED.includes(code)
       ? fail(429, 'provider_rate_limited')
       : fail(502, 'provider_error');
@@ -141,7 +156,7 @@ export async function runEcos(parsed, secrets, fetcher = fetch) {
   const key = secrets.apiKey;
   // The key is a path segment: reject anything that could change the path (a dot segment) before it is sent.
   if (typeof key !== 'string' || !/^[\w-]{1,100}$/.test(key))
-    return fail(502, 'provider_error');
+    return fail(403, 'provider_key_invalid');
   const { page, page_size } = parsed;
   const local = parsed.query !== undefined;
   const got = await call(

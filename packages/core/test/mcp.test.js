@@ -1084,6 +1084,13 @@ test('idempotency errors and write-tool provider errors have their texts', () =>
     ),
     /^provider_key_not_approved: the saved datagokr key is not approved .*Do not retry/,
   );
+  assert.match(
+    toolErrorText(
+      { error: 'provider_key_invalid', status: 403 },
+      { provider: 'ecos', access: 'read' },
+    ),
+    /^provider_key_invalid: the saved ecos key was rejected\. Do not retry; ask the workspace admin to re-enter the key/,
+  );
 });
 test('a built-in write tool lists idempotency_key as required', () => {
   const schema = keyedSchema({

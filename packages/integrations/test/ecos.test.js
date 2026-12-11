@@ -131,6 +131,21 @@ test('invalid input is rejected before calling ECOS', async () => {
     ['ecos.get_series', { ...base, table: '../x' }],
     ['ecos.get_series', { ...base, items: ['a/b'] }],
     ['ecos.get_series', { ...base, items: Array(5).fill('0101000') }],
+    ['ecos.get_series', { ...base, frequency: ['M'] }],
+    ['ecos.get_series', { ...base, frequency: { toString: null } }],
+    [
+      'ecos.get_series',
+      { ...base, frequency: 'D', start: '20230229', end: '20230301' },
+    ],
+    [
+      'ecos.get_series',
+      { ...base, frequency: 'D', start: '20230301', end: '20230231' },
+    ],
+    [
+      'ecos.get_series',
+      { ...base, frequency: 'D', start: '20230100', end: '20230131' },
+    ],
+    ['ecos.get_series', { ...base, page: 101, page_size: 1000 }],
     ['ecos.get_series', { ...base, extra: 1 }],
     ['ecos.get_series', { ...base, page: 0 }],
     ['ecos.get_series', { ...base, page_size: 1001 }],
@@ -165,7 +180,7 @@ test('a key that could change the path is never sent', async () => {
       fetcher,
       withKey(key),
     );
-    assert.deepEqual(result, failed(502, 'provider_error'), key);
+    assert.deepEqual(result, failed(403, 'provider_key_invalid'), key);
   }
   assert.equal(fetcher.calls.length, 0);
 });
@@ -192,8 +207,13 @@ test('INFO-200 is an empty result', async () => {
 test('errors, also with HTTP 200, become stable codes without the provider text', async () => {
   const run = (handler) =>
     call('ecos.list_key_statistics', {}, scriptedFetcher(handler));
-  // Invalid key and any other result code (even on HTTP 200) are provider errors.
-  for (const code of ['INFO-100', 'INFO-300', 'ERROR-101', 'ERROR-500'])
+  // The invalid key code, even on HTTP 200, is its own error.
+  assert.deepEqual(
+    await run(() => jsonResponse(RESULT('INFO-100'))),
+    failed(403, 'provider_key_invalid'),
+  );
+  // Any other result code is a provider error.
+  for (const code of ['INFO-300', 'ERROR-101', 'ERROR-500'])
     assert.deepEqual(
       await run(() => jsonResponse(RESULT(code))),
       failed(502, 'provider_error'),
@@ -224,6 +244,28 @@ test('errors, also with HTTP 200, become stable codes without the provider text'
     failed(502, 'provider_unavailable'),
   );
   const result = await run(() => jsonResponse(RESULT('INFO-100')));
+  assert.equal(result.error, 'provider_key_invalid');
   assert.ok(!JSON.stringify(result).includes('secret'));
   assert.ok(!JSON.stringify(result).includes('ABCDEF'));
+});
+
+test('daily dates accept real days, leap days included, and the last row stays bounded', async () => {
+  const fetcher = scriptedFetcher(() => jsonResponse(SERIES));
+  const result = await call(
+    'ecos.get_series',
+    {
+      table: '722Y001',
+      frequency: 'D',
+      start: '20240229',
+      end: '20240301',
+      page: 100,
+      page_size: 1000,
+    },
+    fetcher,
+  );
+  assert.equal(result.status, 200);
+  assert.match(
+    fetcher.calls[0].url,
+    /\/json\/kr\/99001\/100000\/722Y001\/D\/20240229\/20240301$/,
+  );
 });
