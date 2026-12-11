@@ -105,7 +105,8 @@ section {
   letter-spacing: -0.025em;
   max-width: 22ch;
 }
-.page-docs .page-hero + section {
+.page-docs .page-hero + section,
+.page-integrations .page-hero + section {
   border-top: 0;
   padding-top: 0;
 }
@@ -359,6 +360,9 @@ html[data-theme='light'] svg[data-theme-icon='light'] {
 }
 
 /* Integrations */
+.page-integrations .page-hero :is(h1, .lede) {
+  max-width: none;
+}
 .integrations {
   display: grid;
   gap: 24px;
