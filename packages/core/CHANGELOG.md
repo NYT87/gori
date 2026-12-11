@@ -1,5 +1,66 @@
 # Changelog
 
+## [2.1.0](https://github.com/NYT87/gori/compare/core-v2.0.0...core-v2.1.0) (2026-12-11)
+
+
+### Features
+
+* add Bank of Korea ECOS economic statistics integration ([39b99a3](https://github.com/NYT87/gori/commit/39b99a3395325a07acf4c082d2c922f95c3f338e))
+* add Bank of Korea ECOS integration and provider_key_invalid ([b74a1e1](https://github.com/NYT87/gori/commit/b74a1e19e2a57dc181c65834ada4eddd224de0e2))
+* add Cafe24 integration for orders and products (reads) ([83299eb](https://github.com/NYT87/gori/commit/83299eb4f6e2554b818b822f67545de4a872f42f))
+* add Cafe24 integration for orders and products (reads) ([a259e3a](https://github.com/NYT87/gori/commit/a259e3af87f01192ab2645e962007fffe4a9e721)), closes [#72](https://github.com/NYT87/gori/issues/72)
+* add data.go.kr integration with company and apartment-trade tools ([938144a](https://github.com/NYT87/gori/commit/938144a5168d6b8361cfeb235dabcb6171f82fd6))
+* add data.go.kr integration with company and apartment-trade tools ([ac61bec](https://github.com/NYT87/gori/commit/ac61bec68be0bfbbd747d98f0b69a0933b78d19b)), closes [#2](https://github.com/NYT87/gori/issues/2)
+* add Google Calendar and Google Drive integrations ([1920cec](https://github.com/NYT87/gori/commit/1920cec7ea7aefc531bfce30965c3cc8725eb16b))
+* add KIS read tools for quotes, balance and orders ([5796fa5](https://github.com/NYT87/gori/commit/5796fa513485f4d27da37a6677ab944b5258cfbe))
+* add KIS read tools for quotes, balance and orders ([a9609dd](https://github.com/NYT87/gori/commit/a9609dd8f677ac9c9a3888880a9129c4ec359036)), closes [#9](https://github.com/NYT87/gori/issues/9)
+* add KRX stock-market data integration ([ab82998](https://github.com/NYT87/gori/commit/ab829984277778bef924af1e1462ee0ccafcbf70))
+* add KRX stock-market data integration ([8342272](https://github.com/NYT87/gori/commit/8342272ca23561797e2752d34da63392cd490d3e)), closes [#1](https://github.com/NYT87/gori/issues/1)
+* add NTS business status tool ([e0f6778](https://github.com/NYT87/gori/commit/e0f67781d17aa441066d13aa6fb493938a9724ca))
+* add NTS business status tool ([0b42f3c](https://github.com/NYT87/gori/commit/0b42f3c4ba8ca410a2fa0e29054e26a58038a7fe)), closes [#3](https://github.com/NYT87/gori/issues/3)
+* add provider_key_invalid and harden ECOS input validation ([a6d9767](https://github.com/NYT87/gori/commit/a6d97676fbaf3bec0eeb76d03809aec8c06b6434))
+* add Solapi SMS and Alimtalk tools ([bb45bc5](https://github.com/NYT87/gori/commit/bb45bc5dce589b5e664480658253ed200a91926e))
+* add Solapi SMS and Alimtalk tools ([3e25ec1](https://github.com/NYT87/gori/commit/3e25ec11f36fadb4948bbd90a7182550e9874605)), closes [#5](https://github.com/NYT87/gori/issues/5)
+* add the Korean law (법제처) MCP as a keyless integration ([1398ed3](https://github.com/NYT87/gori/commit/1398ed328bbcde6ed755642f1cf052865920c384))
+* add the Korean law (법제처) MCP as a keyless integration ([9e1dd9e](https://github.com/NYT87/gori/commit/9e1dd9e5a51f0bb048bf1552339ebebd1b5984c6))
+* **core:** add a shared, encrypted provider token cache ([71b6184](https://github.com/NYT87/gori/commit/71b61841ba366f3a987fe77f273c479d9e71c32f))
+* **core:** add a shared, encrypted provider token cache ([bf65c33](https://github.com/NYT87/gori/commit/bf65c337e93a0583d3525de58307d787130bd6bd)), closes [#81](https://github.com/NYT87/gori/issues/81)
+* **dashboard:** link each integration and custom MCP to its setup guide ([6ae2f70](https://github.com/NYT87/gori/commit/6ae2f70e8baa8d3f3cbe161fb62c0a1ac67b1276))
+* **dashboard:** link each integration and custom MCP to its setup guide ([07623c6](https://github.com/NYT87/gori/commit/07623c64995b3a4d2a07d4af8cb4995c3f072d0e))
+* **datagokr:** add Korean holidays and a business-day check ([afc5a41](https://github.com/NYT87/gori/commit/afc5a41fbd46aaef2efe4ffe227fc73135b9c98f))
+* **datagokr:** add Korean holidays and a business-day check ([1a5a8ff](https://github.com/NYT87/gori/commit/1a5a8ffd610b2cac26af57109fe399ff880e97ed)), closes [#89](https://github.com/NYT87/gori/issues/89)
+* **integrations:** add Google Calendar and Google Drive integrations ([c212f07](https://github.com/NYT87/gori/commit/c212f0762b771e1662e17dfecde255a8e6512d79))
+* list only the tools a workspace can run ([e1e56be](https://github.com/NYT87/gori/commit/e1e56be40ae1156cc5dd76c857b8ee736e493da6))
+* list only the tools a workspace can run ([db69019](https://github.com/NYT87/gori/commit/db69019ce2b1ff26d35ae84908351e3f9ed1b624))
+* **naverworks:** add the Naver Works integration with calendar and task reads ([35f12a5](https://github.com/NYT87/gori/commit/35f12a57a0af64c0368255540e706d4a6c2110f2))
+* **naverworks:** add the Naver Works integration with calendar and task reads ([8db3fdd](https://github.com/NYT87/gori/commit/8db3fdd01453680f03a5d4c0017e2b1e1a7f921b)), closes [#6](https://github.com/NYT87/gori/issues/6)
+* **nts:** add nts.verify_business and check the business-number checksum ([1b8bdc5](https://github.com/NYT87/gori/commit/1b8bdc58f2e5c07a253bc621262d6a2c1bd12e9e))
+* **nts:** add nts.verify_business and check the business-number checksum ([c07f15d](https://github.com/NYT87/gori/commit/c07f15df1a0bd6600f905ec65f04a0d2e4eb52d8))
+* optional self sign-up with GORI_SIGNUP ([04c4688](https://github.com/NYT87/gori/commit/04c4688a5e6842dab0bd03ed6ded3c7195e19403))
+* optional self sign-up with GORI_SIGNUP ([#68](https://github.com/NYT87/gori/issues/68)) ([dca7e2e](https://github.com/NYT87/gori/commit/dca7e2ec39194c3536275aca28a4181a12da6562))
+* **popbill:** add tax invoice lookups and 홈택스 collection (reads only) ([644e553](https://github.com/NYT87/gori/commit/644e553e0d34112ea40d19a290e4b40affe87b50))
+* **popbill:** add tax invoice lookups and 홈택스 collection (reads only) ([187cfc5](https://github.com/NYT87/gori/commit/187cfc559893cef449fff2f774f07a02a40477a9)), closes [#92](https://github.com/NYT87/gori/issues/92)
+* send a new user with no workspace straight to Create workspace ([#68](https://github.com/NYT87/gori/issues/68)) ([d5ebe44](https://github.com/NYT87/gori/commit/d5ebe4476b22ab21758454e7597ac00af865b456))
+* workspace owners, and let a signed-in member create a workspace ([75350b0](https://github.com/NYT87/gori/commit/75350b0c1fa0521c0288fc675c09c8507bf048d4))
+* workspace owners, and let a signed-in member create a workspace ([#67](https://github.com/NYT87/gori/issues/67)) ([98613db](https://github.com/NYT87/gori/commit/98613db45569f009b5138ed6e3be4c2dd0364161))
+
+
+### Bug Fixes
+
+* cap data.go.kr and ECOS replies, count KIS requests and tidy small checks ([d55c0ec](https://github.com/NYT87/gori/commit/d55c0ecd061bfb947d7b56f82666c75bfc1a8b5f))
+* cap data.go.kr and ECOS replies, count KIS requests and tidy small checks ([3b56d39](https://github.com/NYT87/gori/commit/3b56d39526af2831e0b18f2f5439ff111d386178))
+* **core:** clean up late claims, cap issues to the lease, report skipped rotations ([f0d199b](https://github.com/NYT87/gori/commit/f0d199b52ea2c05a07cbd60f230ff76bb967af0f))
+* **core:** close the remaining token cache races ([06582c4](https://github.com/NYT87/gori/commit/06582c4794a938217ecb5322b8bece0866a22398))
+* **core:** make the token cache safe across key replacement and slow issues ([114661d](https://github.com/NYT87/gori/commit/114661d273caa8896c184d5012a693ced7c9a39f))
+* guard billed Popbill collections, Solapi retries and member workspaces ([61cd455](https://github.com/NYT87/gori/commit/61cd455d3f6eee2d0dc1d13fb4f99d9af661cbd5))
+* guard billed Popbill collections, Solapi retries and member workspaces ([5aab70d](https://github.com/NYT87/gori/commit/5aab70d565a8568546e42eb9dbf52acfc3ab75e2))
+* keep a member's workspace creates under the cap and leave none behind ([f4c970d](https://github.com/NYT87/gori/commit/f4c970d75e8869fed3c664e3b3d71309edb33353))
+* list an OAuth integration only for an account a call can use ([e382acd](https://github.com/NYT87/gori/commit/e382acdc6b70674a6c8a8c9b4ea5b960140ce427))
+* map law server error codes, skip the handshake, and cover keyless in dashboards and MCP instructions ([6b7da2e](https://github.com/NYT87/gori/commit/6b7da2ee5ede039ee6c53fd8cb38b19a65f6ed59))
+* **naverworks:** revoke on disconnect, return recurrence and tighten the guide ([6b24716](https://github.com/NYT87/gori/commit/6b24716de4b8970f1625ca7e452493a4370a040e)), closes [#6](https://github.com/NYT87/gori/issues/6)
+* **naverworks:** validate id_token claims, handle refresh rotation and reject impossible dates ([0df5e29](https://github.com/NYT87/gori/commit/0df5e29b64564c60e23fb4aeb2b4aa0456f04a04)), closes [#6](https://github.com/NYT87/gori/issues/6)
+* **oauth:** split granted scopes on commas only for Naver Works ([0a6def2](https://github.com/NYT87/gori/commit/0a6def23a42c521b0d0dcd3addf4203df0601fe5)), closes [#6](https://github.com/NYT87/gori/issues/6)
+
 ## [2.0.0](https://github.com/NYT87/gori/compare/core-v1.1.0...core-v2.0.0) (2026-12-10)
 
 

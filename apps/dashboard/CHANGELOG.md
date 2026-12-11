@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.3.0](https://github.com/NYT87/gori/compare/dashboard-v1.2.0...dashboard-v1.3.0) (2026-12-11)
+
+
+### Features
+
+* add Cafe24 integration for orders and products (reads) ([83299eb](https://github.com/NYT87/gori/commit/83299eb4f6e2554b818b822f67545de4a872f42f))
+* add Cafe24 integration for orders and products (reads) ([a259e3a](https://github.com/NYT87/gori/commit/a259e3af87f01192ab2645e962007fffe4a9e721)), closes [#72](https://github.com/NYT87/gori/issues/72)
+* add Google Calendar and Google Drive integrations ([1920cec](https://github.com/NYT87/gori/commit/1920cec7ea7aefc531bfce30965c3cc8725eb16b))
+* add Solapi SMS and Alimtalk tools ([bb45bc5](https://github.com/NYT87/gori/commit/bb45bc5dce589b5e664480658253ed200a91926e))
+* add Solapi SMS and Alimtalk tools ([3e25ec1](https://github.com/NYT87/gori/commit/3e25ec11f36fadb4948bbd90a7182550e9874605)), closes [#5](https://github.com/NYT87/gori/issues/5)
+* add the Korean law (법제처) MCP as a keyless integration ([1398ed3](https://github.com/NYT87/gori/commit/1398ed328bbcde6ed755642f1cf052865920c384))
+* add the Korean law (법제처) MCP as a keyless integration ([9e1dd9e](https://github.com/NYT87/gori/commit/9e1dd9e5a51f0bb048bf1552339ebebd1b5984c6))
+* **dashboard:** link each integration and custom MCP to its setup guide ([6ae2f70](https://github.com/NYT87/gori/commit/6ae2f70e8baa8d3f3cbe161fb62c0a1ac67b1276))
+* **dashboard:** link each integration and custom MCP to its setup guide ([07623c6](https://github.com/NYT87/gori/commit/07623c64995b3a4d2a07d4af8cb4995c3f072d0e))
+* **integrations:** add Google Calendar and Google Drive integrations ([c212f07](https://github.com/NYT87/gori/commit/c212f0762b771e1662e17dfecde255a8e6512d79))
+* optional self sign-up with GORI_SIGNUP ([04c4688](https://github.com/NYT87/gori/commit/04c4688a5e6842dab0bd03ed6ded3c7195e19403))
+* optional self sign-up with GORI_SIGNUP ([#68](https://github.com/NYT87/gori/issues/68)) ([dca7e2e](https://github.com/NYT87/gori/commit/dca7e2ec39194c3536275aca28a4181a12da6562))
+* **popbill:** add tax invoice lookups and 홈택스 collection (reads only) ([644e553](https://github.com/NYT87/gori/commit/644e553e0d34112ea40d19a290e4b40affe87b50))
+* **popbill:** add tax invoice lookups and 홈택스 collection (reads only) ([187cfc5](https://github.com/NYT87/gori/commit/187cfc559893cef449fff2f774f07a02a40477a9)), closes [#92](https://github.com/NYT87/gori/issues/92)
+* send a new user with no workspace straight to Create workspace ([#68](https://github.com/NYT87/gori/issues/68)) ([d5ebe44](https://github.com/NYT87/gori/commit/d5ebe4476b22ab21758454e7597ac00af865b456))
+* workspace owners, and let a signed-in member create a workspace ([75350b0](https://github.com/NYT87/gori/commit/75350b0c1fa0521c0288fc675c09c8507bf048d4))
+* workspace owners, and let a signed-in member create a workspace ([#67](https://github.com/NYT87/gori/issues/67)) ([98613db](https://github.com/NYT87/gori/commit/98613db45569f009b5138ed6e3be4c2dd0364161))
+
+
+### Bug Fixes
+
+* **dashboard:** link each custom MCP server page to the guide ([a4f2dd8](https://github.com/NYT87/gori/commit/a4f2dd8edb88476e6d598c978496e882410ca2ec))
+* guard billed Popbill collections, Solapi retries and member workspaces ([61cd455](https://github.com/NYT87/gori/commit/61cd455d3f6eee2d0dc1d13fb4f99d9af661cbd5))
+* guard billed Popbill collections, Solapi retries and member workspaces ([5aab70d](https://github.com/NYT87/gori/commit/5aab70d565a8568546e42eb9dbf52acfc3ab75e2))
+* map law server error codes, skip the handshake, and cover keyless in dashboards and MCP instructions ([6b7da2e](https://github.com/NYT87/gori/commit/6b7da2ee5ede039ee6c53fd8cb38b19a65f6ed59))
+
 ## [1.2.0](https://github.com/NYT87/gori/compare/dashboard-v1.1.0...dashboard-v1.2.0) (2026-12-10)
 
 
