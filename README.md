@@ -84,7 +84,7 @@ Run Gori with Docker, Docker Compose and PostgreSQL, or on Cloudflare Workers (t
 
 - `packages/storage/` (`@gorihq/storage`): workspace and hashed API-key persistence, shared migrations, SQLite, D1, and PostgreSQL adapters. See [storage setup and limitations](packages/storage/README.md).
 - `packages/core/` (`@gorihq/core`): shared HTTP API, the integration contract and tool catalog, and tool execution; tests live in `test/` within this package.
-- `packages/integrations/` (`@gorihq/integrations`): the built-in integrations (Kakao Search, OpenDART, data.go.kr, Gmail, YouTube, Instagram, Kakao, Naver), one folder each.
+- `packages/integrations/` (`@gorihq/integrations`): the built-in integrations (Kakao Search, OpenDART, data.go.kr, Gmail, YouTube, Instagram, Kakao, Naver, Solapi), one folder each.
 - `packages/integration-kit/` (`@gorihq/integration-kit`): the kit for writing an integration in its own package: core's contract checks, a fake `fetch` and a Web-APIs-only check. See [writing an integration](docs/integrations.md).
 - `apps/server/` (`@gorihq/server`): standalone Node HTTP adapter used by Docker.
 - `apps/worker/` (`@gorihq/worker`): Cloudflare entry point (D1 store, admin API, dashboard) and its tests.
@@ -104,6 +104,7 @@ Use ES modules, two-space indentation, and descriptive names. Keep provider call
 - [Kakao Local API](https://developers.kakao.com/docs/en/local/dev-guide)
 - [OpenDART guide](https://opendart.fss.or.kr/guide/main.do)
 - data.go.kr: [금융위원회_기업기본정보](https://www.data.go.kr/data/15043184/openapi.do), [국토교통부_아파트 매매 실거래가 자료](https://www.data.go.kr/data/15126469/openapi.do)
+[Solapi API](https://solapi.com/developers/api/start)
 - [Cloudflare Fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/)
 
 ## Releases

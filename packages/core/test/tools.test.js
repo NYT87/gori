@@ -271,6 +271,9 @@ test('every catalog tool has an English title and summary', async () => {
       'KakaoTalk calendar event (delete)',
       'Naver profile',
       'Naver calendar event (create)',
+      'Solapi send SMS',
+      'Solapi send Alimtalk',
+      'Solapi Alimtalk templates',
     ],
   );
 });

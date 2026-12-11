@@ -117,6 +117,7 @@ test('lists every integration with its access from the startup config, public by
       'instagram',
       'kakao',
       'naver',
+      'solapi',
       'mcp',
     ],
   );
@@ -324,6 +325,14 @@ test('workspace detail reports what each integration allows and which key it use
       id: 'naver',
       kind: 'oauth',
       oauth_provider: 'naver',
+      allowed: false,
+      key_source: null,
+      uses: 'none',
+      platform_available: false,
+    },
+    {
+      id: 'solapi',
+      kind: 'own_key_only',
       allowed: false,
       key_source: null,
       uses: 'none',

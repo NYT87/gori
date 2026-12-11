@@ -156,6 +156,14 @@ const integrations = [
     uses: 'platform',
     platform_available: true,
   },
+  {
+    id: 'solapi',
+    kind: 'own_key_only',
+    allowed: true,
+    key_source: null,
+    uses: 'own',
+    platform_available: false,
+  },
 ];
 
 function setup(

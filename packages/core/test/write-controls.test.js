@@ -10,6 +10,7 @@ const ALL = new Set([
   'instagram',
   'kakao',
   'naver',
+  'solapi',
   'mcp',
 ]);
 const working = {
@@ -542,6 +543,12 @@ test('a write tool whose first provider request fails makes no second request', 
     'instagram.reply_to_comment': { comment_id: '1', message: 'x' },
     'instagram.hide_comment': { comment_id: '1', hide: true },
     'instagram.delete_comment': { comment_id: '1' },
+    'solapi.send_sms': { to: '01012345678', text: 'x' },
+    'solapi.send_alimtalk': {
+      to: '01012345678',
+      pf_id: 'KA01PF',
+      template_id: 'KA01TP',
+    },
   };
   const connections = {
     resolve: async () => ({ ok: true, connectionId: 'c1', accessToken: 't' }),
@@ -566,6 +573,24 @@ test('a write tool whose first provider request fails makes no second request', 
         idempotencyKey: `once-${tool.id}`,
         fetcher,
         connections,
+        // A member-approved write (Solapi) runs here as under a workspace policy of no approval, on a Solapi-shaped key.
+        catalog: catalog.map((entry) =>
+          entry.id === tool.id ? { ...entry, approval: 'none' } : entry,
+        ),
+        principal: {
+          ...principal,
+          credentials: {
+            ...working,
+            get: async () => ({
+              secrets: {
+                restApiKey: 'r',
+                apiKey: 'k',
+                apiSecret: 's',
+                sender: '0212345678',
+              },
+            }),
+          },
+        },
       }),
     );
     assert.equal(fetcher.calls, 1, tool.id);

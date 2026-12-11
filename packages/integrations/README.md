@@ -1,6 +1,6 @@
 # @gorihq/integrations
 
-Gori's built-in integrations: Kakao Search, OpenDART, Gmail, YouTube, Instagram, Kakao and Naver, one module each, written to
+Gori's built-in integrations: Kakao Search, OpenDART, Gmail, YouTube, Instagram, Kakao, Naver and Solapi, one module each, written to
 Gori's integration contract (`contract: 1`). Web APIs only, so they run on Node and Cloudflare Workers.
 
 ```sh
