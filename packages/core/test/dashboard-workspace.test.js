@@ -359,8 +359,6 @@ test('operator-only routes do not exist under /v1/dashboard', async (t) => {
   const cookie = await signIn('owner@a.test');
   for (const [method, path, body] of [
     ['PUT', `workspaces/${a.id}/quota`, { monthly_call_limit: 5 }],
-    ['GET', 'workspaces'],
-    ['POST', 'workspaces', { name: 'x' }],
     ['GET', 'integrations'],
     ['PUT', 'oauth/providers/google', { client_id: 'x' }],
     ['POST', 'credentials/rotate'],
@@ -453,26 +451,35 @@ test('member writes are audited as user:<id>', async (t) => {
   for (const event of events) assert.equal(event.actor, `user:${a.user.id}`);
 });
 
-test('removing the last member is 409 last_member', async (t) => {
+test('no member removes the owner, and a member cannot remove the last member', async (t) => {
   const { store, call, signIn } = await setup(t);
   const { a } = await seed(store);
   const cookie = await signIn('owner@a.test');
-  assert.equal(
-    (
-      await call('DELETE', `workspaces/${a.id}/members/${a.otherUserId}`, {
-        cookie,
-      })
-    ).status,
-    200,
+  const otherCookie = await signIn('other@a.test');
+  for (const by of [cookie, otherCookie]) {
+    const refused = await call(
+      'DELETE',
+      `workspaces/${a.id}/members/${a.user.id}`,
+      { cookie: by },
+    );
+    assert.equal(refused.status, 409);
+    assert.equal((await refused.json()).error, 'owner_not_removable');
+  }
+  // The operator removes the owner; the admin left behind cannot remove itself.
+  await store.removeMember(a.id, a.user.id);
+  const last = await call(
+    'DELETE',
+    `workspaces/${a.id}/members/${a.otherUserId}`,
+    { cookie: otherCookie },
   );
-  const last = await call('DELETE', `workspaces/${a.id}/members/${a.user.id}`, {
-    cookie,
-  });
   assert.equal(last.status, 409);
   assert.equal((await last.json()).error, 'last_member');
   assert.equal(
-    (await call('DELETE', `workspaces/${a.id}/members/nobody`, { cookie }))
-      .status,
+    (
+      await call('DELETE', `workspaces/${a.id}/members/nobody`, {
+        cookie: otherCookie,
+      })
+    ).status,
     404,
   );
   assert.equal((await store.listMembers(a.id)).length, 1);
@@ -817,5 +824,100 @@ test("a member reads its own workspace's usage by day or tool, never another's",
       ).json()
     ).error,
     'invalid_input',
+  );
+});
+
+test('a member creates a workspace it owns, up to GORI_WORKSPACES_PER_USER', async (t) => {
+  const { store, call, signIn } = await setup(t, {
+    GORI_PUBLIC_URL: ORIGIN,
+    GORI_WORKSPACES_PER_USER: '2',
+    ...MAIL,
+  });
+  const { a } = await seed(store);
+  // Invited into A as admin; owner@a.test already owns A.
+  const cookie = await signIn('other@a.test');
+  const bad = await call('POST', 'workspaces', { cookie, body: { name: '' } });
+  assert.equal(bad.status, 400);
+  const created = await call('POST', 'workspaces', {
+    cookie,
+    body: { name: 'Mine' },
+  });
+  assert.equal(created.status, 200);
+  const mine = await created.json();
+  assert.deepEqual([mine.name, mine.role], ['Mine', 'owner']);
+  assert.deepEqual(
+    (await store.listMembers(mine.id)).map((m) => [m.user_id, m.role]),
+    [[a.otherUserId, 'owner']],
+  );
+  assert.deepEqual(
+    (await store.listAuditEvents({ workspaceId: mine.id }))
+      .map((event) => [event.action, event.actor])
+      .sort(),
+    [
+      ['workspace.create', `user:${a.otherUserId}`],
+      ['workspace.member.add', `user:${a.otherUserId}`],
+    ],
+  );
+  const me = await (await call('GET', 'me', { cookie })).json();
+  assert.deepEqual(
+    me.workspaces.map((w) => [w.name, w.role]),
+    [
+      ['Mine', 'owner'],
+      ['a', 'admin'],
+    ],
+  );
+  assert.equal(
+    (await call('POST', 'workspaces', { cookie, body: { name: 'Two' } }))
+      .status,
+    200,
+  );
+  const over = await call('POST', 'workspaces', {
+    cookie,
+    body: { name: 'Three' },
+  });
+  assert.equal(over.status, 409);
+  assert.equal((await over.json()).error, 'workspace_limit_reached');
+  assert.equal(
+    (await call('POST', 'workspaces', { body: { name: 'x' } })).status,
+    401,
+  );
+});
+
+test('GORI_WORKSPACES_PER_USER=0 lets no member create a workspace', async (t) => {
+  const { store, call, signIn } = await setup(t, {
+    GORI_PUBLIC_URL: ORIGIN,
+    GORI_WORKSPACES_PER_USER: '0',
+    ...MAIL,
+  });
+  await seed(store);
+  const cookie = await signIn('other@a.test');
+  const response = await call('POST', 'workspaces', {
+    cookie,
+    body: { name: 'Mine' },
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, 'workspace_limit_reached');
+});
+
+test('parallel creates never leave a member owning more than GORI_WORKSPACES_PER_USER', async (t) => {
+  const { store, call, signIn } = await setup(t, {
+    GORI_PUBLIC_URL: ORIGIN,
+    GORI_WORKSPACES_PER_USER: '2',
+    ...MAIL,
+  });
+  const { a } = await seed(store);
+  const cookie = await signIn('other@a.test');
+  const answers = await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      call('POST', 'workspaces', { cookie, body: { name: `P${i}` } }),
+    ),
+  );
+  for (const answer of answers) assert.ok([200, 409].includes(answer.status));
+  assert.ok((await store.countOwnedWorkspaces(a.otherUserId)) <= 2);
+  // Refused creates leave nothing behind: every workspace but the seeded two has an owner.
+  const all = await store.listWorkspaces({ limit: 50 });
+  assert.equal(
+    all.length,
+    2 + (await store.countOwnedWorkspaces(a.otherUserId)),
   );
 });

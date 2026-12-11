@@ -121,7 +121,7 @@ A plugin is an object with a `name` and any of these hooks; each has core's beha
 | `integrations({ workspaceId, store })` | Opens private integrations (from `gori.config.js`) to a workspace; never closes a public one, never reaches the operator key. Asked only when the startup config sets `dynamicIntegrations: true`; otherwise never called |
 | `openWorkspace({ principal, workspaceId, store })` | Lets a signed-in member open a workspace they are not a member of |
 | `permits({ principal, action, workspaceId, store })` | Refuses a signed-in member an action on a workspace they may open (`403 forbidden`), after `authorize` |
-| `admit({ kind, workspaceId, email, store })` | Refuses a new workspace, connection or person (`workspace_limit_reached`, `connection_limit_reached`, `member_limit_reached`); core sets no such limits |
+| `admit({ kind, workspaceId, email, userId, store })` | Refuses a new workspace, connection or person (`workspace_limit_reached`, `connection_limit_reached`, `member_limit_reached`). A workspace a member creates comes with their `userId` and `email`, so a plan can cap it below `GORI_WORKSPACES_PER_USER`; core sets no other limits |
 | `addingMember({ workspaceId, email, name, actor, store })` | Runs before the operator adds someone to a workspace or an invite is accepted; if it throws, nobody is added |
 | `me({ user, store })` | Fields added to `GET /v1/dashboard/me` and the sign-in answers; its `workspaces` join the member's list, and `can_invite: false` on one hides email invites there in the member dashboard |
 | `signIn({ email, store })` | Lets an email on no workspace and with no open invite get a sign-in code |

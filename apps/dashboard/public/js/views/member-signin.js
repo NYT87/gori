@@ -48,6 +48,7 @@ export function renderMemberSignin(ctx, { messageKey } = {}) {
     );
     body.replaceChildren(
       h('p', {}, t('member.signin.lead')),
+      ...(ctx.signup ? [h('p', {}, t('member.signin.signup'))] : []),
       h(
         'form',
         {

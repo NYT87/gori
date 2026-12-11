@@ -1,9 +1,10 @@
 import { h, icon } from '../dom.js';
 import { buildHash } from '../router.js';
 import { popover } from './menu.js';
+import { createOwnWorkspace } from './workspaces.js';
 
 // The member's account menu at the foot of the sidebar: who is signed in, the workspace in view, and a menu to switch
-// workspace, open the Account page or sign out. Rebuilt with the shell on every navigation.
+// workspace, create one, open the Account page or sign out. Rebuilt with the shell on every navigation.
 export const initial = (text) => ([...text][0] ?? '').toUpperCase();
 
 // The workspace in view. With one workspace the home page shows it in place, so it is the current one there too.
@@ -114,6 +115,25 @@ export function renderAccountMenu(ctx, route) {
         'aria-label': t('account.menu'),
       },
       rows,
+      h(
+        'li',
+        { role: 'none' },
+        h(
+          'button',
+          {
+            class: 'account-menu__item',
+            type: 'button',
+            role: 'menuitem',
+            'data-action': 'create-workspace',
+            onClick: () => {
+              close();
+              createOwnWorkspace(ctx);
+            },
+          },
+          icon('plus'),
+          t('workspaces.create'),
+        ),
+      ),
       h('li', { role: 'separator', class: 'account-menu__sep' }),
       h(
         'li',

@@ -55,7 +55,7 @@ With `GORI_ADMIN_KEY` set, open `http://localhost:3000/admin/` and sign in with 
 
 ### Members
 
-With storage and `GORI_PUBLIC_URL` set, workspace members get their own dashboard at `/dashboard/` (no admin key needed). They sign in with a code emailed to them, accept invites, and manage their workspace's API keys, credentials, connections and members; quota and platform settings stay with the operator. Set `GORI_EMAIL_PROVIDER` (`resend`, or `mailpit` with `docker compose --profile dev up`) to send the emails; without one, the operator reads codes from the admin API, and `GORI_ENV=development` logs them. See [operations](operations.md#members-and-sign-in).
+With storage and `GORI_PUBLIC_URL` set, workspace members get their own dashboard at `/dashboard/` (no admin key needed). They sign in with a code emailed to them, accept invites, and manage their workspace's API keys, credentials, connections and members; quota and platform settings stay with the operator. Set `GORI_EMAIL_PROVIDER` (`resend`, or `mailpit` with `docker compose --profile dev up`) to send the emails; without one, the operator reads codes from the admin API, and `GORI_ENV=development` logs them. See [operations](operations.md#members-and-sign-in). Only members and invited emails can sign in; a self-hosted install leaves `GORI_SIGNUP` off (the default), and a hosted one sets `GORI_SIGNUP=true` to let anyone sign up (see [configuration](configuration.md)).
 
 The `pg` driver and its transitive dependencies are pinned in `package-lock.json`. The Docker image and Compose stack have been verified locally: health, readiness, migrations, restart, database outage recovery, and startup failure reporting.
 

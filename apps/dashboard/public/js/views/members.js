@@ -1,7 +1,7 @@
 import { h, icon } from '../dom.js';
 import { openConfirm, openDialog } from './dialog.js';
 import { errorState } from './states.js';
-import { isAbortOrAuth, showFormError, table, time } from './common.js';
+import { badge, isAbortOrAuth, showFormError, table, time } from './common.js';
 
 // Who can sign in to this workspace's dashboard, and the invites still open. Shared by both apps: the operator also sees
 // each email's current sign-in code (to read out when email is off) and can add a member at once; members never see codes.
@@ -55,6 +55,7 @@ export async function renderMembers(ctx, workspace) {
       'th',
       { scope: 'row', title: admin && row.name ? row.email : null },
       shown(row),
+      row.role === 'owner' ? [' ', badge(t('members.owner'))] : null,
     );
   const codeCell = (row) =>
     admin
@@ -107,8 +108,10 @@ export async function renderMembers(ctx, workspace) {
   }
 
   function paint() {
-    // A member cannot remove the last member (the server refuses with last_member); the operator can.
+    // A member cannot remove the last member or the owner (the server refuses with last_member, owner_not_removable); the
+    // operator can.
     const lastOne = !admin && list.members.length === 1;
+    const locked = (member) => !admin && member.role === 'owner';
     members.tbody.replaceChildren(
       ...list.members.map((member) =>
         h(
@@ -125,10 +128,14 @@ export async function renderMembers(ctx, workspace) {
               { class: 'row-actions' },
               iconButton(
                 'remove-member',
-                lastOne ? t('members.last') : t('members.remove'),
+                locked(member)
+                  ? t('members.owner.locked')
+                  : lastOne
+                    ? t('members.last')
+                    : t('members.remove'),
                 'trash',
                 () => openRemove(member),
-                { disabled: lastOne },
+                { disabled: lastOne || locked(member) },
               ),
             ),
           ),

@@ -433,6 +433,7 @@ test('a scoped key sees no custom tools; another workspace never does', async ()
   const { store, send, ws, base } = await world('scope.sqlite');
   try {
     onlyPublic(['mcp', 'kakao_search']);
+    await store.setPlatformCredentials('kakao_search', { restApiKey: 'p' });
     await send('POST', base, { body: ADD });
     const scoped = await store.createApiKey(ws.id, 'scoped', {
       scope: ['kakao_search.search_places'],

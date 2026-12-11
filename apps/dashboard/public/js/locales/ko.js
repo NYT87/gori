@@ -423,7 +423,10 @@ export default {
     '만료되었거나, 이미 사용되었거나, 취소된 초대입니다.',
   'error.workspace_not_found': '워크스페이스를 찾을 수 없거나 멤버가 아닙니다.',
   'error.last_member': '워크스페이스에는 멤버가 한 명 이상 있어야 합니다.',
+  'error.owner_not_removable': '워크스페이스 소유자는 삭제할 수 없습니다.',
   'member.signin.lead': '이메일 주소를 입력하면 로그인 코드를 보내 드립니다.',
+  'member.signin.signup':
+    '처음이신가요? 새 이메일로 로그인하면 계정이 만들어집니다.',
   'member.signin.email': '이메일',
   'member.signin.send': '코드 보내기',
   'member.signin.code_lead':
@@ -432,7 +435,7 @@ export default {
   'member.signin.change_email': '다른 이메일 사용',
   'member.home.lead': '{name}(으)로 로그인했습니다. 워크스페이스를 선택하세요.',
   'member.home.empty':
-    '아직 멤버인 워크스페이스가 없습니다. 소유자에게 초대를 요청하세요.',
+    '아직 멤버인 워크스페이스가 없습니다. 직접 만들거나 워크스페이스 소유자에게 초대를 요청하세요.',
   'member.quota.source.env': '서버 기본값이 적용됩니다.',
   'member.rate.hint':
     '이 워크스페이스의 모든 키가 함께 사용합니다. 한도는 서버 기본값을 따릅니다.',
@@ -463,6 +466,8 @@ export default {
   'members.remove.body':
     '{name}은(는) 더 이상 이 워크스페이스를 열 수 없습니다.',
   'members.last': '마지막 멤버는 삭제할 수 없습니다',
+  'members.owner': '소유자',
+  'members.owner.locked': '소유자는 삭제할 수 없습니다',
   'members.invite': '초대',
   'members.invite.hint': '7일 동안 유효한 링크를 이메일로 보냅니다.',
   'members.invite.send': '초대 보내기',
