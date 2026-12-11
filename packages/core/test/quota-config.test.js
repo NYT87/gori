@@ -6,6 +6,8 @@ import {
   checkQuotaConfig,
   checkRetentionConfig,
   workspacesPerUser,
+  checkSignupConfig,
+  signupEnabled,
 } from '../src/config.js';
 
 test('checkQuotaConfig accepts an unset, empty or non-negative integer default', () => {
@@ -89,4 +91,28 @@ test('GORI_WORKSPACES_PER_USER is 5 unless set to a whole number from 0 to 10000
           'GORI_WORKSPACES_PER_USER must be a whole number from 0 to 10000',
       },
     );
+});
+
+test('GORI_SIGNUP is on only for true; unset, empty and false are off, anything else fails the check', () => {
+  for (const value of [undefined, '', 'false', 'true'])
+    assert.doesNotThrow(() => checkSignupConfig({ GORI_SIGNUP: value }));
+  assert.equal(signupEnabled({ GORI_SIGNUP: 'true' }), true);
+  for (const value of [undefined, '', 'false'])
+    assert.equal(signupEnabled({ GORI_SIGNUP: value }), false);
+  for (const value of ['TRUE', '1', 'yes', ' true', 'on'])
+    assert.throws(
+      () => checkSignupConfig({ GORI_SIGNUP: value }),
+      (error) => error.message === 'GORI_SIGNUP must be true or false',
+    );
+});
+
+test('GORI_SIGNUP=true with GORI_WORKSPACES_PER_USER=0 fails the check', () => {
+  assert.throws(
+    () =>
+      checkSignupConfig({ GORI_SIGNUP: 'true', GORI_WORKSPACES_PER_USER: '0' }),
+    { message: 'GORI_SIGNUP=true needs GORI_WORKSPACES_PER_USER above 0' },
+  );
+  assert.doesNotThrow(() =>
+    checkSignupConfig({ GORI_SIGNUP: 'false', GORI_WORKSPACES_PER_USER: '0' }),
+  );
 });

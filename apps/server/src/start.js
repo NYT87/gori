@@ -11,6 +11,7 @@ import {
   checkRateLimitConfig,
   checkRetentionConfig,
   checkWorkspaceConfig,
+  checkSignupConfig,
   legacyCredentialVariables,
 } from '@gorihq/core/config';
 import { runBackgroundTasks } from '@gorihq/core/background';
@@ -38,6 +39,7 @@ export async function startServer({ plugins = [], dashboards, config } = {}) {
   // Retention runs in the background job (below) once a day, as on the Worker; unset deletes nothing.
   checkRetentionConfig(process.env);
   checkWorkspaceConfig(process.env);
+  checkSignupConfig(process.env);
 
   let storage;
   try {

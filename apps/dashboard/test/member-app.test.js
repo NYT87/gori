@@ -591,6 +591,24 @@ test('opening / without a session shows the sign-in form there', async () => {
   assert.equal(window.location.pathname, '/');
 });
 
+test('the sign-in page says a new email creates an account only when config.json has signup', async () => {
+  for (const signup of [true, false]) {
+    const { app, document } = setup({
+      path: '/',
+      extra: { 'GET config.json': () => ({ signup }) },
+    });
+    await app.start();
+    const form = await waitFor(
+      () => document.querySelector('input[type=email]'),
+      'sign-in',
+    );
+    assert.equal(
+      /creates your account/.test(form.closest('main').textContent),
+      signup,
+    );
+  }
+});
+
 test('an invite link opened signed out signs in, returns to the invite, and accepting opens the workspace', async () => {
   const page = setup({ hash: '#/invite/tok1' });
   const { app, document, window, state, calls } = page;
@@ -1198,4 +1216,23 @@ test('the account menu offers Create workspace to a member of other workspaces',
     ),
   );
   assert.equal(panel.hidden, true);
+});
+
+test('with signup on, a new user with no workspace lands on Create workspace; with it off, only the empty home page', async () => {
+  for (const signup of [true, false]) {
+    const page = setup({
+      workspaces: [],
+      extra: { 'GET config.json': () => ({ signup }) },
+    });
+    await page.app.start();
+    await signIn(page);
+    await waitFor(
+      () => page.document.querySelector('.ds-empty__action'),
+      'home page',
+    );
+    assert.equal(
+      Boolean(page.document.querySelector('dialog[open] #workspace-name')),
+      signup,
+    );
+  }
 });

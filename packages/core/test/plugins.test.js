@@ -530,6 +530,7 @@ test("dashboard: a plugin's module paths are listed in each dashboard's config.j
     name: 'Gori',
     ...integrationInfo,
     modules: ['/dashboard/cloud/index.js'],
+    signup: false,
   });
   assert.deepEqual(await config(undefined, '/admin/config.json'), {
     name: 'Gori',

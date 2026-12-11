@@ -426,6 +426,8 @@ export default {
   'error.owner_not_removable': 'The workspace owner cannot be removed.',
   'member.signin.lead':
     'Enter your email address and we will send you a sign-in code.',
+  'member.signin.signup':
+    'New here? Enter any email: signing in with a new one creates your account.',
   'member.signin.email': 'Email',
   'member.signin.send': 'Send code',
   'member.signin.code_lead':

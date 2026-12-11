@@ -24,7 +24,9 @@ export async function renderMemberHome(ctx) {
     {},
     t('member.home.lead', { name: me.user.name || me.user.email }),
   );
-  if (!me.workspaces.length)
+  if (!me.workspaces.length) {
+    // A new user who signed up (#68) has nothing else to do here, so the Create workspace step opens at once.
+    if (ctx.signup) createOwnWorkspace(ctx);
     return h(
       'div',
       {},
@@ -35,6 +37,7 @@ export async function renderMemberHome(ctx) {
         onAction: () => createOwnWorkspace(ctx),
       }),
     );
+  }
   const { element, tbody } = table(ctx, {
     caption: t('workspaces.caption'),
     headers: [
