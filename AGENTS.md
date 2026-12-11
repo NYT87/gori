@@ -22,6 +22,16 @@ Use `node:test` with `node:assert/strict`, files named `*.test.js`. Cover succes
 
 Concise imperative subjects with a Conventional Commit prefix, such as `feat: add PostgreSQL storage adapter`. Pull requests describe purpose, summarize changes, and include validation results. Update `docs/` and `README.md` in the same change when behavior, configuration, or endpoints change. Releases are cut by release-please (see README, "Releases"), which reads Conventional Commit types: pull request titles and squash commits start with `feat:`, `fix:`, `docs:`, `chore:` and so on, and a breaking change to the plugin interface or the integration contract is marked `feat!:` (or a `BREAKING CHANGE:` footer), which makes a major version.
 
+## Agent Workflow
+
+1. Work on each issue in its own git worktree, on a new branch from an up-to-date `origin/main`; never in the main checkout.
+2. A Sonnet agent writes the code.
+3. If Codex is available, Codex reviews the branch; fix its findings and ask Codex again until it reports nothing left to fix. If Codex is not available, skip this step.
+4. End with a `ponytail-review` run on Fable and fix what it finds.
+5. In the worktree, sync with `origin/main`, run `npm run format` and `npm run lint` and fix what they report, run `npm test` and `npm run check`, commit, and then open the pull request. `npm run format` covers only `.js` and `.mjs` files; never run Prettier on Markdown, because it reflows tables and emphasis across whole files.
+
+When adding a new integration, always add or update its documentation in the same change: its setup guide in `docs/integrations/<id>.md` (the docs-site test requires one per built-in integration) and the provider lists in `docs/` and `README.md`. Export it from `packages/integrations/src/index.js` so the website's integrations list includes it, and check the page with `npm run build -w @gorihq/docs-site`.
+
 ## Security & Configuration
 
 Never commit `.env`, credentials, or database files, and never put them in docs. Document new variables in `docs/configuration.md` with placeholder values. Never edit an applied migration; add a new numbered file. Never log API tokens or forward provider error bodies to clients. Install dependencies only through the lockfile.
