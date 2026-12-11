@@ -140,8 +140,24 @@ test('with a member dashboard, /dashboard/config.json gives the platform name; w
   const response = await createHandler(env, { memberDashboard })(
     get('/dashboard/config.json'),
   );
-  assert.deepEqual(await response.json(), { name: 'Acme', ...integrationInfo });
+  assert.deepEqual(await response.json(), {
+    name: 'Acme',
+    ...integrationInfo,
+    signup: false,
+  });
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  const open = await createHandler(
+    { ...env, GORI_SIGNUP: 'true' },
+    { memberDashboard, dashboard: memberDashboard },
+  );
+  assert.equal(
+    (await (await open(get('/dashboard/config.json'))).json()).signup,
+    true,
+  );
+  assert.equal(
+    'signup' in (await (await open(get('/admin/config.json'))).json()),
+    false,
+  );
   assert.equal(
     await (
       await createHandler(env, {

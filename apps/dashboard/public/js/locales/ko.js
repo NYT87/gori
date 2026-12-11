@@ -425,6 +425,8 @@ export default {
   'error.last_member': '워크스페이스에는 멤버가 한 명 이상 있어야 합니다.',
   'error.owner_not_removable': '워크스페이스 소유자는 삭제할 수 없습니다.',
   'member.signin.lead': '이메일 주소를 입력하면 로그인 코드를 보내 드립니다.',
+  'member.signin.signup':
+    '처음이신가요? 새 이메일로 로그인하면 계정이 만들어집니다.',
   'member.signin.email': '이메일',
   'member.signin.send': '코드 보내기',
   'member.signin.code_lead':
