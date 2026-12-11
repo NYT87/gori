@@ -4,6 +4,7 @@ import { renderProviders } from './providers.js';
 import { keyState } from './integrations.js';
 import {
   fieldText,
+  guideLink,
   integrationOf,
   localized,
   providerName,
@@ -234,6 +235,7 @@ export async function renderIntegration(ctx, route) {
   return h(
     'div',
     { class: 'card-stack' },
+    guideLink(ctx, id) ? h('p', {}, guideLink(ctx, id)) : null,
     keySection,
     h(
       'section',

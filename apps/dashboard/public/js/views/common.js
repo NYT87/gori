@@ -30,6 +30,28 @@ export const localized = (ctx, text) =>
 export const integrationOf = (ctx, id) => ctx.catalog?.integrations?.[id];
 export const oauthProviderOf = (ctx, id) => ctx.catalog?.oauth_providers?.[id];
 
+// The setup guide on the public docs site, opened in a new tab: one page per built-in integration (the docs-site build makes them)
+// and one for custom MCP servers (id `mcp`). Null for anything else, such as a plugin.
+const DOCS_URL = 'https://nyt87.github.io/gori/';
+export const guideLink = (ctx, id) => {
+  const mcp = id === 'mcp';
+  if (!mcp && !integrationOf(ctx, id)?.built_in) return null;
+  const { t } = ctx.i18n;
+  return h(
+    'a',
+    {
+      href: `${DOCS_URL}${mcp ? 'custom-mcp' : `integrations/${encodeURIComponent(id)}`}.html`,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      'data-action': 'setup-guide',
+      'aria-label': t('integrations.guide.label', {
+        name: mcp ? t('mcp_servers.title') : providerName(ctx, id),
+      }),
+    },
+    t('integrations.guide'),
+  );
+};
+
 // An integration's or OAuth provider's name from the catalog; custom MCP's from the strings; anything else keeps its id.
 export const providerName = (ctx, id) =>
   localized(ctx, (integrationOf(ctx, id) ?? oauthProviderOf(ctx, id))?.name) ??

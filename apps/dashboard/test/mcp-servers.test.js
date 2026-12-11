@@ -587,3 +587,22 @@ test("the server list links each server to its page; an API key server's page ha
     null,
   );
 });
+
+test('the Custom MCP page links to the custom MCP guide', async () => {
+  const { app, document } = setup({ servers: [saved()] });
+  await app.start();
+  const link = await waitFor(
+    () => section(document)?.querySelector('[data-action=setup-guide]'),
+    'guide link',
+  );
+  assert.equal(
+    link.getAttribute('href'),
+    'https://nyt87.github.io/gori/custom-mcp.html',
+  );
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(
+    link.getAttribute('aria-label'),
+    'Setup guide for Custom MCP servers',
+  );
+});

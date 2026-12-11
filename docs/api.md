@@ -181,6 +181,8 @@ On deployments with storage, a workspace can connect accounts through OAuth (Goo
 
 ## Custom MCP servers
 
+For a walkthrough of adding one and every field, see the [Custom MCP servers guide](custom-mcp.md).
+
 Custom MCP servers are the `mcp` integration: like the others it is public unless `gori.config.js` makes it private (`mcp: 'private'`, see [Configuration](configuration.md#startup-config-goriconfigjs)). Where it is public, the workspace's admins and members add their own remote MCP servers on the dashboard (the **Custom MCP** page of the workspace's Integrations tab, where each server also has its own page) or through the [admin](#admin-api) and [member](#member-dashboard-api) APIs; there is no workspace-key route for it. Where it is private, adding or changing a server, and connecting an account to one, answer `403 integration_not_enabled`, its tools are left out of `GET /v1/tools` and `tools/list`, and calling one answers `403 integration_not_enabled`; the servers stay saved and can still be listed and removed. A server has a display name, an `https` URL that speaks Streamable HTTP, and an authentication method:
 
 - `none`: no credentials are sent.

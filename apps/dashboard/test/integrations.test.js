@@ -116,6 +116,7 @@ function setup(hash, { integrations = {} } = {}) {
     'dart',
     'google',
     'youtube',
+    'mcp',
   ]) {
     routes[`GET integrations/${id}`] = () => detail(id);
     routes[`PUT integrations/${id}/key`] = (url, options) => {
@@ -852,5 +853,36 @@ test('the operator dashboard has no Approvals tab: ?tab=approvals opens the over
   assert.equal(
     document.querySelector('.workspace-tabs [aria-current=page]').dataset.tab,
     'overview',
+  );
+});
+
+test('the admin integration page links to the setup guide of a built-in integration', async () => {
+  const { app, document } = setup('#/integrations/kakao_search');
+  await app.start();
+  const link = await waitFor(
+    () => document.querySelector('main [data-action=setup-guide]'),
+    'guide link',
+  );
+  assert.equal(
+    link.getAttribute('href'),
+    'https://nyt87.github.io/gori/integrations/kakao_search.html',
+  );
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  assert.match(link.getAttribute('aria-label'), /^Setup guide for /);
+});
+
+test('the admin Custom MCP integration page links to the custom MCP guide', async () => {
+  const { app, document } = setup('#/integrations/mcp', {
+    integrations: { mcp: summary('mcp', 'custom_mcp', 'private') },
+  });
+  await app.start();
+  const link = await waitFor(
+    () => document.querySelector('main [data-action=setup-guide]'),
+    'guide link',
+  );
+  assert.equal(
+    link.getAttribute('href'),
+    'https://nyt87.github.io/gori/custom-mcp.html',
   );
 });

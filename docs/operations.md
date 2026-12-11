@@ -53,7 +53,7 @@ Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business s
 - **Public** (the default): every workspace may use it, and so may the operator key.
 - **Private**: nobody may, the operator key included.
 
-`defaultAccess` sets it for every listed integration, an entry can override it, and `mcp` sets it for custom MCP servers. A change applies when the server restarts (Node and Docker) or on the next deploy (Worker). The dashboard's **Integrations** page shows each integration's access, read-only.
+`defaultAccess` sets it for every listed integration, an entry can override it, and `mcp` sets it for custom MCP servers. A change applies when the server restarts (Node and Docker) or on the next deploy (Worker). The dashboard's **Integrations** page shows each integration's access, read-only. Each built-in integration's page, in both dashboards, links to its setup guide on the docs site, and the Custom MCP page to the [Custom MCP servers guide](custom-mcp.md) (both open in a new tab).
 
 A call to an integration a workspace may not use answers `403 integration_not_enabled` before any quota, rate limit or provider is touched, and is recorded. `GET /v1/tools` and MCP `tools/list` leave those tools out.
 

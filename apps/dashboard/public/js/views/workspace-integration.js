@@ -26,6 +26,7 @@ import {
 } from './workspace-mcp-servers.js';
 import {
   badge,
+  guideLink,
   integrationOf,
   localized,
   oauthProviderOf,
@@ -288,6 +289,7 @@ function integrationHeader(
       ),
       description ? lead : null,
       more,
+      guideLink(ctx, provider),
     ),
     button ? h('div', { class: 'integration-head__end' }, button) : null,
   );
