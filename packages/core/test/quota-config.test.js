@@ -5,6 +5,7 @@ import {
   checkApiKeyConfig,
   checkQuotaConfig,
   checkRetentionConfig,
+  workspacesPerUser,
 } from '../src/config.js';
 
 test('checkQuotaConfig accepts an unset, empty or non-negative integer default', () => {
@@ -73,4 +74,19 @@ test('checkApprovalConfig rejects other values', () => {
     () => checkApprovalConfig({ GORI_APPROVAL_DEFAULT: 'yes' }),
     /GORI_APPROVAL_DEFAULT must be required or none/,
   );
+});
+
+test('GORI_WORKSPACES_PER_USER is 5 unless set to a whole number from 0 to 10000', () => {
+  assert.equal(workspacesPerUser({}), 5);
+  assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '' }), 5);
+  assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '0' }), 0);
+  assert.equal(workspacesPerUser({ GORI_WORKSPACES_PER_USER: '10000' }), 10000);
+  for (const value of ['-1', 'abc', '1.5', ' 5', '10001'])
+    assert.throws(
+      () => workspacesPerUser({ GORI_WORKSPACES_PER_USER: value }),
+      {
+        message:
+          'GORI_WORKSPACES_PER_USER must be a whole number from 0 to 10000',
+      },
+    );
 });

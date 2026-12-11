@@ -56,9 +56,10 @@ export const ADMIN_ACTIONS = Object.freeze([
   'trigger.set',
 ]);
 
-// What a workspace member may do. Every one is about the member's own workspace except the two catalog reads.
+// What a workspace member may do. Every one is about the member's own workspace except UNSCOPED_ACTIONS.
 export const MEMBER_ACTIONS = Object.freeze([
   'workspace.read',
+  'workspace.create',
   'api_key.read',
   'api_key.create',
   'api_key.revoke',
@@ -96,7 +97,12 @@ export const MEMBER_ACTIONS = Object.freeze([
   'trigger.read',
   'trigger.set',
 ]);
-const CATALOG_ACTIONS = ['provider.read', 'oauth_provider.read'];
+// Member actions that name no workspace: the two catalog reads, and creating a workspace of one's own.
+const UNSCOPED_ACTIONS = [
+  'provider.read',
+  'oauth_provider.read',
+  'workspace.create',
+];
 
 // The only authorization decision in the admin service. Every admin principal is an owner. A member may do member actions;
 // a workspace action needs `workspaceId`, which the service passes only after it has confirmed the membership (a plugin's action
@@ -116,7 +122,7 @@ export function authorize(principal, action, { workspaceId, resourceId } = {}) {
   if (
     principal?.kind === 'member' &&
     memberAction &&
-    (workspaceId || resourceId || CATALOG_ACTIONS.includes(action))
+    (workspaceId || resourceId || UNSCOPED_ACTIONS.includes(action))
   )
     return;
   throw new AdminError('forbidden', 'Not allowed to perform this action');

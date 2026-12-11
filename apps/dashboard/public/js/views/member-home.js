@@ -3,6 +3,7 @@ import { buildHash } from '../router.js';
 import { emptyState } from './states.js';
 import { table } from './common.js';
 import { renderWorkspace } from './workspace.js';
+import { createOwnWorkspace } from './workspaces.js';
 
 // The member's workspaces, read fresh from GET me so an accepted invite shows at once. With only one there is nothing to
 // choose: that workspace opens in place, replacing this history entry so Back does not bounce here.
@@ -28,7 +29,11 @@ export async function renderMemberHome(ctx) {
       'div',
       {},
       lead,
-      emptyState(ctx, { message: t('member.home.empty') }),
+      emptyState(ctx, {
+        message: t('member.home.empty'),
+        actionLabel: t('workspaces.create'),
+        onAction: () => createOwnWorkspace(ctx),
+      }),
     );
   const { element, tbody } = table(ctx, {
     caption: t('workspaces.caption'),

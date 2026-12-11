@@ -29,6 +29,7 @@ const STATUS = {
   invite_not_found: 404,
   workspace_not_found: 404,
   last_member: 409,
+  owner_not_removable: 409,
   approval_not_found: 404,
   approval_settled: 409,
 };
@@ -43,6 +44,12 @@ export const ROUTES = [
   ['POST', 'sign-in/verify', { public: true, body: true }, verifySignIn],
   ['POST', 'sign-out', { public: true }, signOut],
   ['GET', 'me', me],
+  [
+    'POST',
+    'workspaces',
+    { body: true },
+    ({ service, principal, body }) => service.createWorkspace(principal, body),
+  ],
   ['PATCH', 'me', { body: true }, updateMe],
   ['GET', 'invites/:token', readInvite],
   ['POST', 'invites/:token/accept', acceptInvite],
