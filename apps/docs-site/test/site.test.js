@@ -4,10 +4,16 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from '../src/build.js';
+import integrations from '@gorihq/integrations';
 import {
+  CLOUD_URL,
+  KIND_LABELS,
   PUBLIC_DOCS,
   REPO,
+  homePage,
+  integrationsPage,
   layout,
+  overviewPage,
   renderDoc,
   rewriteDocLink,
 } from '../src/render.js';
@@ -100,8 +106,160 @@ test('renderDoc: tables scroll inside their own container', () => {
   assert.match(html, /<div class="ds-table-wrap"><table class="ds-table/);
 });
 
+test('layout: header links Home, Documentation, Integrations, Gori Cloud and marks the current page', () => {
+  const html = layout({
+    title: 't',
+    description: 'd',
+    root: '',
+    page: 'integrations',
+    body: '',
+    path: '',
+  });
+  const links = [
+    ...html.matchAll(/class="ds-header__link" href="([^"]+)"/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(links.slice(0, 4), [
+    'index.html',
+    'docs.html',
+    'integrations/index.html',
+    CLOUD_URL,
+  ]);
+  assert.match(html, /href="integrations\/index.html" aria-current="page"/);
+  assert.match(html, /<title>t · Gori<\/title>/);
+});
+
+test('homePage: banner hero, self-hosted copy, and a link to Gori Cloud', () => {
+  const { body } = homePage();
+  // The banner is HTML in the theme's colours, so it follows light and dark.
+  assert.match(body, /class="brand-banner"/);
+  assert.match(
+    body,
+    /<h1 class="banner-title">Korean services\.<br>Connected to your agents\.<\/h1>/,
+  );
+  assert.match(body, /stroke="var\(--accent\)"/);
+  assert.doesNotMatch(body, /<img/);
+  assert.match(body, /self-hosted/i);
+  assert.match(body, /href="deployment.html"/);
+  assert.match(body, /href="integrations\/index.html"/);
+  assert.ok(body.includes(`href="${CLOUD_URL}"`));
+});
+
+test('overviewPage: doc layout with Overview current and a card per doc', () => {
+  const docs = PUBLIC_DOCS.map((d) => ({ ...d, title: d.file }));
+  const { body } = overviewPage(docs);
+  assert.match(body, /class="docs-side ds-nav"/);
+  assert.match(body, /href="docs.html" aria-current="page">Overview/);
+  assert.equal(
+    (body.match(/class="doc-card ds-card"/g) ?? []).length,
+    PUBLIC_DOCS.length,
+  );
+});
+
+const SAMPLE = [
+  {
+    id: 'acme',
+    kind: 'oauth',
+    name: { en: 'Acme <b>', ko: '애크미' },
+    description: { en: 'Does "things" & more' },
+    tools: [
+      { id: 'acme.read_x', title: 'Read X', access: 'read' },
+      { id: 'acme.send_y', title: 'Send Y', access: 'write' },
+    ],
+  },
+  {
+    id: 'kakao_search',
+    kind: 'platform_key',
+    name: { en: 'Kakao Search', ko: '카카오 검색' },
+    description: { en: 'Places', ko: '로컬 장소 검색' },
+    tools: [
+      {
+        id: 'kakao_search.search_places',
+        title: 'Search places',
+        access: 'read',
+      },
+    ],
+  },
+];
+
+test('integrationsPage: a card per integration with kind, access and search data', () => {
+  const { body } = integrationsPage(SAMPLE);
+  const cards = [
+    ...body.matchAll(/<article class="integration[^"]*"([^>]*)>/g),
+  ].map((m) => m[1]);
+  assert.equal(cards.length, 2);
+  assert.match(cards[0], /data-kind="oauth"/);
+  assert.match(cards[0], /data-access="read write"/);
+  assert.match(
+    cards[1],
+    /data-search="[^"]*카카오 검색[^"]*kakao_search.search_places/,
+  );
+  assert.match(body, /OAuth sign-in/);
+  assert.match(body, /<code>acme.send_y<\/code>/);
+});
+
+test('KIND_LABELS: every sign-in kind a built-in integration uses has a label', () => {
+  const missing = [...new Set(integrations.map((i) => i.kind))].filter(
+    (kind) => !KIND_LABELS[kind],
+  );
+  assert.deepEqual(missing, []);
+});
+
+test('integrationsPage: search covers the Korean description', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /data-search="[^"]*로컬 장소 검색/);
+});
+
+test('integrationsPage: filters hide without JavaScript and results are announced', async () => {
+  const css = await readFile(
+    new URL('../src/site.css', import.meta.url),
+    'utf8',
+  );
+  // .filters sets display, which beats the browser's own [hidden] rule.
+  assert.match(css, /\.filters\[hidden\][^{]*\{\s*display:\s*none/);
+  const { body } = integrationsPage(SAMPLE);
+  // A live region must stay rendered, or screen readers miss its changes.
+  assert.match(body, /id="filter-count"[^>]*aria-live="polite"/);
+  assert.doesNotMatch(
+    body,
+    /aria-live="polite"[^>]*hidden|hidden[^>]*aria-live/,
+  );
+});
+
+test('integrationsPage: escapes names and descriptions', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /Acme &lt;b&gt;/);
+  assert.match(body, /Does &quot;things&quot; &amp; more/);
+  assert.doesNotMatch(body, /<b>/);
+});
+
+test('integrationsPage: filters start hidden, cards visible, empty message is live', () => {
+  const { body } = integrationsPage(SAMPLE);
+  assert.match(body, /id="integration-filters"[^>]*hidden/);
+  assert.doesNotMatch(body, /<article class="integration[^>]*hidden/);
+});
+
+test('build: the integrations page lists every built-in integration', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build(out);
+  const html = await readFile(join(out, 'integrations/index.html'), 'utf8');
+  assert.equal(
+    (html.match(/<article class="integration ds-card"/g) ?? []).length,
+    integrations.length,
+  );
+  assert.match(html, /href="\.\.\/assets\/site\.css"/);
+});
+
+// Pages at the root and one folder down, as paths relative to the site root.
 async function htmlFiles(dir) {
-  return (await readdir(dir)).filter((f) => f.endsWith('.html'));
+  const pages = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.html')) pages.push(entry.name);
+    else if (entry.isDirectory() && entry.name !== 'assets')
+      for (const f of await readdir(join(dir, entry.name)))
+        if (f.endsWith('.html')) pages.push(`${entry.name}/${f}`);
+  }
+  return pages;
 }
 
 test('build: publishes exactly the allow-list, with no third-party requests', async (t) => {
@@ -115,7 +273,9 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
     [
       ...FILES.map((f) => f.replace('.md', '.html')),
       '404.html',
+      'docs.html',
       'index.html',
+      'integrations/index.html',
     ].sort(),
   );
   assert.ok(!pages.includes('brand-guidelines.html'));
@@ -176,7 +336,10 @@ test('build: every relative link and anchor between published docs resolves', as
     for (const [, href] of html[page].matchAll(/<a\b[^>]*?href="([^"]*)"/g)) {
       if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) continue;
       const [path, hash] = href.split('#');
-      const target = path === '' ? page : path;
+      const target =
+        path === ''
+          ? page
+          : new URL(path, `https://site/${page}`).pathname.slice(1);
       if (!ids[target]) broken.push(`${page}: ${href} (no such page)`);
       else if (hash && !ids[target].has(hash))
         broken.push(`${page}: ${href} (no such heading)`);

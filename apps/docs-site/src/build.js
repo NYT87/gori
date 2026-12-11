@@ -3,14 +3,15 @@
 import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import integrations from '@gorihq/integrations';
 import {
-  ARROW,
   PUBLIC_DOCS,
-  REPO,
   docPage,
-  escapeHtml,
+  homePage,
   htmlName,
+  integrationsPage,
   layout,
+  overviewPage,
 } from './render.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -60,39 +61,53 @@ export async function build(outDir = join(siteRoot, '_site')) {
     );
   }
 
-  const cards = docs
-    .map(
-      (d) =>
-        `<a class="doc-card ds-card" href="${htmlName(d.file)}"><strong>${escapeHtml(d.title)}</strong><span>${escapeHtml(d.summary)}</span></a>`,
-    )
-    .join('\n');
-  const indexBody = `<section class="page-hero" aria-labelledby="docs-h">
-  <div class="ds-container">
-    <div class="eyebrow">Documentation</div>
-    <h1 id="docs-h">Gori documentation</h1>
-    <p class="lede">Connecting agents, the API reference, configuration, operations, and the development guide.</p>
-  </div>
-</section>
-<section aria-label="Documents">
-  <div class="ds-container" style="display:grid;gap:32px">
-    <div class="doc-cards">${cards}</div>
-    <div>
-      <h2 class="ds-section__title" style="font-size:22px">New here?</h2>
-      <p class="lede">Start with the quick start in the README, then connect your agent with the agent guide.</p>
-      <a class="more-link" href="${REPO}#local-development">Read the quick start on GitHub${ARROW}</a>
-    </div>
-  </div>
-</section>`;
+  const overview = overviewPage(docs);
   await write(
-    'index.html',
+    'docs.html',
     layout({
-      title: 'Documentation',
+      title: overview.title,
       description:
         'Gori documentation: API, configuration, operations, and development.',
       root: '',
       page: 'docs',
-      body: indexBody,
+      body: overview.body,
+      path: 'docs.html',
+    }),
+  );
+  await write(
+    'index.html',
+    layout({
+      title: 'Gori',
+      description:
+        'Gori connects AI agents to Korean services. Self-hosted on Cloudflare or Docker.',
+      root: '',
+      page: 'home',
+      body: homePage().body,
       path: '',
+    }),
+  );
+
+  // Built at build time from the installed package, so the page fetches nothing.
+  const list = integrationsPage(
+    integrations.map((i) => ({
+      id: i.id,
+      kind: i.kind,
+      name: i.name,
+      description: i.description,
+      tools: i.tools.map(({ id, title, access }) => ({ id, title, access })),
+    })),
+  );
+  await mkdir(join(outDir, 'integrations'));
+  await write(
+    'integrations/index.html',
+    layout({
+      title: list.title,
+      description:
+        'The integrations that ship with Gori, with their sign-in type and tools.',
+      root: '../',
+      page: 'integrations',
+      body: list.body,
+      path: 'integrations/',
     }),
   );
 
@@ -100,8 +115,8 @@ export async function build(outDir = join(siteRoot, '_site')) {
   const notFound = `<section class="page-hero"><div class="ds-container">
   <div class="eyebrow">404</div>
   <h1>This page isn't here.</h1>
-  <p class="lede">The link may be old, or the page moved. Try the documentation index.</p>
-  <div class="ctas"><a class="ds-btn ds-btn--primary ds-btn--lg" href="/gori/">Documentation</a></div>
+  <p class="lede">The link may be old, or the page moved. Try the home page or the documentation.</p>
+  <div class="ctas"><a class="ds-btn ds-btn--primary ds-btn--lg" href="/gori/">Home</a><a class="ds-btn ds-btn--secondary ds-btn--lg" href="/gori/docs.html">Documentation</a></div>
 </div></section>`;
   await write(
     '404.html',
