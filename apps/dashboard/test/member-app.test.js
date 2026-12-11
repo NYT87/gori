@@ -1217,3 +1217,22 @@ test('the account menu offers Create workspace to a member of other workspaces',
   );
   assert.equal(panel.hidden, true);
 });
+
+test('with signup on, a new user with no workspace lands on Create workspace; with it off, only the empty home page', async () => {
+  for (const signup of [true, false]) {
+    const page = setup({
+      workspaces: [],
+      extra: { 'GET config.json': () => ({ signup }) },
+    });
+    await page.app.start();
+    await signIn(page);
+    await waitFor(
+      () => page.document.querySelector('.ds-empty__action'),
+      'home page',
+    );
+    assert.equal(
+      Boolean(page.document.querySelector('dialog[open] #workspace-name')),
+      signup,
+    );
+  }
+});

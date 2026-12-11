@@ -236,7 +236,7 @@ test('a sign-in request for an unknown email writes nothing', async (t) => {
   assert.deepEqual(query('SELECT * FROM sign_in_codes'), []);
 });
 
-test('with GORI_SIGNUP=true an unknown email gets a code, limited like any other, and verifying it creates a user with no workspace', async (t) => {
+test('with GORI_SIGNUP=true an unknown email gets a code, limited like any other, and verifying it creates a user with no workspace, who then creates and owns one', async (t) => {
   const { sent, call, exec, codeIn } = await setup(t, {
     GORI_PUBLIC_URL: ORIGIN,
     GORI_SIGNUP: 'true',
@@ -257,6 +257,18 @@ test('with GORI_SIGNUP=true an unknown email gets a code, limited like any other
       assert.equal(verified.status, 200);
       const body = await verified.json();
       assert.deepEqual([body.user.email, body.workspaces], ['new@x.test', []]);
+      // The new user's first step: a workspace of their own, which they own.
+      const cookie = verified.headers.get('set-cookie').split(';')[0];
+      const created = await call('POST', 'workspaces', {
+        cookie,
+        body: { name: 'Mine' },
+      });
+      assert.equal(created.status, 200);
+      const me = await (await call('GET', 'me', { cookie })).json();
+      assert.deepEqual(
+        me.workspaces.map((w) => [w.name, w.role]),
+        [['Mine', 'owner']],
+      );
     }
     exec('DELETE FROM sign_in_codes');
   }
