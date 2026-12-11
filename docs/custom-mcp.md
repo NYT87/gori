@@ -28,7 +28,7 @@ Authentication options:
 - **`api_key`**: one key sent on every request as `<header name>: <prefix> <key>`.
 - **`dcr_oauth`**: each person signs in at the server's own authorization server. Gori registers itself there (dynamic client registration, S256 PKCE) when the server is saved, then accounts are connected on the Connections tab, each with a label. The server's tools appear after the first account connects, and act as that account; with several accounts, a call names one with `connection`.
 
-Saving connects to the server (`initialize`, then `tools/list`, up to 200 tools). A wrong URL or key is refused with `502 mcp_server_unavailable` and nothing is stored. Saving again, even with no changes, refreshes the tools.
+Saving a `none` or `api_key` server connects to it (`initialize`, then `tools/list`, up to 200 tools). A wrong URL or key is refused with `502 mcp_server_unavailable` and nothing is stored. Saving it again, even with no changes, refreshes the tools. A `dcr_oauth` server's tools need an account's token, so they are listed when an account connects and again at every new connection; saving it unchanged keeps the cached tools. To refresh them, connect or reconnect an account.
 
 ## Tools
 

@@ -388,6 +388,7 @@ async function renderCustomServer(ctx, workspace, provider, route) {
       { class: 'integration-head__text' },
       h('h2', { class: 'integration-head__name' }, server.name),
       h('p', { class: 'integration-head__lead' }, h('code', {}, server.url)),
+      guideLink(ctx, 'mcp'),
     ),
     h(
       'div',

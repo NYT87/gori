@@ -41,6 +41,7 @@ function setup({
   override = {},
   hash = '#/workspaces/w1/integrations/mcp',
   mcp = MCP,
+  member = false,
 } = {}) {
   const state = { servers, posts: [], patches: [], deletes: [] };
   const routes = {
@@ -80,7 +81,20 @@ function setup({
     },
     ...override,
   };
-  return { state, ...boot({ routes, session: signedIn, hash }) };
+  if (member)
+    routes['GET me'] = () => ({
+      user: { id: 'u1', email: 'ana@example.com', name: 'Ana' },
+      workspaces: [{ id: 'w1', name: 'Acme' }],
+    });
+  return {
+    state,
+    ...boot({
+      mode: member ? 'member' : undefined,
+      routes,
+      session: member ? {} : signedIn,
+      hash,
+    }),
+  };
 }
 const section = (document) =>
   document.querySelector('[data-section=mcp-servers]');
@@ -605,4 +619,28 @@ test('the Custom MCP page links to the custom MCP guide', async () => {
     link.getAttribute('aria-label'),
     'Setup guide for Custom MCP servers',
   );
+});
+
+test("a custom MCP server's own page links to the custom MCP guide in both modes", async () => {
+  for (const member of [false, true]) {
+    const { app, document } = setup({
+      servers: [saved()],
+      hash: '#/workspaces/w1/integrations/mcp:s1',
+      member,
+    });
+    await app.start();
+    const link = await waitFor(
+      () =>
+        document.querySelector(
+          '[data-page=workspace-integration] [data-section=header] [data-action=setup-guide]',
+        ),
+      `server page guide link (${member ? 'member' : 'admin'})`,
+    );
+    assert.equal(
+      link.getAttribute('href'),
+      'https://nyt87.github.io/gori/custom-mcp.html',
+    );
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  }
 });
