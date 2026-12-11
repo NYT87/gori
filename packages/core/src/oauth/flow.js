@@ -453,7 +453,12 @@ const STYLES = {
   },
 };
 // Naver Works: the account comes from the id_token (no user-info endpoint). Its refresh token rotates when the console's rotation setting is on.
-STYLES.naverworks = { ...STYLES.oidc, rotatesRefresh: true };
+// Its granted `scope` may come comma separated (the docs allow either); other providers split on spaces only, as a scope can hold a comma.
+STYLES.naverworks = {
+  ...STYLES.oidc,
+  rotatesRefresh: true,
+  scopeSplit: /[ ,]+/,
+};
 const styleOf = (target) => STYLES[target.style] ?? STYLES.oidc;
 
 // Meta wraps some answers in `data: [ ... ]`.
@@ -685,7 +690,7 @@ async function identify({
     // The granted scopes: a `scope` string, or (Cafe24) a `scopes` array.
     scopes =
       typeof token.scope === 'string' && token.scope
-        ? token.scope.split(/[ ,]+/)
+        ? token.scope.split(styleOf(target).scopeSplit ?? ' ')
         : Array.isArray(token.scopes) &&
             token.scopes.every((scope) => typeof scope === 'string')
           ? token.scopes
