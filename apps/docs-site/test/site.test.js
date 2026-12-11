@@ -109,7 +109,7 @@ test('renderDoc: tables scroll inside their own container', () => {
   assert.match(html, /<div class="ds-table-wrap"><table class="ds-table/);
 });
 
-test('layout: header links Home, Documentation, Integrations, Gori Cloud and marks the current page', () => {
+test('layout: header links Home, Documentation, Integrations, Community, Gori Cloud and marks the current page', () => {
   const html = layout({
     title: 't',
     description: 'd',
@@ -499,8 +499,8 @@ test('communityPage: verified first, then @gorihq scope, then name', () => {
     pkg('zeta'),
     pkg('alpha'),
     pkg('@gorihq/other'),
-    pkg('b-verified', { verified: true }),
-    pkg('@gorihq/integrations', { verified: true }),
+    pkg('b-verified', { verified: '2.0.0' }),
+    pkg('@gorihq/integrations', { verified: '1.2.0' }),
   ]);
   const names = [...body.matchAll(/package\/([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names, [
@@ -511,6 +511,8 @@ test('communityPage: verified first, then @gorihq scope, then name', () => {
     'zeta',
   ]);
   assert.equal(body.match(/ds-badge--accent">Verified/g).length, 2);
+  assert.match(body, /Verified 2\.0\.0 /);
+  assert.match(communityPage([]).body, /No packages yet/);
   assert.match(body, /<span class="ko" lang="ko">alpha ko<\/span>/);
 });
 
@@ -534,8 +536,8 @@ const found = (name, description = 'd', repository) => ({
 
 test('mergeCommunity: keeps verified and ko, refreshes en, adds new as unverified, drops removed', () => {
   const current = [
-    pkg('keep', { verified: true, repository: 'https://old.example/r' }),
-    pkg('gone', { verified: true }),
+    pkg('keep', { verified: '1.0.0', repository: 'https://old.example/r' }),
+    pkg('gone', { verified: '1.0.0' }),
   ];
   const merged = mergeCommunity(
     {
@@ -555,7 +557,7 @@ test('mergeCommunity: keeps verified and ko, refreshes en, adds new as unverifie
     {
       name: 'keep',
       description: { en: 'new en', ko: 'keep ko' },
-      verified: true,
+      verified: '1.0.0',
       repository: 'https://github.com/a/keep',
     },
   ]);
@@ -564,4 +566,8 @@ test('mergeCommunity: keeps verified and ko, refreshes en, adds new as unverifie
 test('mergeCommunity: rejects a malformed registry response', () => {
   assert.throws(() => mergeCommunity({}, []), /objects/);
   assert.throws(() => mergeCommunity({ objects: [{}] }, []), /name/);
+  assert.throws(
+    () => mergeCommunity({ total: 2, objects: [found('a')] }, []),
+    /1 of 2/,
+  );
 });

@@ -122,7 +122,7 @@ Worker, so redeploy after a change. See [Configuration](configuration.md#startup
 
 Packages with the `gori-integration` keyword are listed on the website's community page. The list is `apps/docs-site/community.json`,
 checked in so the site build makes no network call; a maintainer refreshes it with `npm run refresh-community -w @gorihq/docs-site`
-(it keeps the `verified` mark and Korean description, which only reviewers set). A package is marked Verified only after Gori reviews it.
+(it keeps the `verified` mark and Korean description, which only reviewers set). A reviewer sets `verified` to the version Gori reviewed, and the page shows that version.
 
 ## Trust model
 

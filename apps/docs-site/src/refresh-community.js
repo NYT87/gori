@@ -10,12 +10,17 @@ const file = join(dirname(fileURLToPath(import.meta.url)), '../community.json');
 
 /**
  * Merges an npm search response into the current list. Reviewers own `verified`
- * and `description.ko`, so they are kept; the rest comes from npm. Packages
- * missing from the search are dropped.
+ * (the reviewed version, or false) and `description.ko`, so they are kept;
+ * the rest comes from npm. Packages missing from the search are dropped.
  */
 export function mergeCommunity(search, current = []) {
   if (!Array.isArray(search?.objects))
     throw new Error('Unexpected npm search response: no "objects" array');
+  // A short page would silently drop listed packages and their review marks.
+  if (search.total > search.objects.length)
+    throw new Error(
+      `npm search returned ${search.objects.length} of ${search.total} packages`,
+    );
   const known = new Map(current.map((e) => [e.name, e]));
   const merged = search.objects.map(({ package: p }) => {
     if (typeof p?.name !== 'string' || !p.name)
@@ -27,7 +32,7 @@ export function mergeCommunity(search, current = []) {
         en: typeof p.description === 'string' ? p.description : '',
         ko: old?.description?.ko ?? '',
       },
-      verified: old?.verified === true,
+      verified: typeof old?.verified === 'string' ? old.verified : false,
     };
     const repository = p.links?.repository;
     if (typeof repository === 'string' && repository.startsWith('https://'))
