@@ -24,7 +24,14 @@ export const APIS = {
     // shortcut: the API page states no numOfRows limit; 1000 is a guess, raise it once confirmed on a live key.
     maxPageSize: 1000,
   },
+  // This older API takes no resultType; it answers XML by default.
+  'datagokr.list_holidays': {
+    path: 'B090041/openapi/service/SpcdeInfoService/getRestDeInfo',
+    source: '한국천문연구원_특일 정보 (data.go.kr 15012690)',
+    json: false,
+  },
 };
+APIS['datagokr.is_business_day'] = APIS['datagokr.list_holidays'];
 
 const thisMonthInKorea = () =>
   new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
@@ -33,6 +40,35 @@ const thisMonthInKorea = () =>
 export function parseDatagokrInput(toolId, input, month = thisMonthInKorea()) {
   const api = APIS[toolId];
   if (!api || !isObject(input)) return null;
+  if (toolId === 'datagokr.list_holidays') {
+    const { year, month, ...extra } = input;
+    if (Object.keys(extra).length || !isInt(year, 1900, 2100)) return null;
+    if (month !== undefined && !isInt(month, 1, 12)) return null;
+    // shortcut: the API page marks solMonth required, but a solYear-only request returns the whole year (as community clients use it); if that stops, it fails closed (502/422), then send 12 monthly requests.
+    return {
+      pageNo: 1,
+      numOfRows: 100,
+      solYear: String(year),
+      ...(month !== undefined
+        ? { solMonth: String(month).padStart(2, '0') }
+        : {}),
+    };
+  }
+  if (toolId === 'datagokr.is_business_day') {
+    const { date, ...extra } = input;
+    const day = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
+    const parsed = day ? new Date(`${date}T00:00:00Z`) : null;
+    if (
+      Object.keys(extra).length ||
+      !parsed ||
+      Number.isNaN(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== date ||
+      !isInt(parsed.getUTCFullYear(), 1900, 2100)
+    )
+      return null;
+    // shortcut: solYear only, see list_holidays above.
+    return { pageNo: 1, numOfRows: 100, date, solYear: date.slice(0, 4) };
+  }
   const { page = 1, page_size = 10, ...rest } = input;
   if (!isInt(page, 1, 99999) || !isInt(page_size, 1, api.maxPageSize))
     return null;
@@ -185,8 +221,39 @@ const NOT_APPROVED = ['20', '30', '31', '32'];
 const RATE_LIMITED = ['22', '23'];
 
 // `params` come from parseDatagokrInput. data.go.kr reports errors in the body, also with HTTP 200.
-export const runDatagokr = (toolId, params, secrets, fetcher = fetch) =>
-  request(APIS[toolId], params, secrets, fetcher);
+export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
+  if (toolId !== 'datagokr.is_business_day')
+    return request(APIS[toolId], params, secrets, fetcher);
+  const { date, ...query } = params;
+  const base = { date, source: APIS[toolId].source };
+  // Saturday counts as not a business day. A weekend needs no holiday data.
+  if ([0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()))
+    return {
+      status: 200,
+      data: { ...base, is_business_day: false, reason: 'weekend' },
+      providerAttempts: 0,
+    };
+  const result = await request(APIS[toolId], query, secrets, fetcher);
+  if (result.error) return result;
+  // Every published year lists at least 1 January, so an empty year means the data is not out yet: never answer "business day".
+  if (!result.data.items.length) return fail(422, 'holiday_data_unavailable');
+  // Fail closed: a reply that reports more records than it returned may be missing the date.
+  if (result.data.total_count > result.data.items.length)
+    return fail(502, 'provider_error');
+  const holiday = result.data.items.find(
+    (item) =>
+      item.isHoliday === 'Y' && item.locdate === date.replaceAll('-', ''),
+  );
+  return {
+    ...result,
+    data: {
+      ...base,
+      is_business_day: !holiday,
+      reason: holiday ? 'holiday' : 'weekday',
+      ...(holiday ? { holiday_name: holiday.dateName ?? '' } : {}),
+    },
+  };
+}
 
 // One data.go.kr call, shared by every integration on a data.go.kr key. `api` is { path, source, json }; `params` must
 // include pageNo and numOfRows.
