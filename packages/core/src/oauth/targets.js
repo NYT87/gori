@@ -23,6 +23,7 @@ function builtin(provider, oauthApp, app, shop) {
     tokenUrl: at(config.tokenUrl),
     revokeUrl: config.revokeUrl,
     userinfoUrl: config.userinfoUrl,
+    issuer: config.issuer,
     authParams: { ...config.authParams },
     reauthParams: { ...config.reauthParams },
     approvalParams: { ...config.approvalParams },

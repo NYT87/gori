@@ -16,8 +16,16 @@ const APP = {
   scopes: ['openid', 'email', 'calendar.read', 'task.read'],
   enabled: true,
 };
+const ISS = 'https://auth.worksmobile.com';
+const valid = () => ({
+  iss: ISS,
+  aud: 'wid',
+  exp: Math.floor(Date.now() / 1000) + 3600,
+  sub: 'u1',
+});
+// A token with the claims every check needs; `claims` overrides them (an undefined value drops one).
 const jwt = (claims) =>
-  `${btoa('{"alg":"RS256"}')}.${btoa(JSON.stringify(claims))
+  `${btoa('{"alg":"RS256"}')}.${btoa(JSON.stringify({ ...valid(), ...claims }))
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '')}.sig`;
@@ -51,7 +59,7 @@ const connect = async (fetcher) => {
 
 test('the id_token email names the account and no user-info call is made', async () => {
   const fetcher = scriptedFetcher(() =>
-    token({ id_token: jwt({ sub: 'u1', email: 'me@example.com' }) }),
+    token({ id_token: jwt({ email: 'me@example.com' }) }),
   );
   const { store, out, authorizeUrl } = await connect(fetcher);
   assert.equal(out.result, 'connected');
@@ -70,22 +78,86 @@ test('the id_token email names the account and no user-info call is made', async
 
 test('the id_token sub names the account when there is no email', async () => {
   const { store } = await connect(
-    scriptedFetcher(() => token({ id_token: jwt({ sub: 'u1' }) })),
+    scriptedFetcher(() => token({ id_token: jwt({}) })),
   );
   assert.equal([...store.connections.values()][0].accountRef, 'u1');
 });
 
-test('a missing or malformed id_token fails the connection', async () => {
-  for (const id_token of [undefined, 'garbage', 'a.!!!.c', jwt({ aud: 'x' })]) {
+test('an id_token that is missing, malformed or fails a claim check fails the connection', async () => {
+  const good = jwt({});
+  const [head, body] = good.split('.');
+  const refused = {
+    missing: undefined,
+    garbage: 'garbage',
+    'bad base64': 'a.!!!.c',
+    'two segments': `${head}.${body}`,
+    'four segments': `${good}.x`,
+    'wrong issuer': jwt({ iss: 'https://evil.example' }),
+    'no issuer': jwt({ iss: undefined }),
+    'wrong audience': jwt({ aud: 'other' }),
+    'audience list without us': jwt({ aud: ['a', 'b'] }),
+    'no audience': jwt({ aud: undefined }),
+    expired: jwt({ exp: Math.floor(Date.now() / 1000) - 3600 }),
+    'no expiry': jwt({ exp: undefined }),
+    'expiry as text': jwt({ exp: '9999999999' }),
+    'no subject': jwt({ sub: undefined }),
+    'empty subject': jwt({ sub: '' }),
+  };
+  for (const [name, id_token] of Object.entries(refused)) {
     const { store, out } = await connect(
       scriptedFetcher(() => token({ id_token })),
     );
-    assert.equal(out.result, 'failed', String(id_token));
+    assert.equal(out.result, 'failed', name);
     assert.deepEqual(
       [...store.connections.values()].filter((c) => c.status === 'active'),
       [],
+      name,
     );
   }
+});
+
+test('an audience list holding the client id, and a small clock skew, are accepted', async () => {
+  for (const claims of [
+    { aud: ['other', 'wid'] },
+    { exp: Math.floor(Date.now() / 1000) - 30 },
+  ]) {
+    const { out } = await connect(
+      scriptedFetcher(() => token({ id_token: jwt(claims) })),
+    );
+    assert.equal(out.result, 'connected');
+  }
+});
+
+test('a forged token cannot replace an existing connection on reconnect', async () => {
+  const store = fakeStore({ app: APP });
+  const flow = async (id_token) => {
+    const { authorizeUrl } = await startAuthorization({
+      store,
+      env,
+      workspaceId: 'w1',
+      provider: 'naverworks',
+    });
+    return completeAuthorization({
+      store,
+      env,
+      code: 'c',
+      state: new URL(authorizeUrl).searchParams.get('state'),
+      fetcher: scriptedFetcher(() => token({ id_token })),
+      log: () => {},
+    });
+  };
+  assert.equal(
+    (await flow(jwt({ email: 'me@example.com' }))).result,
+    'connected',
+  );
+  const forged = jwt({ email: 'me@example.com', iss: 'https://evil.example' });
+  assert.equal((await flow(forged)).result, 'failed');
+  assert.deepEqual(
+    [...store.connections.values()]
+      .filter((c) => c.accountRef)
+      .map((c) => [c.accountRef, c.status]),
+    [['me@example.com', 'active']],
+  );
 });
 
 const expired = async (store) =>
@@ -136,4 +208,33 @@ test('a refresh uses the token endpoint and a rejected one needs reauth', async 
   assert.deepEqual(await refresh(store, id, bad), {
     error: 'connection_expired',
   });
+});
+
+test('two refreshers on one rotating connection: the loser waits, then uses the winner tokens instead of marking it', async () => {
+  const store = fakeStore({ app: APP });
+  const id = await expired(store);
+  const connection = await store.getConnection('w1', id);
+  let calls = 0;
+  const fetcher = scriptedFetcher(() =>
+    ++calls === 1
+      ? jsonResponse({
+          access_token: 'winner',
+          refresh_token: 'r2',
+          expires_in: 3600,
+        })
+      : jsonResponse({ error: 'invalid_grant' }, 400),
+  );
+  const run = () =>
+    createTokenRefresher().freshAccessToken({
+      store,
+      workspaceId: 'w1',
+      connection,
+      fetcher,
+      log: () => {},
+    });
+  assert.deepEqual(await Promise.all([run(), run()]), [
+    { accessToken: 'winner' },
+    { accessToken: 'winner' },
+  ]);
+  assert.equal((await store.getConnection('w1', id)).status, 'active');
 });

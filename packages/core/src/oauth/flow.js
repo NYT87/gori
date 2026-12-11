@@ -371,20 +371,32 @@ async function getJson(url, fetcher, headers = {}) {
 }
 const nonEmpty = (value) => (typeof value === 'string' && value ? value : null);
 // For a provider with no user-info endpoint (Naver Works): the account from the token answer's id_token, `email` else `sub`.
-// The claims are read, not verified: the token came straight from the provider's token endpoint over TLS, where OIDC Core 3.1.3.7 lets a
-// client skip the signature check. They only name the connection's account; nothing here is an authorization decision.
-function idTokenAccount(idToken) {
+// The signature is not checked: the token came straight from the provider's token endpoint over TLS, where OIDC Core 3.1.3.7 lets a
+// client skip it. The claims are checked instead (three segments, `iss` is the provider's `issuer`, `aud` has our client id, `exp` is
+// ahead, `sub` is there), because the account decides which existing connection a reconnect replaces.
+const CLOCK_SKEW_SECONDS = 60;
+function idTokenAccount(idToken, target) {
   try {
-    const part = String(idToken).split('.')[1];
+    const parts = String(idToken).split('.');
+    if (parts.length !== 3) throw new Error('not a JWT');
     const bytes = Uint8Array.from(
-      atob(part.replaceAll('-', '+').replaceAll('_', '/')),
+      atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')),
       (char) => char.charCodeAt(0),
     );
     const claims = JSON.parse(new TextDecoder().decode(bytes));
-    return {
-      account: nonEmpty(claims?.email) ?? nonEmpty(claims?.sub),
-      label: null,
-    };
+    const audience = [claims.aud].flat();
+    if (
+      !nonEmpty(target.issuer) ||
+      claims.iss !== target.issuer ||
+      !audience.includes(target.clientId) ||
+      !(
+        typeof claims.exp === 'number' &&
+        claims.exp > Date.now() / 1000 - CLOCK_SKEW_SECONDS
+      ) ||
+      !nonEmpty(claims.sub)
+    )
+      throw new Error('claims refused');
+    return { account: nonEmpty(claims.email) ?? claims.sub, label: null };
   } catch {
     return { account: null, label: null };
   }
@@ -440,6 +452,8 @@ const STYLES = {
       ['invalid_grant', 'invalid_token'].includes(answered.body?.error),
   },
 };
+// Naver Works: the account comes from the id_token (no user-info endpoint). Its refresh token rotates when the console's rotation setting is on.
+STYLES.naverworks = { ...STYLES.oidc, rotatesRefresh: true };
 const styleOf = (target) => STYLES[target.style] ?? STYLES.oidc;
 
 // Meta wraps some answers in `data: [ ... ]`.
@@ -652,7 +666,10 @@ async function identify({
       if (style.fromToken)
         ({ account, label: defaultLabel } = style.fromToken(token, target));
       else if (!target.userinfoUrl)
-        ({ account, label: defaultLabel } = idTokenAccount(token.id_token));
+        ({ account, label: defaultLabel } = idTokenAccount(
+          token.id_token,
+          target,
+        ));
       else {
         const info = await getJson(target.userinfoUrl, fetcher, {
           Authorization: `Bearer ${token.access_token}`,

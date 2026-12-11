@@ -3,7 +3,7 @@
 // shortcut: userId is `me` (the user token's own id); the docs say only "some operations" accept it, confirm live for these two.
 const BASE = 'https://www.worksapis.com/v1.0';
 const RFC3339 =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/;
 const MAX_SPAN_MS = 31 * 86400000;
 const ID = /^[A-Za-z0-9_.@-]{1,255}$/;
 const CURSOR = /^[^\s\p{Cc}]{1,2048}$/u;
@@ -12,8 +12,25 @@ const STATUSES = ['TODO', 'ALL'];
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const extra = (rest) => Object.keys(rest).length > 0;
-const stamp = (value) =>
-  typeof value === 'string' && RFC3339.test(value) ? Date.parse(value) : NaN;
+// Every component is range-checked: Date.parse alone turns 2026-02-30 or T24:00:00 into another real time.
+const stamp = (value) => {
+  const match = typeof value === 'string' && RFC3339.exec(value);
+  if (!match) return NaN;
+  const [year, month, day, hour, minute, second, offHour = 0, offMinute = 0] =
+    match.slice(1).map(Number);
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > days ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    offHour > 23 ||
+    offMinute > 59
+    ? NaN
+    : Date.parse(value);
+};
 const text = (value, max = 5000) =>
   typeof value === 'string' ? value.slice(0, max) : null;
 const validCount = (value, top) =>

@@ -2,11 +2,11 @@
 import { connected, nullable, object, output } from '../schema.js';
 import { parseNaverWorksInput, runNaverWorks } from './api.js';
 
-const tool = (fields, scope, properties, out) => ({
+const tool = (fields, scope, properties, out, required = []) => ({
   access: 'read',
   ...fields,
   scope,
-  input: object(properties, []),
+  input: object(properties, required),
   output: out,
   ...connected(fields.id, parseNaverWorksInput, runNaverWorks),
 });
@@ -63,9 +63,13 @@ export default {
     authUrl: 'https://auth.worksmobile.com/oauth2/v2.0/authorize',
     tokenUrl: 'https://auth.worksmobile.com/oauth2/v2.0/token',
     revokeUrl: 'https://auth.worksmobile.com/oauth2/v2.0/revoke',
+    // The id_token's `iss`, from the OIDC guide's openid-configuration example (confirm live).
+    issuer: 'https://auth.worksmobile.com',
     allowedScopes: ['openid', 'email', 'calendar.read', 'task.read'],
     baseScopes: ['openid', 'email'],
     pkce: false,
+    // Rotation-aware refresh: the refresh token rotates when the console's setting is on.
+    style: 'naverworks',
   },
   tools: [
     tool(
@@ -90,6 +94,7 @@ export default {
         until: time('End, RFC 3339, after from and within 31 days of it.'),
       },
       output({ events: { type: 'array', items: event } }),
+      ['from', 'until'],
     ),
     tool(
       {

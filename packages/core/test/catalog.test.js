@@ -180,6 +180,16 @@ test('the kind, names and credentials or OAuth provider are checked', () => {
     ],
     /style/,
   );
+  refused(
+    [
+      keyed({
+        kind: 'oauth',
+        credentials: undefined,
+        oauth: { ...oauth, issuer: 'http://acme.test' },
+      }),
+    ],
+    /issuer/,
+  );
   refused([keyed({ oauth })], /takes no oauth/);
 });
 
