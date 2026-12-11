@@ -425,7 +425,7 @@ for (const [name, open] of Object.entries(adapters)) {
     );
     const without = reopen(await parseKeyRing(k2));
     const again = await without.rotateCredentials();
-    assert.deepEqual(again, { rotated: 0, failed: [] });
+    assert.deepEqual(again, { rotated: 0, failed: [], skipped: [] });
   });
 
   test(`${name}: rotation reports rows it cannot decrypt with their kind`, async () => {
@@ -649,6 +649,7 @@ for (const [name, open] of Object.entries(adapters)) {
     assert.deepEqual(await next.rotateCredentials(), {
       rotated: 1,
       failed: [],
+      skipped: [],
     });
   });
 

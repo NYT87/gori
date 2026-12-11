@@ -13,7 +13,7 @@ function fakeStore() {
       if (row.lease && row.leaseEnds > Date.now()) return { wait: true };
       row.lease = crypto.randomUUID();
       row.leaseEnds = Date.now() + leaseMs;
-      return { lease: row.lease };
+      return { lease: row.lease, leaseEnds: row.leaseEnds };
     },
     saveProviderToken: async (_w, _c, _v, lease, token) => {
       if (row.lease !== lease) return false;
@@ -26,7 +26,13 @@ function fakeStore() {
     dropProviderToken: async () => false,
   };
 }
-const FAST = { leaseMs: 200, issueMs: 100, totalMs: 600, pollMs: 10 };
+const FAST = {
+  leaseMs: 200,
+  issueMs: 100,
+  totalMs: 600,
+  pollMs: 10,
+  marginMs: 10,
+};
 const handle = (store, limits = FAST) => tokenCache(store, 'w', 'c', 0, limits);
 const expires = () => Date.now() + 60000;
 
@@ -142,4 +148,59 @@ test('a storage call that never answers cannot hold the call past its deadline',
     { error: 'provider_error' },
   );
   assert.ok(Date.now() - begun < 200);
+});
+
+test('a claim that answers after the caller gave up hands its lease back', async () => {
+  const store = fakeStore();
+  const released = [];
+  store.claimProviderTokenIssue = () =>
+    new Promise((resolve) =>
+      setTimeout(
+        () => resolve({ lease: 'late', leaseEnds: Date.now() + 1000 }),
+        100,
+      ),
+    );
+  store.releaseProviderTokenIssue = async (_w, _c, lease) => {
+    released.push(lease);
+  };
+  await assert.rejects(
+    handle(store, { ...FAST, totalMs: 30 }).issue(async () => assert.fail()),
+    { error: 'provider_unavailable' },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.deepEqual(released, ['late']);
+});
+
+test('an issue never runs into the end of its lease', async () => {
+  // A delayed claim answer: only 30 ms of the lease is left and the margin is 50, so nothing is issued.
+  const late = fakeStore();
+  late.claimProviderTokenIssue = async () => ({
+    lease: 'l',
+    leaseEnds: Date.now() + 30,
+  });
+  await assert.rejects(
+    handle(late, { ...FAST, marginMs: 50 }).issue(async () => assert.fail()),
+    { error: 'provider_unavailable' },
+  );
+  // With 60 ms left and a margin of 40, the issue is cut off after about 20 ms.
+  const short = fakeStore();
+  short.claimProviderTokenIssue = async () => ({
+    lease: 'l',
+    leaseEnds: Date.now() + 60,
+  });
+  const started = Date.now();
+  let aborted = false;
+  await assert.rejects(
+    handle(short, { ...FAST, marginMs: 40, issueMs: 1000 }).issue(
+      ({ signal }) =>
+        new Promise(() =>
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          }),
+        ),
+    ),
+    { error: 'provider_unavailable' },
+  );
+  assert.equal(aborted, true);
+  assert.ok(Date.now() - started < 55);
 });

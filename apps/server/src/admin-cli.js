@@ -462,8 +462,14 @@ async function main(argv, { env, stdin, out, openStore }) {
           'No connections',
         );
       case 'credential rotate': {
-        const { rotated, failed } = await service.rotateCredentials(principal);
+        const { rotated, failed, skipped } =
+          await service.rotateCredentials(principal);
         out(`rotated ${rotated}`);
+        // Rows replaced while rotating, still under an old key after a second try: run it again before removing the old key.
+        if (skipped.length)
+          throw new UsageError(
+            `${skipped.length} row(s) changed while rotating and are still under an old key; run credential rotate again`,
+          );
         if (!failed.length) return 0;
         const describe = (f) =>
           f.kind === 'oauth_provider'

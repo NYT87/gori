@@ -233,6 +233,7 @@ test(
       assert.deepEqual(await store.rotateCredentials(), {
         rotated: 0,
         failed: [],
+        skipped: [],
       });
       // Several labelled keys per provider: the unique label, the choice by name and the delete all hold on PostgreSQL.
       const keysOf = await store.createWorkspace('Keys');

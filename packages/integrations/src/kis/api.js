@@ -224,8 +224,10 @@ async function call(tool, input, secrets, host, fetcher, tokens, retried) {
   const url = new URL(tool.path, host);
   for (const [name, value] of Object.entries(tool.query(input, account)))
     url.searchParams.set(name, value);
+  let response;
+  let body;
   try {
-    const response = await fetcher(url, {
+    response = await fetcher(url, {
       headers: {
         'content-type': 'application/json; charset=utf-8',
         authorization: `Bearer ${token}`,
@@ -237,20 +239,21 @@ async function call(tool, input, secrets, host, fetcher, tokens, retried) {
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-    const body = await response.json().catch(() => null);
-    if (!retried && TOKEN_REFUSED.includes(body?.msg_cd)) {
-      // Forget the refused token (a newer one another caller stored stays) and retry once with a fresh one.
-      await tokens?.drop(token);
-      return call(tool, input, secrets, host, fetcher, tokens, true);
-    }
-    if (response.status === 429 || body?.msg_cd === 'EGW00201')
-      return fail(429, 'provider_rate_limited');
-    if (!response.ok || !isObject(body) || body.rt_cd !== '0')
-      return fail(502, 'provider_error');
-    return { status: 200, data: tool.shape(body), providerAttempts: 1 };
+    body = await response.json().catch(() => null);
   } catch {
     return fail(502, 'provider_unavailable');
   }
+  // Outside the try above: a storage failure while dropping or re-issuing is not a provider failure and propagates.
+  if (!retried && TOKEN_REFUSED.includes(body?.msg_cd)) {
+    // Forget the refused token (a newer one another caller stored stays) and retry once with a fresh one.
+    await tokens?.drop(token);
+    return call(tool, input, secrets, host, fetcher, tokens, true);
+  }
+  if (response.status === 429 || body?.msg_cd === 'EGW00201')
+    return fail(429, 'provider_rate_limited');
+  if (!response.ok || !isObject(body) || body.rt_cd !== '0')
+    return fail(502, 'provider_error');
+  return { status: 200, data: tool.shape(body), providerAttempts: 1 };
 }
 
 // `input` comes from parseKisInput. A key whose account fields or mode are malformed is as good as not configured.

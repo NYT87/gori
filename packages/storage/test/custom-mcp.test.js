@@ -238,6 +238,7 @@ for (const [name, open] of [
       assert.deepEqual(await next.rotateCredentials(), {
         rotated: 1,
         failed: [],
+        skipped: [],
       });
       assert.equal((await next.getCustomMcpServer(w.id, id)).apiKey, SECRET);
       assert.equal(

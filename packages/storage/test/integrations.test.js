@@ -273,6 +273,7 @@ for (const [name, open] of [
       assert.deepEqual(await withK1.rotateCredentials(), {
         rotated: 1,
         failed: [],
+        skipped: [],
       });
       assert.deepEqual(await withK1.getPlatformCredentials('naver_search'), {
         clientId: 'a',
@@ -294,6 +295,7 @@ for (const [name, open] of [
             key_id: 'k0',
           },
         ],
+        skipped: [],
       });
     } finally {
       await fx.cleanup();

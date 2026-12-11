@@ -690,7 +690,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         return null;
       }
     },
-    // { token } when a valid one exists, { lease } when the caller may issue one (for `leaseMs`), { wait: true } when another caller is
+    // { token } when a valid one exists, { lease, leaseEnds (epoch ms) } when the caller may issue one (for `leaseMs`), { wait: true } when another caller is
     // issuing, { gone: true } when the saved key no longer exists or its secrets are no longer the caller's `version`.
     async claimProviderTokenIssue(workspaceId, credentialId, version, leaseMs) {
       const token = await store.getProviderToken(
@@ -712,13 +712,14 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       );
       const lease = id();
       const stamp = now();
+      const until = later(leaseMs);
       // Only one caller's UPDATE matches while a lease is live and no valid token is held.
       const won = await adapter.run(
         `UPDATE provider_tokens SET issuing_id = ?, issuing_until = ?, updated_at = ?
         WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND (issuing_until IS NULL OR issuing_until <= ?) AND (expires_at IS NULL OR expires_at <= ?) AND ${current}`,
         [
           lease,
-          later(leaseMs),
+          until,
           stamp,
           credentialId,
           workspaceId,
@@ -728,7 +729,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           version,
         ],
       );
-      if (changed(won) > 0) return { lease };
+      if (changed(won) > 0) return { lease, leaseEnds: Date.parse(until) };
       const row = await adapter.first(
         'SELECT 1 FROM provider_credentials WHERE id = ? AND workspace_id = ? AND secrets_version = ?',
         [credentialId, workspaceId, version],
@@ -776,26 +777,37 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         [credentialId, workspaceId, lease],
       );
     },
-    // The provider refused `token`: forget it, unless a newer one has replaced it already.
+    // The provider refused `token`: forget it, unless a newer one has replaced it already. A conditional delete that finds the
+    // ciphertext changed under it (key rotation re-encrypting it) reads again; it stops when the stored token differs or is gone.
     async dropProviderToken(workspaceId, credentialId, version, token) {
-      const row = await adapter.first(
-        'SELECT ciphertext FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND ciphertext IS NOT NULL',
-        [credentialId, workspaceId, version],
-      );
-      if (
-        !row ||
-        (await store.getProviderToken(workspaceId, credentialId, version)) !==
-          token
-      )
-        return false;
-      return (
-        changed(
-          await adapter.run(
-            'UPDATE provider_tokens SET key_id = NULL, ciphertext = NULL, expires_at = NULL, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND ciphertext = ?',
-            [now(), credentialId, workspaceId, row.ciphertext],
-          ),
-        ) > 0
-      );
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const row = await adapter.first(
+          'SELECT key_id, ciphertext FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND secrets_version = ? AND ciphertext IS NOT NULL',
+          [credentialId, workspaceId, version],
+        );
+        if (!row) return false;
+        let stored;
+        try {
+          stored = await ring().decrypt(
+            { keyId: row.key_id, ciphertext: row.ciphertext },
+            providerTokenAad(workspaceId, credentialId),
+          );
+        } catch (error) {
+          if (error?.name !== 'CredentialUnavailableError') throw error;
+          return false; // unreadable: getProviderToken clears it
+        }
+        if (stored !== token) return false;
+        if (
+          changed(
+            await adapter.run(
+              'UPDATE provider_tokens SET key_id = NULL, ciphertext = NULL, expires_at = NULL, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND ciphertext = ?',
+              [now(), credentialId, workspaceId, row.ciphertext],
+            ),
+          ) > 0
+        )
+          return true;
+      }
+      return false;
     },
     async listProviderCredentials(workspaceId) {
       return adapter.all(
@@ -1101,39 +1113,49 @@ export function createStore(adapter, { keyRing, extend } = {}) {
             ),
         },
       ];
-      let rotated = 0;
-      const failed = [];
-      for (const target of targets) {
-        for (const row of await adapter.all(target.select, [
-          keys.primaryKeyId,
-        ])) {
-          const aad = target.aad(row);
-          let plaintext;
-          try {
-            plaintext = await keys.decrypt(
-              { keyId: row.key_id, ciphertext: row.sealed },
-              aad,
-            );
-          } catch (error) {
-            if (!(error instanceof CredentialUnavailableError)) throw error;
-            failed.push({
+      // One pass over every row still under another key. A row replaced since it was read matches no row on update: it is `skipped`.
+      const pass = async () => {
+        let rotated = 0;
+        const failed = [];
+        const skipped = [];
+        for (const target of targets) {
+          for (const row of await adapter.all(target.select, [
+            keys.primaryKeyId,
+          ])) {
+            const aad = target.aad(row);
+            const named = {
               kind: target.kind,
               workspace_id: row.workspace_id ?? null,
               provider: row.provider ?? null,
               key_id: row.key_id,
-            });
-            continue;
+            };
+            let plaintext;
+            try {
+              plaintext = await keys.decrypt(
+                { keyId: row.key_id, ciphertext: row.sealed },
+                aad,
+              );
+            } catch (error) {
+              if (!(error instanceof CredentialUnavailableError)) throw error;
+              failed.push(named);
+              continue;
+            }
+            if (
+              changed(
+                await target.update(row, await keys.encrypt(plaintext, aad)),
+              ) > 0
+            )
+              rotated += 1;
+            else skipped.push(named);
           }
-          // A row replaced since it was read no longer matches, and is left alone.
-          rotated +=
-            changed(
-              await target.update(row, await keys.encrypt(plaintext, aad)),
-            ) > 0
-              ? 1
-              : 0;
         }
-      }
-      return { rotated, failed };
+        return { rotated, failed, skipped };
+      };
+      // Skipped rows are read again once; any still under an old key are reported, so no key still in use is removed.
+      const first = await pass();
+      if (!first.skipped.length) return first;
+      const again = await pass();
+      return { ...again, rotated: first.rotated + again.rotated };
     },
     // OAuth provider apps (global, configured by an admin). The client secret is encrypted; reads for display never include it.
     async setOAuthProvider(

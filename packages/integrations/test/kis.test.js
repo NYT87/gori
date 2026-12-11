@@ -566,3 +566,18 @@ test('a storage error from the token cache propagates instead of becoming a tool
     (error) => error === failure,
   );
 });
+
+test('a storage error while dropping a refused token propagates, not provider_unavailable', async () => {
+  const failure = new Error('connection refused');
+  const tokens = {
+    issue: async () => 'tok',
+    drop: async () => {
+      throw failure;
+    },
+  };
+  const fetcher = async () => jsonResponse({ msg_cd: 'EGW00121' }, 401);
+  await assert.rejects(
+    runKis('kis.get_price', { ticker: '005930' }, KEY, fetcher, tokens),
+    (error) => error === failure,
+  );
+});

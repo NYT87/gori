@@ -109,6 +109,7 @@ for (const [name, open, options = {}] of adapters) {
         30000,
       );
       assert.ok(first.lease);
+      assert.ok(first.leaseEnds > Date.now() + 20000);
       assert.deepEqual(
         await store.claimProviderTokenIssue(ws.id, saved.id, v, 30000),
         { wait: true },
@@ -187,8 +188,35 @@ for (const [name, open, options = {}] of adapters) {
         'a released lease cannot save',
       );
       await raw(`UPDATE provider_tokens SET issuing_until = ${PAST}`);
-      assert.ok(
-        (await peer.claimProviderTokenIssue(ws.id, saved.id, v, 30000)).lease,
+      const taken = await peer.claimProviderTokenIssue(
+        ws.id,
+        saved.id,
+        v,
+        30000,
+      );
+      assert.ok(taken.lease);
+      // The caller whose lease expired and was taken over cannot save over the new issuer.
+      assert.equal(
+        await store.saveProviderToken(
+          ws.id,
+          saved.id,
+          v,
+          next.lease,
+          'stale',
+          SOON(),
+        ),
+        false,
+      );
+      assert.equal(
+        await peer.saveProviderToken(
+          ws.id,
+          saved.id,
+          v,
+          taken.lease,
+          'ok',
+          SOON(),
+        ),
+        true,
       );
     },
   );
@@ -379,13 +407,112 @@ for (const [name, open, options = {}] of adapters) {
           return ring.encrypt(plaintext, aad);
         },
       });
-      assert.equal((await rotating.rotateCredentials()).rotated, 0);
+      // The row replaced mid-rotation is read again and rotated with its new secrets.
+      const result = await rotating.rotateCredentials();
+      assert.deepEqual(
+        [result.rotated, result.failed, result.skipped],
+        [1, [], []],
+      );
       assert.equal(replaced, true);
-      assert.deepEqual(await store.resolveCredentials(w.id, 'kis'), {
+      assert.deepEqual(await rotating.resolveCredentials(w.id, 'kis'), {
         id: credential.id,
         version: 1,
         secrets: { appKey: 'new' },
       });
+    },
+  );
+
+  test(
+    `${name}: rotation reports rows that keep changing under it instead of counting them as done`,
+    options,
+    async (t) => {
+      const k1 = generateKey();
+      const k2 = generateKey();
+      const { store, peer, reopen } = await open(
+        await parseKeyRing(`k1:${k1}`),
+        t,
+      );
+      const w = await store.createWorkspace('Acme');
+      const credential = await store.addProviderCredentials(
+        w.id,
+        'kis',
+        'Main',
+        { appKey: 'v0' },
+      );
+      const ring = await parseKeyRing(`k2:${k2},k1:${k1}`);
+      let n = 0;
+      const rotating = await reopen({
+        ...ring,
+        async encrypt(plaintext, aad) {
+          await peer.updateProviderCredentials(w.id, credential.id, {
+            secrets: { appKey: `v${++n}` },
+          });
+          return ring.encrypt(plaintext, aad);
+        },
+      });
+      const result = await rotating.rotateCredentials();
+      assert.equal(result.rotated, 0);
+      assert.deepEqual(
+        result.skipped.map(({ kind, workspace_id, key_id }) => [
+          kind,
+          workspace_id,
+          key_id,
+        ]),
+        [['credential', w.id, 'k1']],
+      );
+    },
+  );
+
+  test(
+    `${name}: dropping a refused token still works when rotation re-encrypts it meanwhile`,
+    options,
+    async (t) => {
+      const k1 = generateKey();
+      const k2 = generateKey();
+      const { store, reopen } = await open(await parseKeyRing(`k1:${k1}`), t);
+      const w = await store.createWorkspace('Acme');
+      const credential = await store.addProviderCredentials(
+        w.id,
+        'kis',
+        'Main',
+        { appKey: 'a' },
+      );
+      const { lease } = await store.claimProviderTokenIssue(
+        w.id,
+        credential.id,
+        0,
+        30000,
+      );
+      await store.saveProviderToken(
+        w.id,
+        credential.id,
+        0,
+        lease,
+        'tok',
+        SOON(),
+      );
+      const ring = await parseKeyRing(`k2:${k2},k1:${k1}`);
+      const rotator = await reopen(ring);
+      let rotated = false;
+      const dropper = await reopen({
+        ...ring,
+        async decrypt(...args) {
+          if (!rotated) {
+            rotated = true;
+            await rotator.rotateCredentials();
+          }
+          return ring.decrypt(...args);
+        },
+      });
+      assert.equal(
+        await dropper.dropProviderToken(w.id, credential.id, 0, 'tok'),
+        true,
+      );
+      assert.equal(rotated, true);
+      assert.equal(
+        await rotator.getProviderToken(w.id, credential.id, 0),
+        null,
+      );
     },
   );
 

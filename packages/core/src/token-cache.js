@@ -2,14 +2,15 @@
 // store and shared by every process and isolate. The token never leaves this handle except to the integration that asked.
 // `version` is the saved key's secrets_version the call resolved; the store refuses tokens, leases and saves of any other version.
 // Limits (milliseconds), overridable for tests: an issue is cut off after `issueMs`, which must be shorter than the `leaseMs` that
-// keeps others from issuing; the whole call (waiting, issuing and every storage call) ends after `totalMs`; cleanup after a failure
-// waits at most `releaseMs`.
+// keeps others from issuing, and is further capped to what is left of the lease less `marginMs`; the whole call (waiting, issuing
+// and every storage call) ends after `totalMs`; cleanup after a failure waits at most `releaseMs`.
 const LIMITS = {
   leaseMs: 30000,
   issueMs: 20000,
   totalMs: 45000,
   pollMs: 150,
   releaseMs: 1000,
+  marginMs: 2000,
 };
 // A plain object, like an integration's own outcomes, so a caller returns it as the tool result.
 const unavailable = () => ({
@@ -39,10 +40,15 @@ async function within(promise, ms, onTimeout) {
 }
 
 export function tokenCache(store, workspaceId, credentialId, version, limits) {
-  const { leaseMs, issueMs, totalMs, pollMs, releaseMs } = {
+  const { leaseMs, issueMs, totalMs, pollMs, releaseMs, marginMs } = {
     ...LIMITS,
     ...limits,
   };
+  const release = (lease) =>
+    within(
+      store.releaseProviderTokenIssue(workspaceId, credentialId, lease),
+      releaseMs,
+    ).catch(() => {});
   return {
     // The cached token, or null.
     get: () => store.getProviderToken(workspaceId, credentialId, version),
@@ -57,15 +63,23 @@ export function tokenCache(store, workspaceId, credentialId, version, limits) {
       const deadline = Date.now() + totalMs;
       const left = () => deadline - Date.now();
       while (left() > 0) {
-        const claim = await within(
-          store.claimProviderTokenIssue(
-            workspaceId,
-            credentialId,
-            version,
-            leaseMs,
-          ),
-          left(),
+        const claiming = store.claimProviderTokenIssue(
+          workspaceId,
+          credentialId,
+          version,
+          leaseMs,
         );
+        let claim;
+        try {
+          claim = await within(claiming, left());
+        } catch (error) {
+          // A claim that answers after the caller gave up still took the lease: hand it back, or no one would issue.
+          claiming.then(
+            (late) => late.lease && release(late.lease),
+            () => {},
+          );
+          throw error;
+        }
         if (claim.token) return claim.token;
         if (claim.gone) throw unavailable();
         if (claim.wait) {
@@ -73,10 +87,17 @@ export function tokenCache(store, workspaceId, credentialId, version, limits) {
           continue;
         }
         try {
+          // Never past the deadline, nor into the last `marginMs` of the lease, after which another caller may issue.
+          const allowed = Math.min(
+            issueMs,
+            left(),
+            claim.leaseEnds - Date.now() - marginMs,
+          );
+          if (allowed <= 0) throw unavailable();
           const controller = new AbortController();
           const { token, expires } = await within(
             issue({ signal: controller.signal }),
-            Math.min(issueMs, left()),
+            allowed,
             () => controller.abort(),
           );
           const saved = await within(
@@ -99,14 +120,7 @@ export function tokenCache(store, workspaceId, credentialId, version, limits) {
           if (cached) return cached;
           throw unavailable();
         } catch (error) {
-          await within(
-            store.releaseProviderTokenIssue(
-              workspaceId,
-              credentialId,
-              claim.lease,
-            ),
-            releaseMs,
-          ).catch(() => {});
+          await release(claim.lease);
           throw error;
         }
       }
