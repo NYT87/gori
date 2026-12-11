@@ -439,6 +439,8 @@ export default {
   'member.home.lead': 'Signed in as {name}. Choose a workspace.',
   'member.home.empty':
     'You are not a member of any workspace yet. Create your own, or ask a workspace owner for an invite.',
+  'member.home.empty.invite_only':
+    'You are not a member of any workspace yet. Ask a workspace owner for an invite.',
   'member.quota.source.env': 'The server default applies.',
   'member.rate.hint':
     'Shared by every key in this workspace. Limits come from the server default.',

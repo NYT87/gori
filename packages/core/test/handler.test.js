@@ -147,6 +147,7 @@ test('with a member dashboard, /dashboard/config.json gives the platform name; w
     name: 'Acme',
     ...integrationInfo,
     signup: false,
+    create_workspace: false,
   });
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   const open = await createHandler(
@@ -156,6 +157,24 @@ test('with a member dashboard, /dashboard/config.json gives the platform name; w
   assert.equal(
     (await (await open(get('/dashboard/config.json'))).json()).signup,
     true,
+  );
+  assert.equal(
+    (await (await open(get('/dashboard/config.json'))).json()).create_workspace,
+    true,
+  );
+  const capped = createHandler(
+    { ...env, GORI_SIGNUP: 'true', GORI_WORKSPACES_PER_USER: '0' },
+    { memberDashboard, dashboard: memberDashboard },
+  );
+  assert.equal(
+    (await (await capped(get('/dashboard/config.json'))).json())
+      .create_workspace,
+    false,
+  );
+  assert.equal(
+    'create_workspace' in
+      (await (await open(get('/admin/config.json'))).json()),
+    false,
   );
   assert.equal(
     'signup' in (await (await open(get('/admin/config.json'))).json()),

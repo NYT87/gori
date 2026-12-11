@@ -26,15 +26,21 @@ export async function renderMemberHome(ctx) {
   );
   if (!me.workspaces.length) {
     // A new user who signed up (#68) has nothing else to do here, so the Create workspace step opens at once.
-    if (ctx.signup) createOwnWorkspace(ctx);
+    if (ctx.signup && ctx.canCreateWorkspace) createOwnWorkspace(ctx);
     return h(
       'div',
       {},
       lead,
       emptyState(ctx, {
-        message: t('member.home.empty'),
-        actionLabel: t('workspaces.create'),
-        onAction: () => createOwnWorkspace(ctx),
+        message: t(
+          ctx.canCreateWorkspace
+            ? 'member.home.empty'
+            : 'member.home.empty.invite_only',
+        ),
+        ...(ctx.canCreateWorkspace && {
+          actionLabel: t('workspaces.create'),
+          onAction: () => createOwnWorkspace(ctx),
+        }),
       }),
     );
   }

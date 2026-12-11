@@ -1031,6 +1031,7 @@ test('listTools returns id, provider, title, summary, description and input sche
       'popbill.get_invoice',
       'popbill.request_hometax_job',
       'popbill.get_hometax_job',
+      'popbill.list_hometax_jobs',
     ],
   );
   assert.deepEqual(Object.keys(listed[0]).sort(), [

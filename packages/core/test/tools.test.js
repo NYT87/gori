@@ -336,6 +336,7 @@ test('every catalog tool has an English title and summary', async () => {
       'Popbill get invoice',
       'Popbill start 홈택스 collection',
       'Popbill 홈택스 collection result',
+      'Popbill list 홈택스 collection jobs',
     ],
   );
 });

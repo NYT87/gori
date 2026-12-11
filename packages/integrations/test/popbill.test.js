@@ -14,6 +14,7 @@ const SEARCH = 'popbill.search_invoices';
 const INVOICE = 'popbill.get_invoice';
 const REQUEST = 'popbill.request_hometax_job';
 const JOB = 'popbill.get_hometax_job';
+const JOBS = 'popbill.list_hometax_jobs';
 const SECRET = 'cG9wYmlsbC10ZXN0LXNlY3JldC1rZXktMzItYnl0ZXMh';
 const secrets = {
   linkId: 'GORITEST',
@@ -399,12 +400,124 @@ test('a finished job that failed is reported as failed with its code, not its me
   assert.ok(!JSON.stringify(result).includes('secret detail'));
 });
 
-test('all five tools are reads on popbill', () => {
-  for (const id of [BALANCE, SEARCH, INVOICE, REQUEST, JOB]) {
+test('only the billable collection request is a write, and it needs no approval so it returns the job_id', () => {
+  for (const id of [BALANCE, SEARCH, INVOICE, REQUEST, JOB, JOBS]) {
     const tool = tools.find((candidate) => candidate.id === id);
-    assert.equal(tool.access, 'read', id);
+    assert.equal(tool.access, id === REQUEST ? 'write' : 'read', id);
     assert.equal(tool.provider, 'popbill', id);
   }
+  const request = tools.find((candidate) => candidate.id === REQUEST);
+  assert.equal(request.approval, 'none');
+  assert.equal(request.destructive, false);
+});
+
+const listed = (body, status = 200) =>
+  executeTool(
+    JOBS,
+    {},
+    withKey,
+    popbill(() => jsonResponse(body, status)),
+  );
+
+test('list_hometax_jobs maps each recent job', async () => {
+  const fetcher = popbill(() =>
+    jsonResponse([
+      {
+        jobID: JOB_ID,
+        jobState: 3,
+        queryType: '매출',
+        queryDateType: 'SendDate',
+        queryStDate: '20260901',
+        queryEnDate: '20260916',
+        errorCode: 1,
+        errorReason: 'private',
+        collectCount: 1010,
+        regDT: '20260916104324',
+      },
+      { jobID: '022010112000000002', jobState: 2, queryType: '매입' },
+      { jobID: '022010112000000003', jobState: 3, errorCode: -11000001 },
+    ]),
+  );
+  const result = await executeTool(JOBS, {}, withKey, fetcher);
+  assert.equal(fetcher.calls[1].url, `${API}/HomeTax/Taxinvoice/JobList`);
+  assert.equal(fetcher.calls[1].init.method, 'GET');
+  assert.deepEqual(result.data.jobs, [
+    {
+      job_id: JOB_ID,
+      state: 'done',
+      direction: 'sell',
+      date_type: 'send',
+      start_date: '2026-09-01',
+      end_date: '2026-09-16',
+      collected_count: 1010,
+      error_code: 1,
+      requested_at: '2026-09-16T10:43:24+09:00',
+    },
+    {
+      job_id: '022010112000000002',
+      state: 'running',
+      direction: 'buy',
+      date_type: null,
+      start_date: null,
+      end_date: null,
+      collected_count: null,
+      error_code: null,
+      requested_at: null,
+    },
+    {
+      job_id: '022010112000000003',
+      state: 'failed',
+      direction: null,
+      date_type: null,
+      start_date: null,
+      end_date: null,
+      collected_count: null,
+      error_code: -11000001,
+      requested_at: null,
+    },
+  ]);
+  assert.ok(!JSON.stringify(result).includes('private'));
+  assertMatchesSchema(
+    tools.find((candidate) => candidate.id === JOBS).outputSchema,
+    result.data,
+  );
+});
+
+test('list_hometax_jobs answers an empty list, and refuses a body that is not a list of jobs', async () => {
+  assert.deepEqual((await listed([])).data, { jobs: [] });
+  for (const body of [
+    { list: [] },
+    'x',
+    [1],
+    [{ jobState: 3 }],
+    [{ jobID: 'x'.repeat(5000), jobState: 1 }],
+    [{ jobID: JOB_ID, jobState: 'constructor' }],
+  ])
+    assert.deepEqual(await listed(body), providerError, JSON.stringify(body));
+});
+
+test('list_hometax_jobs gives null for a date that is not text, instead of throwing', async () => {
+  const result = await listed([
+    { jobID: JOB_ID, jobState: 1, queryStDate: 20260901, regDT: 20260901 },
+  ]);
+  assert.equal(result.status, 200);
+  assert.equal(result.data.jobs[0].start_date, null);
+  assert.equal(result.data.jobs[0].requested_at, null);
+});
+
+test('list_hometax_jobs takes no input', async () => {
+  const fetcher = popbill();
+  const result = await executeTool(JOBS, { job_id: 'x' }, withKey, fetcher);
+  assert.equal(result.status, 400);
+  assert.equal(fetcher.calls.length, 0);
+});
+
+test('other tools still refuse an array body', async () => {
+  const fetcher = popbill(() => jsonResponse([]));
+  assert.deepEqual(
+    await executeTool(JOB, { job_id: JOB_ID }, withKey, fetcher),
+    providerError,
+  );
 });
 
 test('invalid input is refused before calling Popbill', async () => {

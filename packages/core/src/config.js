@@ -104,10 +104,10 @@ export function checkRetentionConfig(env) {
   parseRetentionDays(env.GORI_RETENTION_DAYS);
 }
 
-// How many workspaces one signed-in user may own (create from the member dashboard): 5 unless set; 0 lets no member create one.
+// How many workspaces one signed-in user may own (create from the member dashboard): 5 unless set when self sign-up is on, else 0; 0 lets no member create one.
 export function workspacesPerUser(env) {
   const value = env.GORI_WORKSPACES_PER_USER;
-  if (value === undefined || value === '') return 5;
+  if (value === undefined || value === '') return signupEnabled(env) ? 5 : 0;
   const limit = /^\d+$/.test(value) ? Number(value) : NaN;
   if (!(limit >= 0 && limit <= 10000))
     throw new Error(

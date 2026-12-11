@@ -115,25 +115,29 @@ export function renderAccountMenu(ctx, route) {
         'aria-label': t('account.menu'),
       },
       rows,
-      h(
-        'li',
-        { role: 'none' },
-        h(
-          'button',
-          {
-            class: 'account-menu__item',
-            type: 'button',
-            role: 'menuitem',
-            'data-action': 'create-workspace',
-            onClick: () => {
-              close();
-              createOwnWorkspace(ctx);
-            },
-          },
-          icon('plus'),
-          t('workspaces.create'),
-        ),
-      ),
+      ...(ctx.canCreateWorkspace
+        ? [
+            h(
+              'li',
+              { role: 'none' },
+              h(
+                'button',
+                {
+                  class: 'account-menu__item',
+                  type: 'button',
+                  role: 'menuitem',
+                  'data-action': 'create-workspace',
+                  onClick: () => {
+                    close();
+                    createOwnWorkspace(ctx);
+                  },
+                },
+                icon('plus'),
+                t('workspaces.create'),
+              ),
+            ),
+          ]
+        : []),
       h('li', { role: 'separator', class: 'account-menu__sep' }),
       h(
         'li',

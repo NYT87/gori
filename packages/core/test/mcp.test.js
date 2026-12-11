@@ -348,6 +348,7 @@ test('tools/list returns every catalog tool in one page', async () => {
       'popbill_get_invoice',
       'popbill_request_hometax_job',
       'popbill_get_hometax_job',
+      'popbill_list_hometax_jobs',
       'list_connections',
       'get_approval',
     ],
