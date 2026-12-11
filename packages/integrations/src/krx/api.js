@@ -31,9 +31,10 @@ const TOOLS = {
   },
 };
 const MARKETS = { kospi: 'KOSPI', kosdaq: 'KOSDAQ', konex: 'KONEX' };
-// KRX short codes are six characters; newer ones mix in letters (for example 0004V0).
+// KRX short codes are six characters; newer ones mix in letters (for example 0004V0). list_tickers returns them with an
+// 'A' prefix (A005930), so that form is accepted too and sent without the prefix.
 const isTicker = (value) =>
-  typeof value === 'string' && /^[0-9A-Z]{6}$/.test(value);
+  typeof value === 'string' && /^A?[0-9A-Z]{6}$/.test(value);
 const isName = (value) =>
   typeof value === 'string' && value.trim() !== '' && value.length <= 100;
 const isInt = (value, min, max) =>
@@ -96,7 +97,9 @@ export function parseKrxInput(toolId, input) {
         ? MARKETS[input[key]]
         : key === 'name'
           ? input[key].trim()
-          : input[key];
+          : key === 'ticker'
+            ? input[key].slice(-6)
+            : input[key];
   }
   if (date !== undefined) params.basDt = compact(date);
   if (start_date !== undefined) params.beginBasDt = compact(start_date);

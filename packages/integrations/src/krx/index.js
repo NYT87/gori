@@ -8,7 +8,7 @@ const FRESHNESS =
   'Not real time: a trading day is published after 1 p.m. KST on the next business day (Friday on Monday).';
 const ticker = (description) => ({
   type: 'string',
-  pattern: '^[0-9A-Z]{6}$',
+  pattern: '^A?[0-9A-Z]{6}$',
   description,
 });
 const name = (description) => ({
@@ -98,7 +98,9 @@ export default {
       'Securities listed on KOSPI, KOSDAQ and KONEX, with short code (srtnCd), ISIN, market and company, by trading day. Search by name or ticker; without a date every day matches, so pass one.',
       'KRX 상장종목정보',
       {
-        ticker: ticker('Six-character short code (단축코드), e.g. 005930.'),
+        ticker: ticker(
+          'Six-character short code (단축코드), e.g. 005930; the A005930 form list_tickers returns also works.',
+        ),
         name: name('Part of the security name (종목명), e.g. 삼성.'),
       },
     ),
@@ -107,7 +109,11 @@ export default {
       'KRX daily stock prices',
       "One stock's daily open, high, low, close, change, volume, trading value and market cap over a date range.",
       '주식 일별 시세 (종목)',
-      { ticker: ticker('Six-character short code (단축코드), e.g. 005930.') },
+      {
+        ticker: ticker(
+          'Six-character short code (단축코드), e.g. 005930; the A005930 form list_tickers returns also works.',
+        ),
+      },
       ['ticker'],
     ),
     tool(

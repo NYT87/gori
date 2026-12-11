@@ -114,6 +114,11 @@ test('parses input: one date or a range, defaults for paging', () => {
     }),
     { likeSrtnCd: '0004V0', endBasDt: '20270101', pageNo: 2, numOfRows: 100 },
   );
+  // A code as list_tickers returns it works for a price lookup.
+  assert.equal(
+    parseKrxInput(STOCK, { ticker: 'A005930' }).likeSrtnCd,
+    '005930',
+  );
 });
 
 test('rejects invalid tickers, dates and inputs before calling data.go.kr', async () => {
@@ -122,6 +127,7 @@ test('rejects invalid tickers, dates and inputs before calling data.go.kr', asyn
     [STOCK, {}],
     [STOCK, { ticker: '5930' }],
     [STOCK, { ticker: '005930 ' }],
+    [STOCK, { ticker: 'B005930' }],
     [STOCK, { ticker: 5930 }],
     [STOCK, { ticker: '005930', date: '2026-02-30' }],
     [STOCK, { ticker: '005930', start_date: '20260101' }],
