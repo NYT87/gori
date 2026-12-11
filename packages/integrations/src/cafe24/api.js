@@ -1,3 +1,5 @@
+import { isDate } from '../schema.js';
+
 // Cafe24 Admin API reads (#72). The token comes from a resolved connection and `account` is its mall id; nothing here stores or logs
 // either. Cafe24 bodies are never forwarded: failures become stable codes, and buyer names, phones, emails and addresses are never copied.
 //
@@ -8,15 +10,13 @@
 // display, selling, the 90-day span, offset caps) and about response field names was not readable in the docs; it follows Cafe24's
 // published Admin API as remembered. Check each against a real shop before relying on it.
 export const MALL_ID = /^[a-z0-9]{2,30}$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS = /^[NCRE]\d{2}$/;
 const MAX_SPAN_MS = 90 * 86400000;
 
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const extra = (rest) => Object.keys(rest).length > 0;
-const day = (value) =>
-  typeof value === 'string' && DATE.test(value) ? Date.parse(value) : NaN;
+const day = (value) => (isDate(value) ? Date.parse(value) : NaN);
 const paging = (limit = 20, offset = 0) =>
   Number.isInteger(limit) &&
   limit >= 1 &&
