@@ -13,6 +13,8 @@ const SCOPES = ['member', '110', '111'];
 
 const encoder = new TextEncoder();
 const base64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+// A collection job id: 18 letters or digits.
+const JOB_ID = /^[A-Za-z0-9]{18}$/;
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
@@ -106,8 +108,8 @@ function credentials(secrets) {
     : null;
 }
 
-// One request. Resolves { data } (a JSON object) or { failure }.
-async function send(fetcher, url, init) {
+// One request. Resolves { data } (a JSON object, or an array when `array` is set) or { failure }.
+async function send(fetcher, url, init, array = false) {
   try {
     const response = await fetcher(url, {
       ...init,
@@ -124,7 +126,9 @@ async function send(fetcher, url, init) {
             ? mapped(data.code)
             : fail(502, 'provider_error'),
       };
-    return isObject(data) ? { data } : { failure: fail(502, 'provider_error') };
+    return isObject(data) || (array && Array.isArray(data))
+      ? { data }
+      : { failure: fail(502, 'provider_error') };
   } catch {
     return { failure: fail(502, 'provider_unavailable') };
   }
@@ -166,14 +170,19 @@ export async function withSession(secrets, fetcher, work) {
   const headers = { Authorization: `Bearer ${token.data.session_token}` };
   const call =
     (method) =>
-    (path, base = creds.api) =>
-      send(fetcher, `${base}${path}`, {
-        method,
-        headers:
-          method === 'POST'
-            ? { ...headers, 'Content-Type': 'application/json' }
-            : headers,
-      });
+    (path, base = creds.api, array = false) =>
+      send(
+        fetcher,
+        `${base}${path}`,
+        {
+          method,
+          headers:
+            method === 'POST'
+              ? { ...headers, 'Content-Type': 'application/json' }
+              : headers,
+        },
+        array,
+      );
   const result = await work(call('GET'), call('POST'), creds);
   return result.failure ?? result;
 }
@@ -317,7 +326,7 @@ export const parseJob = (input) => {
   const paged = paging(input ?? {}, 200);
   return only(input, ['job_id', 'page', 'per_page']) &&
     typeof input.job_id === 'string' &&
-    /^[A-Za-z0-9]{18}$/.test(input.job_id) &&
+    JOB_ID.test(input.job_id) &&
     paged
     ? { job_id: input.job_id, ...paged }
     : null;
@@ -374,27 +383,30 @@ export const requestJob = (input, secrets, fetcher) =>
       `/HomeTax/Taxinvoice/${input.direction.toUpperCase()}?${query}`,
     );
     if (started.failure) return started;
-    return /^[A-Za-z0-9]{18}$/.test(started.data.jobID)
+    return JOB_ID.test(started.data.jobID)
       ? ok({ job_id: started.data.jobID })
       : fail(502, 'provider_error');
   });
 
 // jobState 1 waiting, 2 running, 3 done; errorCode 1 is a successful collection, anything else a failed one.
-const STATES = { 1: 'waiting', 2: 'running' };
+const STATES = { __proto__: null, 1: 'waiting', 2: 'running' };
+
+// A job's state: waiting or running, or once finished done or failed; null for a state Popbill does not document.
+const jobStatus = (jobState, errorCode) =>
+  String(jobState) === '3'
+    ? errorCode === 1
+      ? 'done'
+      : 'failed'
+    : (STATES[jobState] ?? null);
 
 export const getJob = (input, secrets, fetcher) =>
   withSession(secrets, fetcher, async (get) => {
     const state = await get(`/HomeTax/Taxinvoice/${input.job_id}/State`);
     if (state.failure) return state;
     const { jobState, errorCode, collectCount } = state.data;
-    const done = String(jobState) === '3';
     const job = {
       job_id: input.job_id,
-      state: done
-        ? errorCode === 1
-          ? 'done'
-          : 'failed'
-        : (STATES[jobState] ?? null),
+      state: jobStatus(jobState, errorCode),
       collected_count: number(collectCount),
       error_code: number(errorCode),
       invoices: [],
@@ -410,4 +422,49 @@ export const getJob = (input, secrets, fetcher) =>
     if (found.failure) return found;
     const listed = page(found.data, collected);
     return listed.status === 200 ? ok({ ...job, ...listed.data }) : listed;
+  });
+
+// ListActiveJob (GET /HomeTax/Taxinvoice/JobList): the collection jobs this business requested recently, a JSON array.
+const QUERY_DIRECTIONS = {
+  __proto__: null,
+  매출: 'sell',
+  매입: 'buy',
+  수탁: 'trustee',
+};
+const QUERY_DATE_TYPES = {
+  __proto__: null,
+  WriteDate: 'write',
+  IssueDate: 'issue',
+  SendDate: 'send',
+};
+// Popbill's yyyyMMdd and yyyyMMddHHmmss (KST), as YYYY-MM-DD and an ISO 8601 time with the +09:00 offset; null when malformed.
+const day8 = (value) =>
+  typeof value === 'string' && /^\d{8}$/.test(value)
+    ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6)}`
+    : null;
+const time14 = (value) =>
+  typeof value === 'string' && /^\d{14}$/.test(value)
+    ? `${day8(value.slice(0, 8))}T${value.slice(8, 10)}:${value.slice(10, 12)}:${value.slice(12)}+09:00`
+    : null;
+
+export const listJobs = (secrets, fetcher) =>
+  withSession(secrets, fetcher, async (get) => {
+    const found = await get('/HomeTax/Taxinvoice/JobList', undefined, true);
+    if (found.failure) return found;
+    if (!Array.isArray(found.data) || !found.data.every(isObject))
+      return fail(502, 'provider_error');
+    const jobs = found.data.map((item) => ({
+      job_id: text(item.jobID),
+      state: jobStatus(item.jobState, item.errorCode),
+      direction: QUERY_DIRECTIONS[item.queryType] ?? null,
+      date_type: QUERY_DATE_TYPES[item.queryDateType] ?? null,
+      start_date: day8(item.queryStDate),
+      end_date: day8(item.queryEnDate),
+      collected_count: number(item.collectCount),
+      error_code: number(item.errorCode),
+      requested_at: time14(item.regDT),
+    }));
+    return jobs.every((job) => JOB_ID.test(job.job_id) && job.state)
+      ? ok({ jobs })
+      : fail(502, 'provider_error');
   });

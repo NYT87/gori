@@ -1236,3 +1236,23 @@ test('with signup on, a new user with no workspace lands on Create workspace; wi
     );
   }
 });
+
+test('with create_workspace false, the account menu and empty home page offer no Create workspace', async () => {
+  for (const create_workspace of [true, false]) {
+    const page = setup({
+      workspaces: [],
+      extra: { 'GET config.json': () => ({ create_workspace }) },
+    });
+    await page.app.start();
+    await signIn(page);
+    await waitFor(() => page.document.querySelector('.ds-empty'), 'home page');
+    assert.equal(
+      Boolean(page.document.querySelector('.ds-empty__action')),
+      create_workspace,
+    );
+    assert.equal(
+      Boolean(page.document.querySelector('[data-action=create-workspace]')),
+      create_workspace,
+    );
+  }
+});

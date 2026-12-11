@@ -213,7 +213,7 @@ test("admit: a plugin refuses a new workspace, connection or person, after core'
   const service = createAdminService({
     store,
     createAudit,
-    env: { GORI_PUBLIC_URL: ORIGIN },
+    env: { GORI_PUBLIC_URL: ORIGIN, GORI_WORKSPACES_PER_USER: '5' },
   });
   const asked = [];
   usePlugins([
@@ -284,7 +284,7 @@ test('permits: a plugin refuses a member action core allows, as 403 forbidden', 
   const service = createAdminService({
     store,
     createAudit,
-    env: { GORI_PUBLIC_URL: ORIGIN },
+    env: { GORI_PUBLIC_URL: ORIGIN, GORI_WORKSPACES_PER_USER: '5' },
   });
   const asked = [];
   usePlugins([
@@ -331,7 +331,7 @@ test('addingMember: a plugin hears of each person before they are put on a works
   const service = createAdminService({
     store,
     createAudit,
-    env: { GORI_PUBLIC_URL: ORIGIN },
+    env: { GORI_PUBLIC_URL: ORIGIN, GORI_WORKSPACES_PER_USER: '5' },
   });
   const heard = [];
   usePlugins([
@@ -534,6 +534,7 @@ test("dashboard: a plugin's module paths are listed in each dashboard's config.j
     ...integrationInfo,
     modules: ['/dashboard/cloud/index.js'],
     signup: false,
+    create_workspace: false,
   });
   assert.deepEqual(await config(undefined, '/admin/config.json'), {
     name: 'Gori',

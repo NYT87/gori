@@ -84,10 +84,9 @@ const send = (message) => async (params) => {
       },
     ],
   });
-  return result.status === 200 &&
-    (!isObject(result.data.groupInfo) ||
-      !Array.isArray(result.data.failedMessageList) ||
-      result.data.failedMessageList.length > 0)
+  // A 200 without these fields may still have been sent; failing it would make the agent retry and send twice.
+  const refused = isObject(result.data) && result.data.failedMessageList;
+  return result.status === 200 && Array.isArray(refused) && refused.length > 0
     ? failed
     : result;
 };

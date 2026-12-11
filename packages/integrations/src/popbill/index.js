@@ -1,10 +1,11 @@
-// Popbill (팝빌) electronic tax invoices, read tools only: invoices issued through Popbill and 홈택스 collection, on the workspace's
+// Popbill (팝빌) electronic tax invoices, reads and one billable collection request: invoices issued through Popbill and 홈택스 collection, on the workspace's
 // own LinkHub partner credentials, so each workspace enters its own. Issuing, amending and cancelling are not offered (issue #73).
 import { count, list, nullable, object, output, str } from '../schema.js';
 import {
   getBalance,
   getInvoice,
   getJob,
+  listJobs,
   parseInvoice,
   parseJob,
   parseNone,
@@ -162,11 +163,13 @@ export default {
       run: ({ input, secrets, fetch }) => getInvoice(input, secrets, fetch),
     },
     {
-      access: 'read',
+      access: 'write',
+      approval: 'none',
+      destructive: false,
       id: 'popbill.request_hometax_job',
       title: 'Popbill start 홈택스 collection',
       summary:
-        "Start collecting the business's tax invoices from 홈택스 for a date range (at most 3 months) and return a job_id, valid for 1 hour; read the result with popbill.get_hometax_job. Needs the business's 홈택스 credentials registered at Popbill. Collection may be billed (flat-rate or per use) by Popbill: call it only when the user wants it.",
+        "Start collecting the business's tax invoices from 홈택스 for a date range (at most 3 months) and return a job_id, valid for 1 hour; read the result with popbill.get_hometax_job (if the job_id was lost, popbill.list_hometax_jobs lists recent jobs). Needs the business's 홈택스 credentials registered at Popbill. Collection may be billed (flat-rate or per use) by Popbill: call it only when the user wants it.",
       description: '팝빌 홈택스 세금계산서 수집 요청 (요금 부과 가능)',
       input: object(
         {
@@ -216,6 +219,18 @@ export default {
       }),
       parse: parseJob,
       run: ({ input, secrets, fetch }) => getJob(input, secrets, fetch),
+    },
+    {
+      access: 'read',
+      id: 'popbill.list_hometax_jobs',
+      title: 'Popbill list 홈택스 collection jobs',
+      summary:
+        'The 홈택스 collection jobs this business requested recently (about the last hour): job_id, state (waiting, running, done or failed), direction, date type, date range, collected_count, error_code and requested_at. Use it to find a job_id that was lost, then read it with popbill.get_hometax_job.',
+      description: '팝빌 홈택스 수집 작업 목록 확인',
+      input: object({}),
+      output: output({ jobs: list }),
+      parse: parseNone,
+      run: ({ secrets, fetch }) => listJobs(secrets, fetch),
     },
   ],
 };

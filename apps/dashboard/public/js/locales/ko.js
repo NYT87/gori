@@ -436,6 +436,8 @@ export default {
   'member.home.lead': '{name}(으)로 로그인했습니다. 워크스페이스를 선택하세요.',
   'member.home.empty':
     '아직 멤버인 워크스페이스가 없습니다. 직접 만들거나 워크스페이스 소유자에게 초대를 요청하세요.',
+  'member.home.empty.invite_only':
+    '아직 멤버인 워크스페이스가 없습니다. 워크스페이스 소유자에게 초대를 요청하세요.',
   'member.quota.source.env': '서버 기본값이 적용됩니다.',
   'member.rate.hint':
     '이 워크스페이스의 모든 키가 함께 사용합니다. 한도는 서버 기본값을 따릅니다.',

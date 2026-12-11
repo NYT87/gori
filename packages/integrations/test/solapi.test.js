@@ -255,12 +255,15 @@ test("Solapi's errors become stable codes and its body is never forwarded", asyn
     ),
     providerError,
   );
-  for (const body of ['<html>not json</html>', '[]', 'null', '{}'])
+  for (const body of ['<html>not json</html>', '[]', 'null'])
     assert.deepEqual(
       await sms(() => new Response(body, { status: 200 })),
       providerError,
       body,
     );
+  // A 200 that lacks the usual fields may still have been sent: not a failure, so the agent does not retry and double-send.
+  for (const body of [{}, { groupInfo: {} }, { failedMessageList: null }])
+    assert.equal((await sms(() => jsonResponse(body))).status, 200);
   assert.deepEqual(
     await executeTool(
       TEMPLATES,
