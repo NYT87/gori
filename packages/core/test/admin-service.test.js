@@ -126,6 +126,7 @@ test('listProviders returns ids and field names, never secrets', async () => {
     { id: 'datagokr', fields: ['serviceKey'] },
     { id: 'nts', fields: ['serviceKey'] },
     { id: 'krx', fields: ['serviceKey'] },
+    { id: 'ecos', fields: ['apiKey'] },
     { id: 'solapi', fields: ['apiKey', 'apiSecret', 'sender'] },
   ]);
 });
@@ -934,6 +935,10 @@ test('listTools returns id, provider, title, summary, description and input sche
       'law.verify_citations',
       'law.search_precedent',
       'law.get_precedent',
+      'ecos.list_key_statistics',
+      'ecos.search_tables',
+      'ecos.list_items',
+      'ecos.get_series',
       'gmail.search_messages',
       'gmail.get_message',
       'gmail.send_email',
@@ -1029,6 +1034,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
   assert.deepEqual(workspace.rate_limits, {
     dart: { limit: 0, used: 0, source: 'env' },
     datagokr: { limit: 60, used: 0, source: 'builtin' },
+    ecos: { limit: 60, used: 0, source: 'builtin' },
     gmail: { limit: 60, used: 0, source: 'builtin' },
     kakao_search: { limit: 60, used: 3, source: 'builtin' },
     instagram: { limit: 60, used: 0, source: 'builtin' },

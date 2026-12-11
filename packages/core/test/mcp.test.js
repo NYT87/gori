@@ -25,6 +25,7 @@ const ALL = new Set([
   'nts',
   'krx',
   'law',
+  'ecos',
   'gmail',
   'youtube',
   'instagram',
@@ -251,6 +252,10 @@ test('tools/list returns every catalog tool in one page', async () => {
       'law_verify_citations',
       'law_search_precedent',
       'law_get_precedent',
+      'ecos_list_key_statistics',
+      'ecos_search_tables',
+      'ecos_list_items',
+      'ecos_get_series',
       'gmail_search_messages',
       'gmail_get_message',
       'gmail_send_email',
@@ -1078,6 +1083,13 @@ test('idempotency errors and write-tool provider errors have their texts', () =>
       { provider: 'datagokr', access: 'read' },
     ),
     /^provider_key_not_approved: the saved datagokr key is not approved .*Do not retry/,
+  );
+  assert.match(
+    toolErrorText(
+      { error: 'provider_key_invalid', status: 403 },
+      { provider: 'ecos', access: 'read' },
+    ),
+    /^provider_key_invalid: the saved ecos key was rejected\. Do not retry; ask the workspace admin to re-enter the key/,
   );
 });
 test('a built-in write tool lists idempotency_key as required', () => {

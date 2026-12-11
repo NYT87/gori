@@ -277,6 +277,8 @@ export function toolErrorText(
       return `provider_rate_limited: ${tool.provider} rate limit reached. ${writes ? 'Check whether it took effect before trying again with a new idempotency_key.' : 'Retry later.'}`;
     case 'provider_key_not_approved':
       return `provider_key_not_approved: the saved ${tool.provider} key is not approved for this API, or its approval expired. Do not retry; ask the workspace admin to apply for this API with that key at the provider.`;
+    case 'provider_key_invalid':
+      return `provider_key_invalid: the saved ${tool.provider} key was rejected. Do not retry; ask the workspace admin to re-enter the key.`;
     case 'provider_error':
       return `provider_error: ${tool.provider} returned an error.${writes ? ' Check whether it took effect before trying again with a new idempotency_key.' : ''}`;
     case 'integration_not_enabled':
