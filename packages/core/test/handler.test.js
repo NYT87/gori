@@ -98,6 +98,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'dart',
     'datagokr',
     'nts',
+    'krx',
     'gmail',
     'youtube',
     'instagram',

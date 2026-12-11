@@ -36,7 +36,7 @@ The stack publishes only `127.0.0.1:${PORT:-3000}`; PostgreSQL has no published 
 
 ## Workspace credentials
 
-Each workspace's provider credentials (Kakao Search, OpenDART, data.go.kr, NTS business status, Solapi) are encrypted at rest with the key ring in `GORI_ENCRYPTION_KEYS`, which is required. Manage them with `npm run admin -- <command>` (or `docker compose exec gori node apps/server/src/admin.js <command>`): `workspace create|list|quota`, `key create|list|revoke`, `credential add|list|delete|rotate` (`credential add <workspaceId> <provider> [--label <name>]` reads the secrets from stdin and adds a key connection, labelled `Default` without `--label`; `credential delete` takes the connection id that `credential list` prints), `oauth provider list|set|delete`, `connection list`, `encryption-key generate`. API key tokens and secrets are shown or read once and never logged.
+Each workspace's provider credentials (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Solapi) are encrypted at rest with the key ring in `GORI_ENCRYPTION_KEYS`, which is required. Manage them with `npm run admin -- <command>` (or `docker compose exec gori node apps/server/src/admin.js <command>`): `workspace create|list|quota`, `key create|list|revoke`, `credential add|list|delete|rotate` (`credential add <workspaceId> <provider> [--label <name>]` reads the secrets from stdin and adds a key connection, labelled `Default` without `--label`; `credential delete` takes the connection id that `credential list` prints), `oauth provider list|set|delete`, `connection list`, `encryption-key generate`. API key tokens and secrets are shown or read once and never logged.
 
 Rotating the encryption key:
 
@@ -48,7 +48,7 @@ Losing every key that encrypted a row makes those credentials unrecoverable: re-
 
 ## Integration access
 
-Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, Gmail, YouTube, Instagram, Kakao, Naver, Solapi, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
+Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Gmail, YouTube, Instagram, Kakao, Naver, Solapi, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
 
 - **Public** (the default): every workspace may use it, and so may the operator key.
 - **Private**: nobody may, the operator key included.
@@ -57,7 +57,7 @@ Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business s
 
 A call to an integration a workspace may not use answers `403 integration_not_enabled` before any quota, rate limit or provider is touched, and is recorded. `GET /v1/tools` and MCP `tools/list` leave those tools out.
 
-**Keys.** Kakao Search can have a platform key, entered on the integration's page and encrypted like workspace credentials. A workspace uses its own key if it has one, otherwise the platform key; on the workspace page an admin can pin it to **Platform** or **Own** instead (a pinned source never falls back to the other: without that key the call answers `403 provider_not_connected`). OpenDART never has a platform key. Google's platform credential is its OAuth app. Custom MCP has no key at all: each server carries its own authentication. The operator key (`GORI_API_KEY`) uses only platform keys, so it cannot call OpenDART. Changes are audited as `integration.key.set`, `integration.key.delete` and `workspace.integration.set`, never with a secret.
+**Keys.** Kakao Search can have a platform key, entered on the integration's page and encrypted like workspace credentials. A workspace uses its own key if it has one, otherwise the platform key; on the workspace page an admin can pin it to **Platform** or **Own** instead (a pinned source never falls back to the other: without that key the call answers `403 provider_not_connected`). OpenDART and KRX never have a platform key. Google's platform credential is its OAuth app. Custom MCP has no key at all: each server carries its own authentication. The operator key (`GORI_API_KEY`) uses only platform keys, so it cannot call OpenDART or KRX. Changes are audited as `integration.key.set`, `integration.key.delete` and `workspace.integration.set`, never with a secret.
 
 ## Usage and audit
 
