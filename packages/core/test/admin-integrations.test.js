@@ -116,6 +116,7 @@ test('lists every integration with its access from the startup config, public by
       'krx',
       'law',
       'ecos',
+      'kis',
       'gmail',
       'youtube',
       'instagram',
@@ -314,6 +315,14 @@ test('workspace detail reports what each integration allows and which key it use
     },
     {
       id: 'ecos',
+      kind: 'own_key_only',
+      allowed: false,
+      key_source: null,
+      uses: 'none',
+      platform_available: false,
+    },
+    {
+      id: 'kis',
       kind: 'own_key_only',
       allowed: false,
       key_source: null,
