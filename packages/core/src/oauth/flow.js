@@ -370,6 +370,25 @@ async function getJson(url, fetcher, headers = {}) {
   }
 }
 const nonEmpty = (value) => (typeof value === 'string' && value ? value : null);
+// For a provider with no user-info endpoint (Naver Works): the account from the token answer's id_token, `email` else `sub`.
+// The claims are read, not verified: the token came straight from the provider's token endpoint over TLS, where OIDC Core 3.1.3.7 lets a
+// client skip the signature check. They only name the connection's account; nothing here is an authorization decision.
+function idTokenAccount(idToken) {
+  try {
+    const part = String(idToken).split('.')[1];
+    const bytes = Uint8Array.from(
+      atob(part.replaceAll('-', '+').replaceAll('_', '/')),
+      (char) => char.charCodeAt(0),
+    );
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    return {
+      account: nonEmpty(claims?.email) ?? nonEmpty(claims?.sub),
+      label: null,
+    };
+  } catch {
+    return { account: null, label: null };
+  }
+}
 const invalidGrant = (answered) =>
   answered.status === 400 && answered.body?.error === 'invalid_grant';
 // What differs between the code-and-refresh-token providers: how the account is read from the user-info answer ({ body, text }),
@@ -632,6 +651,8 @@ async function identify({
     if (!custom) {
       if (style.fromToken)
         ({ account, label: defaultLabel } = style.fromToken(token, target));
+      else if (!target.userinfoUrl)
+        ({ account, label: defaultLabel } = idTokenAccount(token.id_token));
       else {
         const info = await getJson(target.userinfoUrl, fetcher, {
           Authorization: `Bearer ${token.access_token}`,
@@ -647,7 +668,7 @@ async function identify({
     // The granted scopes: a `scope` string, or (Cafe24) a `scopes` array.
     scopes =
       typeof token.scope === 'string' && token.scope
-        ? token.scope.split(' ')
+        ? token.scope.split(/[ ,]+/)
         : Array.isArray(token.scopes) &&
             token.scopes.every((scope) => typeof scope === 'string')
           ? token.scopes

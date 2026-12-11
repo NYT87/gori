@@ -136,7 +136,7 @@ test('listing shows every OAuth provider with its state and the redirect URI, ne
   const listed = await service.listWorkspaceOAuthApps(owner, 'w1');
   assert.deepEqual(
     listed.map((view) => view.id),
-    ['google', 'instagram', 'kakao', 'naver', 'cafe24'],
+    ['google', 'instagram', 'kakao', 'naver', 'naverworks', 'cafe24'],
   );
   assert.deepEqual(listed[0], {
     id: 'google',
