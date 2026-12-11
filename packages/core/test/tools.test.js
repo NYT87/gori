@@ -216,6 +216,7 @@ test('every catalog tool has an English title and summary', async () => {
       'data.go.kr company outline',
       'data.go.kr apartment sale prices',
       'NTS business status',
+      'NTS verify business',
       'KRX listed securities',
       'KRX daily stock prices',
       'KRX prices on a date',
