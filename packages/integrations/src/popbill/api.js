@@ -231,7 +231,6 @@ const collected = (item) => ({
   total_amount: text(item.totalAmount),
   modified: item.modifyYN === true,
   original_nts_confirm_number: text(item.orgNTSConfirmNum) || null,
-  first_item_name: text(item.itemName),
   supplier: party(item, 'invoicer'),
   buyer: party(item, 'invoicee'),
   trustee: party(item, 'trustee'),
@@ -252,7 +251,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const date = (value) =>
   typeof value === 'string' &&
   DATE.test(value) &&
-  new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+  new Date(value).toJSON()?.slice(0, 10) === value;
 const compact = (value) => value.replaceAll('-', '');
 const only = (input, keys) =>
   isObject(input) && Object.keys(input).every((key) => keys.includes(key));

@@ -296,7 +296,7 @@ const collected = {
   totalAmount: '1100',
   modifyYN: false,
   orgNTSConfirmNum: '',
-  itemName: '부품',
+  itemName: '부품 문의 Park Item 010-7777-8888 park@example.com',
   remark1: 'private memo',
   invoicerCorpNum: '1234567890',
   invoicerCorpName: '공급자',
@@ -373,6 +373,9 @@ test('get_hometax_job returns the collected invoices once the job is done', asyn
     'kim@example.com',
     'lee@example.com',
     'private memo',
+    'Park Item',
+    '010-7777-8888',
+    'park@example.com',
   ])
     assert.ok(!text.includes(value), value);
   assertMatchesSchema(
@@ -430,6 +433,22 @@ test('invalid input is refused before calling Popbill', async () => {
     [INVOICE, { direction: 'sell' }],
     [INVOICE, { direction: 'sell', mgt_key: '../x' }],
     [INVOICE, { direction: 'sell', mgt_key: 'x'.repeat(25) }],
+    [
+      SEARCH,
+      { direction: 'sell', start_date: '2026-13-01', end_date: '2026-13-02' },
+    ],
+    [
+      SEARCH,
+      { direction: 'sell', start_date: '2026-01-01', end_date: '2026-01-32' },
+    ],
+    [
+      REQUEST,
+      { direction: 'buy', start_date: '2026-13-01', end_date: '2026-12-31' },
+    ],
+    [
+      REQUEST,
+      { direction: 'buy', start_date: '2026-02-30', end_date: '2026-03-01' },
+    ],
     [REQUEST, { direction: 'buy' }],
     [REQUEST, { direction: 'buy', ...range, date_type: 'register' }],
     [JOB, {}],
