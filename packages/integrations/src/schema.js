@@ -28,3 +28,5 @@ export const connected = (id, parse, run) => ({
   run: ({ input, token, account, fetch }) =>
     run(id, input, token, fetch, account),
 });
+export const isObject = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);

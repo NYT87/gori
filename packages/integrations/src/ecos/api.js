@@ -1,11 +1,10 @@
+import { isObject } from '../schema.js';
 // Read-only Korean economic statistics from the Bank of Korea's ECOS Open API (한국은행 경제통계시스템), on the workspace's own
 // key. The key goes only into the request URL path, which is never logged or returned. Provider bodies and messages are never
 // forwarded: failures become stable error codes.
 const BASE = 'https://ecos.bok.or.kr/api/';
 const SOURCE = '한국은행 경제통계시스템 (ECOS)';
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const isInt = (value, min, max) =>
   Number.isInteger(value) && value >= min && value <= max;
 

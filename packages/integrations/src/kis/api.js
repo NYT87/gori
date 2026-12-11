@@ -1,3 +1,4 @@
+import { isObject } from '../schema.js';
 // Read-only 한국투자증권 (KIS) Open API tools on the workspace's own app key, secret and account. Provider bodies and messages
 // are never forwarded: failures become stable error codes. Paths, tr_ids and parameters follow KIS's official samples
 // (github.com/koreainvestment/open-trading-api, examples_llm/domestic_stock).
@@ -5,8 +6,6 @@ const HOSTS = {
   real: 'https://openapi.koreainvestment.com:9443',
   paper: 'https://openapivts.koreainvestment.com:29443',
 };
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 const isTicker = (value) =>
   typeof value === 'string' && /^[0-9A-Z]{6}$/.test(value);

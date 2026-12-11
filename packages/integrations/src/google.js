@@ -154,3 +154,11 @@ export async function googleCall(
     };
   }
 }
+
+// Request helpers Google Calendar and Google Drive share.
+export const PAGE = /^[A-Za-z0-9_.~+/=-]{1,2048}$/;
+export const optional = (value, pattern) =>
+  value === undefined || (typeof value === 'string' && pattern.test(value));
+export const pick = (object) =>
+  Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined));
+export const ok = (data) => ({ status: 200, providerAttempts: 1, data });
