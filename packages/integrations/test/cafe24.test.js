@@ -217,3 +217,15 @@ test('a missing or odd account never reaches the network', async () => {
     assert.equal(fetcher.calls.length, 0);
   }
 });
+
+test('list_orders refuses impossible calendar dates', () => {
+  for (const [start_date, end_date] of [
+    ['2026-02-31', '2026-03-05'],
+    ['2026-03-01', '2026-02-30'],
+    ['2026-13-01', '2026-13-02'],
+  ])
+    assert.equal(
+      parseCafe24Input('cafe24.list_orders', { start_date, end_date }),
+      null,
+    );
+});

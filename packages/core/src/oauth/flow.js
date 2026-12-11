@@ -370,6 +370,37 @@ async function getJson(url, fetcher, headers = {}) {
   }
 }
 const nonEmpty = (value) => (typeof value === 'string' && value ? value : null);
+// For a provider with no user-info endpoint (Naver Works): the account from the token answer's id_token, `email` else `sub`.
+// The signature is not checked: the token came straight from the provider's token endpoint over TLS, where OIDC Core 3.1.3.7 lets a
+// client skip it. The claims are checked instead (three segments, `iss` is the provider's `issuer`, `aud` has our client id, `exp` is
+// ahead, `sub` is there), because the account decides which existing connection a reconnect replaces.
+const CLOCK_SKEW_SECONDS = 60;
+function idTokenAccount(idToken, target) {
+  try {
+    const parts = String(idToken).split('.');
+    if (parts.length !== 3) throw new Error('not a JWT');
+    const bytes = Uint8Array.from(
+      atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')),
+      (char) => char.charCodeAt(0),
+    );
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    const audience = [claims.aud].flat();
+    if (
+      !nonEmpty(target.issuer) ||
+      claims.iss !== target.issuer ||
+      !audience.includes(target.clientId) ||
+      !(
+        typeof claims.exp === 'number' &&
+        claims.exp > Date.now() / 1000 - CLOCK_SKEW_SECONDS
+      ) ||
+      !nonEmpty(claims.sub)
+    )
+      throw new Error('claims refused');
+    return { account: nonEmpty(claims.email) ?? claims.sub, label: null };
+  } catch {
+    return { account: null, label: null };
+  }
+}
 const invalidGrant = (answered) =>
   answered.status === 400 && answered.body?.error === 'invalid_grant';
 // What differs between the code-and-refresh-token providers: how the account is read from the user-info answer ({ body, text }),
@@ -420,6 +451,13 @@ const STYLES = {
     rejected: (answered) =>
       ['invalid_grant', 'invalid_token'].includes(answered.body?.error),
   },
+};
+// Naver Works: the account comes from the id_token (no user-info endpoint). Its refresh token rotates when the console's rotation setting is on.
+// Its granted `scope` may come comma separated (the docs allow either); other providers split on spaces only, as a scope can hold a comma.
+STYLES.naverworks = {
+  ...STYLES.oidc,
+  rotatesRefresh: true,
+  scopeSplit: /[ ,]+/,
 };
 const styleOf = (target) => STYLES[target.style] ?? STYLES.oidc;
 
@@ -632,6 +670,11 @@ async function identify({
     if (!custom) {
       if (style.fromToken)
         ({ account, label: defaultLabel } = style.fromToken(token, target));
+      else if (!target.userinfoUrl)
+        ({ account, label: defaultLabel } = idTokenAccount(
+          token.id_token,
+          target,
+        ));
       else {
         const info = await getJson(target.userinfoUrl, fetcher, {
           Authorization: `Bearer ${token.access_token}`,
@@ -647,7 +690,7 @@ async function identify({
     // The granted scopes: a `scope` string, or (Cafe24) a `scopes` array.
     scopes =
       typeof token.scope === 'string' && token.scope
-        ? token.scope.split(' ')
+        ? token.scope.split(styleOf(target).scopeSplit ?? ' ')
         : Array.isArray(token.scopes) &&
             token.scopes.every((scope) => typeof scope === 'string')
           ? token.scopes
@@ -1108,7 +1151,7 @@ export function createTokenRefresher() {
 export const { freshAccessToken } = createTokenRefresher();
 
 // Best effort: a provider that cannot be reached must not block disconnecting. `target` (the connection's client) is needed by Kakao
-// and Naver only; without it they skip revoking.
+// Naver and Naver Works only; without it they skip revoking.
 export async function revokeAtProvider({
   provider,
   tokens,
@@ -1138,8 +1181,8 @@ export async function revokeAtProvider({
     return;
   }
   if (!tokens?.refreshToken) return;
-  // Naver: revoking the refresh token revokes the pair.
-  if (style === 'naver') {
+  // Naver and Naver Works (client_id, client_secret and token): revoking the refresh token revokes the pair.
+  if (style === 'naver' || style === 'naverworks') {
     if (target)
       await postForm(
         revokeUrl,
@@ -1213,10 +1256,12 @@ export async function disconnectConnection({
     } catch (error) {
       if (error?.name !== 'CredentialUnavailableError') throw error;
     }
-    // Kakao and Naver revoke with the connection's own client: none when it is gone or changed.
+    // Kakao, Naver and Naver Works revoke with the connection's own client: none when it is gone or changed.
     const target =
       connection &&
-      ['kakao', 'naver'].includes(oauthProviders[summary.provider]?.style)
+      ['kakao', 'naver', 'naverworks'].includes(
+        oauthProviders[summary.provider]?.style,
+      )
         ? (
             await recordedTarget({
               store,

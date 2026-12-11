@@ -5,11 +5,11 @@
 //   A breaking change to this contract raises CONTRACT and is a major version of @gorihq/core.
 // - `name`, `description` (what it does, the header of its workspace page) and `hint` (a setup note on the operator's page of an
 //   own_key_only integration) are { en, ko } texts the dashboards show; they never name a secret.
-// - `oauth` is an OAuth provider as data: { id?, title, authUrl, tokenUrl, userinfoUrl?, revokeUrl?, allowedScopes, baseScopes?,
+// - `oauth` is an OAuth provider as data: { id?, title, authUrl, tokenUrl, userinfoUrl?, issuer?, revokeUrl?, allowedScopes, baseScopes?,
 //   scopeSeparator?, pkce?, style?, tokenAuthMethod?, shop?, authParams?, reauthParams?, approvalParams?, name?, hint? }. `name` ({ en, ko }) is the provider as
 //   the dashboards and approval pages name it, by default the integration's name (Google's names the shared app); `hint` ({ en, ko })
 //   is a note on its OAuth app form (Naver: where its profile items are chosen). `style` names one of the variations oauth/flow.js
-//   handles (omitted: standard OIDC). `shop` ({ pattern, label }) is for a provider whose URLs depend on one value the person enters
+//   handles (omitted: standard OIDC). With no `userinfoUrl` the account is the email or sub of the token answer's id_token, whose `iss` must equal `issuer` (without one the connect fails). `shop` ({ pattern, label }) is for a provider whose URLs depend on one value the person enters
 //   before sign-in (Cafe24's mall id): `{shop}` is the first host label of authUrl and tokenUrl, `pattern` an anchored regular expression
 //   the value must match, `label` ({ en, ko }) what it is called. Its connection's account is the shop, and `run` is given it as `account`. Its `id` defaults to the integration's; integrations that share a provider (Gmail and YouTube
 //   use Google's accounts and app) pass the same object, with its own `id`.
@@ -99,7 +99,7 @@ const ID = /^[a-z][a-z0-9_]*$/;
 const KINDS = ['oauth', 'platform_key', 'own_key_only', 'keyless'];
 const ACCESS = ['public', 'private'];
 // The variations oauth/flow.js and oauth/targets.js handle besides standard OIDC.
-const STYLES = ['instagram', 'kakao', 'naver', 'cafe24'];
+const STYLES = ['instagram', 'kakao', 'naver', 'naverworks', 'cafe24'];
 const CONNECTION = { type: 'string', minLength: 1, maxLength: 100 };
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -198,6 +198,11 @@ function checkOAuth(where, oauth) {
       ),
     where,
     'oauth.tokenAuthMethod must be client_secret_post or client_secret_basic',
+  );
+  check(
+    oauth.issuer === undefined || isHttps(oauth.issuer),
+    where,
+    'oauth.issuer must be an https URL',
   );
   for (const field of ['userinfoUrl', 'revokeUrl'])
     check(

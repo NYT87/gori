@@ -124,6 +124,7 @@ test('lists every integration with its access from the startup config, public by
       'instagram',
       'kakao',
       'naver',
+      'naverworks',
       'cafe24',
       'solapi',
       'popbill',
@@ -397,6 +398,15 @@ test('workspace detail reports what each integration allows and which key it use
       platform_available: false,
     },
     {
+      id: 'naverworks',
+      kind: 'oauth',
+      oauth_provider: 'naverworks',
+      allowed: false,
+      key_source: null,
+      uses: 'none',
+      platform_available: false,
+    },
+    {
       id: 'cafe24',
       kind: 'oauth',
       oauth_provider: 'cafe24',
@@ -487,6 +497,7 @@ test('an OAuth integration is configured only when its provider app grants a sco
     instagram: true,
     kakao: false,
     naver: false,
+    naverworks: false,
     cafe24: false,
   });
   store.listOAuthProviders = async () => [
@@ -500,6 +511,7 @@ test('an OAuth integration is configured only when its provider app grants a sco
     instagram: false,
     kakao: false,
     naver: false,
+    naverworks: false,
     cafe24: false,
   });
   const youtube = await service.getIntegration(owner, 'youtube');
@@ -543,6 +555,7 @@ test('an OAuth integration is configured only when its provider app grants a sco
     instagram: false,
     kakao: false,
     naver: true,
+    naverworks: false,
     cafe24: false,
   });
   assert.equal((await pick('naver')).platform_available, true);
