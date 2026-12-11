@@ -482,6 +482,7 @@ test('a malformed saved key is rejected without any request', async () => {
     { ...secrets, mode: 'production' },
     { ...secrets, secretKey: 'not base64!' },
     { ...secrets, linkId: 'a b' },
+    { ...secrets, linkId: undefined },
     { linkId: 'GORITEST' },
   ])
     assert.deepEqual(

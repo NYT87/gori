@@ -17,6 +17,7 @@ const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 
+// shortcut: codes mapped from Popbill's error-code page by hand, not observed; check against a sandbox before relying on them.
 // Popbill's error codes (developers.popbill.com/error-code), grouped into the stable codes. Anything else is provider_error.
 // A rejected signature or LinkID, or a business number that is no linked member of that LinkID: the key itself is wrong.
 const KEY_INVALID = [
@@ -58,7 +59,7 @@ export async function authorization(
   secretKey,
   service,
   body,
-  date = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  date,
   forwarded = '*',
 ) {
   const digest = base64(
@@ -94,11 +95,14 @@ function credentials(secrets) {
     typeof secrets?.corpNum === 'string'
       ? secrets.corpNum.replace(/-/g, '')
       : '';
-  return /^[A-Za-z0-9_.-]{1,50}$/.test(linkId) &&
+  const environment = typeof mode === 'string' ? mode.trim().toLowerCase() : '';
+  return typeof linkId === 'string' &&
+    typeof secretKey === 'string' &&
+    /^[A-Za-z0-9_.-]{1,50}$/.test(linkId) &&
     /^[A-Za-z0-9+/]{8,200}={0,2}$/.test(secretKey) &&
     /^\d{10}$/.test(corpNum) &&
-    Object.hasOwn(ENVIRONMENTS, mode)
-    ? { linkId, secretKey, corpNum, ...ENVIRONMENTS[mode] }
+    Object.hasOwn(ENVIRONMENTS, environment)
+    ? { linkId, secretKey, corpNum, ...ENVIRONMENTS[environment] }
     : null;
 }
 
@@ -126,7 +130,7 @@ async function send(fetcher, url, init) {
   }
 }
 
-// Signs in and hands `work(get, post, creds)` a pair of authenticated requests; `work` returns a tool result or { failure }.
+// Signs in and hands `work(get, post, creds)` authenticated requests (a path on the API host, or on `base`); `work` returns a tool result or { failure }.
 export async function withSession(secrets, fetcher, work) {
   const creds = credentials(secrets);
   if (!creds)
@@ -160,20 +164,17 @@ export async function withSession(secrets, fetcher, work) {
   if (typeof token.data.session_token !== 'string')
     return fail(502, 'provider_error');
   const headers = { Authorization: `Bearer ${token.data.session_token}` };
-  const call = (base, path, method) =>
-    send(fetcher, `${base}${path}`, {
-      method,
-      headers:
-        method === 'POST'
-          ? { ...headers, 'Content-Type': 'application/json' }
-          : headers,
-    });
-  const result = await work(
-    (path) => call(creds.api, path, 'GET'),
-    (path) => call(creds.api, path, 'POST'),
-    (path) => call(AUTH, path, 'GET'),
-    creds,
-  );
+  const call =
+    (method) =>
+    (path, base = creds.api) =>
+      send(fetcher, `${base}${path}`, {
+        method,
+        headers:
+          method === 'POST'
+            ? { ...headers, 'Content-Type': 'application/json' }
+            : headers,
+      });
+  const result = await work(call('GET'), call('POST'), creds);
   return result.failure ?? result;
 }
 
@@ -269,30 +270,40 @@ const paging = (input, max) => {
     : null;
 };
 
-export const parseSearch = (input) => {
-  const { direction, date_type = 'write' } = input ?? {};
-  const paged = paging(input ?? {}, 200);
+// One date-range input: direction, a date type from `types` (default `fallback`), the range, and (when `paged`) the paging.
+const parseRange = (types, fallback, paged) => (input) => {
+  const { direction, date_type = fallback } = input ?? {};
+  const paging_ = paged ? paging(input ?? {}, 200) : {};
   return only(input, [
     'direction',
     'date_type',
     'start_date',
     'end_date',
-    'page',
-    'per_page',
+    ...(paged ? ['page', 'per_page'] : []),
   ]) &&
     DIRECTIONS.includes(direction) &&
-    ['write', 'issue', 'register'].includes(date_type) &&
+    types.includes(date_type) &&
     range(input) &&
-    paged
+    paging_
     ? {
         direction,
         date_type,
         start_date: input.start_date,
         end_date: input.end_date,
-        ...paged,
+        ...paging_,
       }
     : null;
 };
+export const parseSearch = parseRange(
+  ['write', 'issue', 'register'],
+  'write',
+  true,
+);
+export const parseRequestJob = parseRange(
+  ['write', 'issue', 'send'],
+  'send',
+  false,
+);
 
 export const parseInvoice = (input) =>
   only(input, ['direction', 'mgt_key']) &&
@@ -301,21 +312,6 @@ export const parseInvoice = (input) =>
   /^[A-Za-z0-9_-]{1,24}$/.test(input.mgt_key)
     ? { direction: input.direction, mgt_key: input.mgt_key }
     : null;
-
-export const parseRequestJob = (input) => {
-  const { direction, date_type = 'send' } = input ?? {};
-  return only(input, ['direction', 'date_type', 'start_date', 'end_date']) &&
-    DIRECTIONS.includes(direction) &&
-    ['write', 'issue', 'send'].includes(date_type) &&
-    range(input)
-    ? {
-        direction,
-        date_type,
-        start_date: input.start_date,
-        end_date: input.end_date,
-      }
-    : null;
-};
 
 export const parseJob = (input) => {
   const paged = paging(input ?? {}, 200);
@@ -330,8 +326,8 @@ export const parseJob = (input) => {
 export const parseNone = (input) => (only(input ?? {}, []) ? {} : null);
 
 export const getBalance = (secrets, fetcher) =>
-  withSession(secrets, fetcher, async (get, post, auth, creds) => {
-    const point = await auth(`/${creds.service}/Point`);
+  withSession(secrets, fetcher, async (get, post, creds) => {
+    const point = await get(`/${creds.service}/Point`, AUTH);
     if (point.failure) return point;
     const remain = number(point.data.remainPoint);
     return remain === null

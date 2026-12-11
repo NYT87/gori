@@ -1,6 +1,6 @@
 // Popbill (팝빌) electronic tax invoices, read tools only: invoices issued through Popbill and 홈택스 collection, on the workspace's
 // own LinkHub partner credentials, so each workspace enters its own. Issuing, amending and cancelling are not offered (issue #73).
-import { int, list, nullable, object, output } from '../schema.js';
+import { count, list, nullable, object, output, str } from '../schema.js';
 import {
   getBalance,
   getInvoice,
@@ -14,7 +14,6 @@ import {
   searchInvoices,
 } from './api.js';
 
-const str = { type: 'string' };
 const direction = {
   type: 'string',
   enum: ['sell', 'buy', 'trustee'],
@@ -30,10 +29,10 @@ const paging = (max) => ({
   per_page: { type: 'integer', minimum: 1, maximum: max, default: 50 },
 });
 const pageOutput = {
-  total: { type: ['integer', 'null'] },
-  page: { type: ['integer', 'null'] },
-  per_page: { type: ['integer', 'null'] },
-  page_count: { type: ['integer', 'null'] },
+  total: count,
+  page: count,
+  per_page: count,
+  page_count: count,
   invoices: list,
 };
 
@@ -155,7 +154,7 @@ export default {
         tax_type: str,
         supply_cost_total: str,
         tax_total: str,
-        state_code: { type: ['integer', 'null'] },
+        state_code: count,
         supplier: { type: ['object', 'null'] },
         buyer: { type: ['object', 'null'] },
       }),
@@ -211,10 +210,9 @@ export default {
       output: output({
         job_id: str,
         state: str,
-        collected_count: { type: ['integer', 'null'] },
-        error_code: { type: ['integer', 'null'] },
+        collected_count: count,
+        error_code: count,
         ...pageOutput,
-        total: int,
       }),
       parse: parseJob,
       run: ({ input, secrets, fetch }) => getJob(input, secrets, fetch),
