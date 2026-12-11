@@ -631,3 +631,33 @@ test('a custom tool that declares idempotency_key gets it passed through', async
     { toolId: 'mcp.acme.echo', input: { idempotency_key: 'k1' } },
   ]);
 });
+
+test('callRemoteTool does the handshake by default and skips it when stateless; a rejection keeps its JSON-RPC code', async () => {
+  const full = remote();
+  await callRemoteTool(server(), 'echo', { text: 'x' }, full.fetcher);
+  assert.deepEqual(
+    full.seen.map((request) => request.body.method),
+    ['initialize', 'notifications/initialized', 'tools/call'],
+  );
+  const direct = remote();
+  await callRemoteTool(server(), 'echo', { text: 'x' }, direct.fetcher, {
+    stateless: true,
+  });
+  assert.deepEqual(
+    direct.seen.map((request) => request.body.method),
+    ['tools/call'],
+  );
+  const rejecting = async (url, init) =>
+    Response.json({
+      jsonrpc: '2.0',
+      id: JSON.parse(init.body).id,
+      error: { code: -32602, message: 'secret detail' },
+    });
+  await assert.rejects(
+    callRemoteTool(server(), 'echo', {}, rejecting, { stateless: true }),
+    (error) =>
+      error.reason === 'rejected' &&
+      error.code === -32602 &&
+      !error.message.includes('secret'),
+  );
+});

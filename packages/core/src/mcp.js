@@ -211,6 +211,10 @@ function instructionsFor(principal, custom) {
   const korean = reachable
     .filter(([, { kind }]) => kind !== 'oauth')
     .map(([, { name }]) => name.en);
+  // Only services with a key can have several saved keys to choose from.
+  const keyed = reachable.some(
+    ([, { kind }]) => kind === 'platform_key' || kind === 'own_key_only',
+  );
   const gmail = allowsConnections(principal?.scope, integrationsOf(principal));
   const names = reachable
     .filter(([, { kind }]) => kind === 'oauth')
@@ -232,7 +236,7 @@ function instructionsFor(principal, custom) {
   ]
     .filter(Boolean)
     .join(' and ');
-  const keys = korean.length
+  const keys = keyed
     ? ' When the workspace saved several keys for a Korean service, its tools take "connection" with the key\'s label; a connection_required error lists them.'
     : '';
   return `These tools reach ${reach}, and return the provider JSON response.${keys}${gmail ? ` ${accounts} tools act on accounts connected to the workspace: pass "connection" to choose one, and call list_connections to see them.` : ''}${own}`;

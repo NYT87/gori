@@ -1,10 +1,10 @@
 // Korean law (법제처, law.go.kr): the Ministry of Government Legislation's public MCP server, which needs no key. Each tool
 // forwards to its tools/call with core's MCP client (the one custom MCP servers use). The tool list is a static snapshot
-// (tools.json, taken from tools/list on 2026-12-11) so the catalog never depends on the network; when 법제처 changes a tool,
+// (tools.js, taken from tools/list on 2026-12-11) so the catalog never depends on the network; when 법제처 changes a tool,
 // refresh the snapshot. Replies are data: the server's error text is never forwarded, only stable codes.
 import { callRemoteTool, McpServerError } from '@gorihq/core/mcp-client';
 import { list, output } from '../schema.js';
-import snapshot from './tools.json' with { type: 'json' };
+import snapshot from './tools.js';
 
 // Exactly as written, lowercase: the guide says /MCP times out.
 const SERVER = { url: 'https://www.law.go.kr/lawmcp', auth: 'none' };
@@ -122,7 +122,9 @@ function validate(schema, input) {
         (rule.minimum === undefined || value >= rule.minimum)
       );
     if (rule.type === 'string')
-      return typeof value === 'string' && value !== '';
+      return (
+        typeof value === 'string' && (value !== '' || !required.includes(name))
+      );
     return typeof value === rule.type;
   });
 }
@@ -136,6 +138,7 @@ async function call(name, input, fetch) {
       name,
       input,
       fetch,
+      { stateless: true },
     );
     if (isError) return failed;
     return {
@@ -145,6 +148,11 @@ async function call(name, input, fetch) {
     };
   } catch (error) {
     if (!(error instanceof McpServerError)) throw error;
+    // The server's own codes: -32001 a law or item it cannot find, -32602 a missing or invalid argument. Its text is never sent on.
+    if (error.reason === 'rejected' && error.code === -32001)
+      return { status: 404, error: 'no_data', providerAttempts: 1 };
+    if (error.reason === 'rejected' && error.code === -32602)
+      return { status: 400, error: 'invalid_input', providerAttempts: 1 };
     return error.reason === 'unreachable'
       ? { status: 502, error: 'provider_unavailable', providerAttempts: 1 }
       : failed;

@@ -6,17 +6,10 @@ import {
   jsonResponse,
   assertMatchesSchema,
 } from './helpers.js';
-import snapshot from '../src/law/tools.json' with { type: 'json' };
+import snapshot from '../src/law/tools.js';
 
-const initialize = () =>
-  jsonResponse({
-    jsonrpc: '2.0',
-    id: 1,
-    result: { protocolVersion: '2025-06-18', capabilities: {} },
-  });
-const accepted = () => new Response(null, { status: 202 });
 const answer = (result) => () =>
-  jsonResponse({ jsonrpc: '2.0', id: 2, result });
+  jsonResponse({ jsonrpc: '2.0', id: 1, result });
 const noKeys = { get: async () => assert.fail('no key is read'), missing: {} };
 const run = (input, fetcher, id = 'law.search_law_name') =>
   executeTool(id, input, noKeys, fetcher);
@@ -41,14 +34,14 @@ test('the catalog carries all 24 snapshot tools as keyless reads', () => {
 });
 
 test('a call forwards to tools/call on the law server with no key', async () => {
-  const fetcher = scriptedFetcher(initialize, accepted, answer(REPLY));
+  const fetcher = scriptedFetcher(answer(REPLY));
   const result = await run({ query: '민법', page: 2 }, fetcher);
   assert.equal(result.status, 200);
   assert.deepEqual(result.data, REPLY);
   assert.equal(result.providerAttempts, 1);
-  assert.equal(fetcher.calls.length, 3);
+  assert.equal(fetcher.calls.length, 1); // stateless: no handshake
   assert.equal(fetcher.calls[0].url, 'https://www.law.go.kr/lawmcp');
-  const sent = JSON.parse(fetcher.calls[2].init.body);
+  const sent = JSON.parse(fetcher.calls[0].init.body);
   assert.equal(sent.method, 'tools/call');
   assert.deepEqual(sent.params, {
     name: 'search_law_name',
@@ -56,7 +49,7 @@ test('a call forwards to tools/call on the law server with no key', async () => 
   });
   const tool = tools.find((entry) => entry.id === 'law.search_law_name');
   assertMatchesSchema(tool.outputSchema, result.data);
-  for (const header of Object.values(fetcher.calls[2].init.headers))
+  for (const header of Object.values(fetcher.calls[0].init.headers))
     assert.doesNotMatch(String(header), /key|bearer/i);
 });
 
@@ -73,7 +66,7 @@ test('invalid input is refused before any request', async () => {
     null,
     [],
   ]) {
-    const fetcher = scriptedFetcher(initialize);
+    const fetcher = scriptedFetcher(answer(REPLY));
     const result = await run(input, fetcher);
     assert.deepEqual(result, {
       status: 400,
@@ -115,8 +108,6 @@ test('an upstream error is provider_error and its body is not forwarded', async 
   const failedCall = await run(
     { query: '민법' },
     scriptedFetcher(
-      initialize,
-      accepted,
       answer({ isError: true, content: [{ type: 'text', text: secret }] }),
     ),
   );
@@ -132,13 +123,38 @@ test('an oversized response is provider_error', async () => {
   const big = answer({
     content: [{ type: 'text', text: 'x'.repeat(1024 * 1024 + 1) }],
   });
-  const result = await run(
-    { query: '민법' },
-    scriptedFetcher(initialize, accepted, big),
-  );
+  const result = await run({ query: '민법' }, scriptedFetcher(big));
   assert.deepEqual(result, {
     status: 502,
     error: 'provider_error',
     providerAttempts: 1,
   });
+});
+
+test("the server's not-found and bad-argument codes map to 404 and 400, never its text", async () => {
+  const secret = 'no such law: 존재하지않는법';
+  const rejected = (code) => () =>
+    jsonResponse({ jsonrpc: '2.0', id: 1, error: { code, message: secret } });
+  for (const [code, expected] of [
+    [-32001, { status: 404, error: 'no_data', providerAttempts: 1 }],
+    [-32602, { status: 400, error: 'invalid_input', providerAttempts: 1 }],
+  ]) {
+    const result = await run(
+      { query: '존재하지않는법' },
+      scriptedFetcher(rejected(code)),
+    );
+    assert.deepEqual(result, expected);
+    assert.doesNotMatch(JSON.stringify(result), /no such law/);
+  }
+});
+
+test('an optional string may be empty, a required one may not', async () => {
+  const id = 'law.get_law_info';
+  const input = { law_name: '' };
+  assert.equal(
+    (await run(input, scriptedFetcher(answer(REPLY)), id)).status,
+    200,
+  );
+  const result = await run({ query: '' }, scriptedFetcher(answer(REPLY)));
+  assert.equal(result.status, 400);
 });

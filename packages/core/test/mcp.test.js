@@ -773,6 +773,33 @@ test('initialize instructions tell agents that key tools take "connection" when 
   assert.match(body.result.instructions, /several keys .* "connection"/);
 });
 
+test('initialize instructions do not tell agents that keyless tools take "connection"', async () => {
+  const init = async (scope) =>
+    (
+      await (
+        await rpcWith(
+          request('initialize', {
+            protocolVersion: SUPPORTED_VERSIONS[0],
+            capabilities: {},
+            clientInfo: { name: 't', version: '1' },
+          }),
+          {
+            principal: {
+              type: 'workspace',
+              workspaceId: 'w1',
+              scope,
+              integrations: ALL,
+            },
+          },
+        )
+      ).json()
+    ).result.instructions;
+  const only = await init(['law.*']);
+  assert.match(only, /Korean law/);
+  assert.ok(!only.includes('connection'));
+  assert.match(await init(['law.*', 'dart.*']), /several keys .* "connection"/);
+});
+
 test('tools/call carries the execution id in _meta, and in the text of an error', async () => {
   const call = (runTool) =>
     handleMcp(

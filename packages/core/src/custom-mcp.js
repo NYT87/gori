@@ -28,10 +28,12 @@ const REMOTE_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 
 export class McpServerError extends Error {
   // reason: unreachable | unauthorized | rejected | invalid_response
-  constructor(reason) {
+  // code: the JSON-RPC error code of a `rejected` answer, when the server sent one (never its message).
+  constructor(reason, code) {
     super(`MCP server ${reason}`);
     this.name = 'McpServerError';
     this.reason = reason;
+    if (Number.isInteger(code)) this.code = code;
   }
 }
 
@@ -217,10 +219,33 @@ async function exchange({ url, headers, session, body, fetcher, signal }) {
 
 // Opens a session, runs `work(send)` in it, and closes it. `send(method, params)` returns a request's result.
 // Closing is best effort: a server without sessions, or one that refuses the DELETE, changes nothing.
-async function inSession(server, fetcher, work) {
+// `stateless` skips the handshake for a server that keeps no session and answers tools/call directly.
+async function inSession(server, fetcher, work, stateless = false) {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const headers = authHeaders(server);
   let next = 1;
+  const call = (session) => async (method, params) => {
+    const { message } = await exchange({
+      url: server.url,
+      headers,
+      session,
+      fetcher,
+      signal,
+      body: { jsonrpc: '2.0', id: next++, method, params },
+    });
+    if (
+      message.error ||
+      !message.result ||
+      typeof message.result !== 'object' ||
+      Array.isArray(message.result)
+    )
+      throw new McpServerError(
+        message.error ? 'rejected' : 'invalid_response',
+        message.error?.code,
+      );
+    return message.result;
+  };
+  if (stateless) return work(call({}));
   const init = await exchange({
     url: server.url,
     headers,
@@ -255,26 +280,7 @@ async function inSession(server, fetcher, work) {
       signal,
       body: { jsonrpc: '2.0', method: 'notifications/initialized' },
     });
-    return await work(async (method, params) => {
-      const { message } = await exchange({
-        url: server.url,
-        headers,
-        session,
-        fetcher,
-        signal,
-        body: { jsonrpc: '2.0', id: next++, method, params },
-      });
-      if (
-        message.error ||
-        !message.result ||
-        typeof message.result !== 'object' ||
-        Array.isArray(message.result)
-      )
-        throw new McpServerError(
-          message.error ? 'rejected' : 'invalid_response',
-        );
-      return message.result;
-    });
+    return await work(call(session));
   } finally {
     if (session.id) {
       try {
@@ -369,9 +375,19 @@ export async function discoverTools(server, slug, fetcher = fetch) {
 }
 
 // Calls one tool. Returns the remote result's { content, structuredContent?, isError? }.
-export async function callRemoteTool(server, name, args, fetcher = fetch) {
-  const result = await inSession(server, fetcher, (send) =>
-    send('tools/call', { name, arguments: args }),
+// `options.stateless` (a built-in integration's own server) skips initialize; custom servers always get the handshake.
+export async function callRemoteTool(
+  server,
+  name,
+  args,
+  fetcher = fetch,
+  { stateless = false } = {},
+) {
+  const result = await inSession(
+    server,
+    fetcher,
+    (send) => send('tools/call', { name, arguments: args }),
+    stateless,
   );
   if (!Array.isArray(result.content))
     throw new McpServerError('invalid_response');
