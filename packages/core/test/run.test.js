@@ -10,6 +10,7 @@ const ALL = new Set([
   'instagram',
   'kakao',
   'naver',
+  'solapi',
 ]);
 const principal = {
   kind: 'workspace',

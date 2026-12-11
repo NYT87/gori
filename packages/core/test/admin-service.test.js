@@ -124,6 +124,7 @@ test('listProviders returns ids and field names, never secrets', async () => {
     { id: 'kakao_search', fields: ['restApiKey'] },
     { id: 'dart', fields: ['apiKey'] },
     { id: 'datagokr', fields: ['serviceKey'] },
+    { id: 'solapi', fields: ['apiKey', 'apiSecret', 'sender'] },
   ]);
 });
 
@@ -957,6 +958,9 @@ test('listTools returns id, provider, title, summary, description and input sche
       'kakao.delete_calendar_event',
       'naver.get_profile',
       'naver.create_calendar_event',
+      'solapi.send_sms',
+      'solapi.send_alimtalk',
+      'solapi.list_templates',
     ],
   );
   assert.deepEqual(Object.keys(listed[0]).sort(), [
@@ -998,6 +1002,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
     instagram: { limit: 60, used: 0, source: 'builtin' },
     kakao: { limit: 60, used: 0, source: 'builtin' },
     naver: { limit: 60, used: 0, source: 'builtin' },
+    solapi: { limit: 60, used: 0, source: 'builtin' },
     youtube: { limit: 60, used: 0, source: 'builtin' },
   });
   assert.match(
