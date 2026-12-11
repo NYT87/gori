@@ -125,6 +125,7 @@ test('listProviders returns ids and field names, never secrets', async () => {
     { id: 'dart', fields: ['apiKey'] },
     { id: 'datagokr', fields: ['serviceKey'] },
     { id: 'nts', fields: ['serviceKey'] },
+    { id: 'krx', fields: ['serviceKey'] },
     { id: 'solapi', fields: ['apiKey', 'apiSecret', 'sender'] },
   ]);
 });
@@ -904,6 +905,11 @@ test('listTools returns id, provider, title, summary, description and input sche
       'datagokr.search_companies',
       'datagokr.list_apartment_trades',
       'nts.business_status',
+      'krx.list_tickers',
+      'krx.get_stock_prices',
+      'krx.get_market_prices',
+      'krx.get_index_prices',
+      'krx.get_etf_prices',
       'gmail.search_messages',
       'gmail.get_message',
       'gmail.send_email',
@@ -1003,6 +1009,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
     kakao_search: { limit: 60, used: 3, source: 'builtin' },
     instagram: { limit: 60, used: 0, source: 'builtin' },
     kakao: { limit: 60, used: 0, source: 'builtin' },
+    krx: { limit: 60, used: 0, source: 'builtin' },
     naver: { limit: 60, used: 0, source: 'builtin' },
     nts: { limit: 60, used: 0, source: 'builtin' },
     solapi: { limit: 60, used: 0, source: 'builtin' },
