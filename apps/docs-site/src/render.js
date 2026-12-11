@@ -62,6 +62,10 @@ export const slugify = (text) =>
 
 export const htmlName = (file) => file.replace(/\.md$/, '.html');
 
+// docs/integrations/<id>.md is the setup guide of a built-in integration, published inside its page (integrations/<id>.html).
+const isGuide = (file) => /^integrations\/[a-z][a-z0-9_]*\.md$/.test(file);
+const RELATIVE = /^(?![a-z][a-z0-9+.-]*:|#|\/)/i;
+
 /**
  * Rewrite a link found in docs/<fromFile>: a published doc becomes its sibling
  * .html page, any other repository path a GitHub link; absolute and anchor
@@ -84,13 +88,18 @@ export function rewriteDocLink(
     else if (part && part !== '.') segments.push(part);
   }
   const resolved = segments.join('/');
-  if (resolved.startsWith('docs/') && publicFiles.includes(resolved.slice(5)))
-    return htmlName(resolved.slice(5)) + anchor;
+  const file = resolved.slice(5);
+  if (
+    resolved.startsWith('docs/') &&
+    (publicFiles.includes(file) || isGuide(file))
+  )
+    return htmlName(file) + anchor;
   return `${REPO}/blob/main/${resolved}${anchor}`;
 }
 
 /** Render one Markdown doc: its title (first h1), HTML, and h2 outline. */
-export function renderDoc(markdown, fromFile) {
+// `root` is the path from the page back to the site root, put before every rewritten relative link.
+export function renderDoc(markdown, fromFile, { root = '' } = {}) {
   let title = '';
   const outline = [];
   const ids = new Map();
@@ -98,8 +107,9 @@ export function renderDoc(markdown, fromFile) {
   const marked = new Marked({
     gfm: true,
     walkTokens(token) {
-      if (token.type === 'link')
-        token.href = rewriteDocLink(token.href, fromFile);
+      if (token.type !== 'link') return;
+      const href = rewriteDocLink(token.href, fromFile);
+      token.href = root && RELATIVE.test(href) ? root + href : href;
     },
     renderer: {
       heading({ tokens, depth, text }) {
@@ -289,7 +299,7 @@ export function integrationsPage(integrations) {
         .join('');
       const count = `${i.tools.length} tool${i.tools.length === 1 ? '' : 's'}`;
       return `<article class="integration ds-card" data-kind="${escapeHtml(i.kind)}" data-access="${access.join(' ')}" data-search="${escapeHtml(search)}">
-  <header><h2>${escapeHtml(i.name.en)}</h2><span class="ko" lang="ko">${escapeHtml(i.name.ko)}</span></header>
+  <header><h2><a href="${escapeHtml(i.id)}.html">${escapeHtml(i.name.en)}</a></h2><span class="ko" lang="ko">${escapeHtml(i.name.ko)}</span></header>
   <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span></p>
   <p>${escapeHtml(i.description.en)}</p>
   <details><summary>${count}</summary><ul class="tools">${tools}</ul></details>
@@ -320,4 +330,105 @@ export function integrationsPage(integrations) {
   </div>
 </section>`;
   return { title: 'Integrations', body };
+}
+
+const text = (value) => (typeof value === 'string' ? value : (value?.en ?? ''));
+
+// One input property's type as a reader would write it: string, integer, array of string, "a" | "b".
+function typeOf(schema = {}) {
+  if (schema.enum) return schema.enum.map((v) => JSON.stringify(v)).join(' | ');
+  if (schema.type === 'array') return `array of ${typeOf(schema.items)}`;
+  if (Array.isArray(schema.type)) return schema.type.join(' | ');
+  if (schema.oneOf || schema.anyOf)
+    return (schema.oneOf ?? schema.anyOf).map(typeOf).join(' | ');
+  return schema.type ?? 'any';
+}
+
+function inputsTable(input) {
+  const properties = Object.entries(input?.properties ?? {});
+  if (!properties.length) return '<p class="no-inputs">No inputs.</p>';
+  const required = new Set(input.required ?? []);
+  const rows = properties
+    .map(
+      ([name, schema]) =>
+        `<tr><td><code>${escapeHtml(name)}</code></td><td>${escapeHtml(typeOf(schema))}</td><td>${required.has(name) ? 'Yes' : ''}</td><td>${escapeHtml(schema.description ?? '')}</td></tr>`,
+    )
+    .join('');
+  return `<div class="ds-table-wrap"><table class="ds-table ds-table--wrap"><thead><tr><th>Input</th><th>Type</th><th>Required</th><th>Description</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function toolSection(t) {
+  const badges = [
+    `<span class="ds-badge${t.access === 'write' ? ' ds-badge--warn' : ''}">${escapeHtml(t.access)}</span>`,
+    t.approval === 'required' &&
+      '<span class="ds-badge ds-badge--accent">approval required</span>',
+    t.destructive && '<span class="ds-badge ds-badge--warn">destructive</span>',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const scope = [t.scope ?? []].flat();
+  const facts = [
+    `MCP name <code>${escapeHtml(t.id.replaceAll('.', '_'))}</code>`,
+    scope.length &&
+      `Needs ${scope.map((s) => `<code>${escapeHtml(s)}</code>`).join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return `<section class="tool" id="${escapeHtml(t.id)}">
+  <h3><a class="anchor" href="#${escapeHtml(t.id)}" aria-hidden="true" tabindex="-1">#</a><code>${escapeHtml(t.id)}</code></h3>
+  <p class="tool-title">${escapeHtml(t.title)} <span class="ko" lang="ko">${escapeHtml(t.description ?? '')}</span> ${badges}</p>
+  <p>${escapeHtml(t.summary ?? '')}</p>
+  <p class="tool-facts">${facts}</p>
+  ${inputsTable(t.input)}
+</section>`;
+}
+
+// What the code already says about a key: each field's label and where to find it, and the operator hint.
+function credentialsList(i) {
+  const fields = (i.credentials ?? []).map((c) =>
+    typeof c === 'string' ? { name: c } : c,
+  );
+  if (!fields.length) return '';
+  const items = fields
+    .map(
+      (f) =>
+        `<li><code>${escapeHtml(f.name)}</code>${f.label ? ` — ${escapeHtml(text(f.label))}` : ''}${f.hint ? `<br><span class="hint">${escapeHtml(text(f.hint))}</span>` : ''}</li>`,
+    )
+    .join('');
+  return `<h3 id="key-fields">Key fields</h3><ul class="key-fields">${items}</ul>`;
+}
+
+/**
+ * One integration's page: what it is, its setup guide (docs/integrations/<id>.md, rendered without its h1) and every tool
+ * with its inputs. `guide` is that file's Markdown, or empty when there is none; `all` lists every integration for the sidebar.
+ */
+export function integrationPage(i, guide = '', all = [i]) {
+  const side = `<nav class="docs-side ds-nav" aria-label="Integrations"><a class="ds-nav__link" href="index.html">All integrations</a>${all.map((o) => `<a class="ds-nav__link" href="${escapeHtml(o.id)}.html"${o.id === i.id ? ' aria-current="page"' : ''}>${escapeHtml(o.name.en)}</a>`).join('')}</nav>`;
+  const file = `integrations/${i.id}.md`;
+  const setup = guide
+    ? renderDoc(
+        // The page's h1 is the integration; the guide's sections sit under Setup, one level down.
+        guide.replace(/^#\s+.+\n/m, '').replace(/^(#{2,5}) /gm, '#$1 '),
+        file,
+        { root: '../' },
+      ).html
+    : '';
+  const tools = i.tools.map(toolSection).join('\n');
+  const count = `${i.tools.length} tool${i.tools.length === 1 ? '' : 's'}`;
+  const body = `<div class="docs ds-container integration-page">
+  ${side}
+  <article class="ds-prose prose">
+    <h1>${escapeHtml(i.name.en)} <span class="ko" lang="ko">${escapeHtml(i.name.ko)}</span></h1>
+    <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span> <code>${escapeHtml(i.id)}</code> · ${count}</p>
+    <p class="lede">${escapeHtml(text(i.description))}</p>
+    <h2 id="setup"><a class="anchor" href="#setup" aria-hidden="true" tabindex="-1">#</a>Setup</h2>
+    ${credentialsList(i)}
+    ${setup}
+    <h2 id="tools"><a class="anchor" href="#tools" aria-hidden="true" tabindex="-1">#</a>Tools</h2>
+    ${tools}
+    ${guide ? `<p class="edit"><a href="${REPO}/blob/main/docs/${file}">Edit this setup guide on GitHub</a></p>` : ''}
+  </article>
+  <nav class="toc" aria-label="On this page"><div class="eyebrow">On this page</div><a href="#setup">Setup</a><a href="#tools">Tools</a>${i.tools.map((t) => `<a href="#${escapeHtml(t.id)}"><code>${escapeHtml(t.id)}</code></a>`).join('')}</nav>
+</div>`;
+  return { title: i.name.en, body };
 }
