@@ -601,10 +601,18 @@ test('each card shows its tool count, and a key integration with saved keys or t
             key_source: null,
             uses: 'platform',
           },
+          {
+            id: 'law',
+            kind: 'keyless',
+            allowed: true,
+            key_source: null,
+            uses: null,
+          },
         ],
       }),
       'GET workspaces/w1/tool-policies': () => ({ policies: [] }),
       'GET tools': () => [
+        { id: 'law.search_law_name', provider: 'law' },
         { id: 'kakao_search.search_places', provider: 'kakao_search' },
         { id: 'other_search.search_news', provider: 'other_search' },
         { id: 'other_search.other', provider: 'other_search' },
@@ -655,6 +663,11 @@ test('each card shows its tool count, and a key integration with saved keys or t
     box('other_search').querySelector('[data-status]').title,
     'Connected',
     'the Gori key in use',
+  );
+  assert.equal(
+    box('law').querySelector('[data-status]').title,
+    'Connected',
+    'an allowed keyless integration needs nothing more',
   );
 });
 

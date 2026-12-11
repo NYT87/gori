@@ -1,4 +1,4 @@
-import { tools, providers, runnerOf } from './catalog.js';
+import { tools, providers, runnerOf, integrations } from './catalog.js';
 
 // The built catalog (catalog.js): the installed integrations' tools, and the secret fields of each key integration.
 // Keys are entered in the admin dashboard, never read from the environment.
@@ -78,6 +78,14 @@ async function secretsFor(credentials, provider, name) {
 export async function executeTool(id, input, credentials, fetcher = fetch) {
   const tool = tools.find((entry) => entry.id === id);
   if (!tool) return { status: 404, error: 'unknown_tool', providerAttempts: 0 };
+  // A keyless integration has no key and no `connection` input: an extra field fails its parse.
+  if (integrations[tool.provider]?.kind === 'keyless') {
+    const { parse, run } = runnerOf(id);
+    const params = parse(input);
+    return params
+      ? run({ input: params, fetch: fetcher })
+      : { status: 400, error: 'invalid_input', providerAttempts: 0 };
+  }
   // Connection-backed tools run through runTool, which resolves the connection; this path has none.
   if (tool.connection)
     return { status: 409, error: 'connection_required', providerAttempts: 0 };

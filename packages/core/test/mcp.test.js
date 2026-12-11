@@ -24,6 +24,7 @@ const ALL = new Set([
   'datagokr',
   'nts',
   'krx',
+  'law',
   'gmail',
   'youtube',
   'instagram',
@@ -226,6 +227,30 @@ test('tools/list returns every catalog tool in one page', async () => {
       'krx_get_market_prices',
       'krx_get_index_prices',
       'krx_get_etf_prices',
+      'law_search_law_name',
+      'law_search_law_text',
+      'law_search_situation',
+      'law_get_article_list',
+      'law_get_law_info',
+      'law_get_article',
+      'law_get_law_as_of_date',
+      'law_get_upcoming_changes',
+      'law_compare_law_versions',
+      'law_get_three_tier_comparison',
+      'law_get_law_hierarchy',
+      'law_get_delegated_ordinances',
+      'law_get_penalties',
+      'law_explain_legal_term',
+      'law_search_ordinances',
+      'law_get_ordinance',
+      'law_check_ordinance_updates',
+      'law_compare_ordinance_with_law',
+      'law_search_articles_in_law',
+      'law_get_structure',
+      'law_get_attached_form',
+      'law_verify_citations',
+      'law_search_precedent',
+      'law_get_precedent',
       'gmail_search_messages',
       'gmail_get_message',
       'gmail_send_email',
@@ -746,6 +771,33 @@ test('initialize instructions tell agents that key tools take "connection" when 
     )
   ).json();
   assert.match(body.result.instructions, /several keys .* "connection"/);
+});
+
+test('initialize instructions do not tell agents that keyless tools take "connection"', async () => {
+  const init = async (scope) =>
+    (
+      await (
+        await rpcWith(
+          request('initialize', {
+            protocolVersion: SUPPORTED_VERSIONS[0],
+            capabilities: {},
+            clientInfo: { name: 't', version: '1' },
+          }),
+          {
+            principal: {
+              type: 'workspace',
+              workspaceId: 'w1',
+              scope,
+              integrations: ALL,
+            },
+          },
+        )
+      ).json()
+    ).result.instructions;
+  const only = await init(['law.*']);
+  assert.match(only, /Korean law/);
+  assert.ok(!only.includes('connection'));
+  assert.match(await init(['law.*', 'dart.*']), /several keys .* "connection"/);
 });
 
 test('tools/call carries the execution id in _meta, and in the text of an error', async () => {

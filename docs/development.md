@@ -24,7 +24,7 @@ The one-time reformat is listed in `.git-blame-ignore-revs`. To skip it in `git 
 | Path | Package | Role |
 | --- | --- | --- |
 | `packages/core` | `@gorihq/core` | Portable request handler, the integration contract and catalog (`src/catalog.js`), OAuth styles, tool execution, custom MCP servers. Web APIs only. |
-| `packages/integrations` | `@gorihq/integrations` | The built-in integrations, one folder each (`kakao_search`, `dart`, `datagokr`, `nts`, `krx`, `gmail`, `youtube`, `instagram`, `kakao`, `naver`, `solapi`): an `index.js` with the integration object and, where there is one, the provider calls in `api.js`. Web APIs only. |
+| `packages/integrations` | `@gorihq/integrations` | The built-in integrations, one folder each (`kakao_search`, `dart`, `datagokr`, `nts`, `krx`, `law`, `gmail`, `youtube`, `instagram`, `kakao`, `naver`, `solapi`): an `index.js` with the integration object and, where there is one, the provider calls in `api.js`. Web APIs only. |
 | `packages/integration-kit` | `@gorihq/integration-kit` | The kit for writing an integration in its own package: core's contract checks (`defineIntegration`, `checkIntegration`, `CONTRACT`), and for tests a recording `fakeFetch` and `checkWebOnly`. See [Writing an integration](integrations.md). |
 | `packages/storage` | `@gorihq/storage` | Store contract, migrations, SQLite, PostgreSQL, and D1 adapters. |
 | `apps/server` | `@gorihq/server` | Node HTTP adapter used by Docker. Opens storage, adds `/ready`, handles signals. |
@@ -63,7 +63,7 @@ An integration is one object, exported by default from its own module. A deploym
 export default {
   id: 'acme',                              // lower-case letters, digits and _; not mcp
   contract: 1,                             // optional: the contract major it was written for (CONTRACT in catalog.js)
-  kind: 'platform_key',                    // oauth | platform_key | own_key_only
+  kind: 'platform_key',                    // oauth | platform_key | own_key_only | keyless
   name: { en: 'Acme', ko: '애크미' },
   description: { en: 'Read things from Acme.', ko: '애크미의 물건을 읽습니다.' },  // optional
   // hint: { en, ko }                      // optional: own_key_only, a note on the operator's integration page

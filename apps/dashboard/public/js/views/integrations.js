@@ -9,6 +9,8 @@ export function keyState(ctx, integration) {
     return badge(t('integrations.key.own_only'));
   if (integration.kind === 'custom_mcp')
     return badge(t('integrations.key.custom_mcp'));
+  if (integration.kind === 'keyless')
+    return badge(t('integrations.key.keyless'));
   if (
     integration.kind === 'oauth' &&
     integration.oauth_provider &&
@@ -41,7 +43,9 @@ export function keyState(ctx, integration) {
 // The list is grouped by what the platform holds: platform keys, OAuth apps, or nothing (each workspace brings its own key or servers).
 const GROUPS = ['platform_key', 'oauth', 'own'];
 const groupOf = (kind) =>
-  kind === 'own_key_only' || kind === 'custom_mcp' ? 'own' : kind;
+  kind === 'own_key_only' || kind === 'custom_mcp' || kind === 'keyless'
+    ? 'own'
+    : kind;
 
 export async function renderIntegrations(ctx, route) {
   const { t } = ctx.i18n;

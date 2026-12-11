@@ -99,6 +99,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'datagokr',
     'nts',
     'krx',
+    'law',
     'gmail',
     'youtube',
     'instagram',

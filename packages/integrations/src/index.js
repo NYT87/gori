@@ -5,6 +5,7 @@ import dart from './dart/index.js';
 import datagokr from './datagokr/index.js';
 import nts from './nts/index.js';
 import krx from './krx/index.js';
+import law from './law/index.js';
 import gmail from './gmail/index.js';
 import youtube from './youtube/index.js';
 import instagram from './instagram/index.js';
@@ -18,6 +19,7 @@ const all = [
   datagokr,
   nts,
   krx,
+  law,
   gmail,
   youtube,
   instagram,
@@ -34,6 +36,7 @@ export {
   datagokr,
   nts,
   krx,
+  law,
   gmail,
   youtube,
   instagram,

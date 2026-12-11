@@ -74,6 +74,7 @@ export async function renderWorkspaceIntegrations(
   // Connected: an allowed integration with an active account, a saved key or server, or the Gori key in use. The Connected filter shows these.
   function connected(entry) {
     if (!entry.allowed) return false;
+    if (entry.kind === 'keyless') return true;
     if (entry.kind === 'oauth')
       return active((connection) => connection.integration === entry.id) > 0;
     return entry.uses === 'platform' || saved(entry.id) > 0;

@@ -65,6 +65,7 @@ export async function renderWorkspaceIntegration(ctx, route) {
     );
   }
   const oauth = entry.kind === 'oauth';
+  const keyless = entry.kind === 'keyless';
   // An integration that borrows an OAuth provider uses the workspace's accounts and app of that provider.
   const via = entry.oauth_provider ?? provider;
   // The OAuth apps' scopes (the Gori app's and the workspace's own) limit the permissions a connection may ask for. Optional:
@@ -135,16 +136,18 @@ export async function renderWorkspaceIntegration(ctx, route) {
       await ctx.api.put(keyPath, { key_source: null });
     await ctx.rerender();
   };
-  const accounts = oauth
-    ? connectionsSection(
-        ctx,
-        workspace,
-        entry,
-        connections,
-        route.query.oauth,
-        { allowedBy, tools: catalog },
-      )
-    : await renderKeyConnections(ctx, workspace, provider, { onChange });
+  const accounts = keyless
+    ? { element: null }
+    : oauth
+      ? connectionsSection(
+          ctx,
+          workspace,
+          entry,
+          connections,
+          route.query.oauth,
+          { allowedBy, tools: catalog },
+        )
+      : await renderKeyConnections(ctx, workspace, provider, { onChange });
   const headError = h('p', { class: 'form-error', role: 'alert' });
   const usePlatform = async (button) => {
     button.disabled = true;
@@ -159,39 +162,43 @@ export async function renderWorkspaceIntegration(ctx, route) {
     }
     await ctx.rerender();
   };
-  const header = oauth
-    ? integrationHeader(
-        ctx,
-        provider,
-        entry.platform_available && canConnect(entry)
-          ? (button) => accounts.connect('platform', button)
-          : null,
-      )
-    : integrationHeader(
-        ctx,
-        provider,
-        entry.allowed && entry.platform_available && entry.uses !== 'platform'
-          ? usePlatform
-          : null,
-        {
-          label: t('integrations.use_platform'),
-          inUse: entry.uses === 'platform',
-        },
-      );
-  const ownRow = oauth
-    ? h(
-        'section',
-        { 'data-section': 'workspace-key' },
-        await renderOAuthApps(ctx, workspace, {
-          provider: via,
-          connect: canConnect(entry)
-            ? (button) => accounts.connect('own', button)
+  const header = keyless
+    ? integrationHeader(ctx, provider, null)
+    : oauth
+      ? integrationHeader(
+          ctx,
+          provider,
+          entry.platform_available && canConnect(entry)
+            ? (button) => accounts.connect('platform', button)
             : null,
-        }),
-      )
-    : ownKeyRow(ctx, provider, {
-        add: entry.allowed ? () => accounts.connect() : null,
-      });
+        )
+      : integrationHeader(
+          ctx,
+          provider,
+          entry.allowed && entry.platform_available && entry.uses !== 'platform'
+            ? usePlatform
+            : null,
+          {
+            label: t('integrations.use_platform'),
+            inUse: entry.uses === 'platform',
+          },
+        );
+  const ownRow = keyless
+    ? null
+    : oauth
+      ? h(
+          'section',
+          { 'data-section': 'workspace-key' },
+          await renderOAuthApps(ctx, workspace, {
+            provider: via,
+            connect: canConnect(entry)
+              ? (button) => accounts.connect('own', button)
+              : null,
+          }),
+        )
+      : ownKeyRow(ctx, provider, {
+          add: entry.allowed ? () => accounts.connect() : null,
+        });
 
   return h(
     'div',

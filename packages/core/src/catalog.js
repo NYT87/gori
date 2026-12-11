@@ -1,5 +1,5 @@
 // The integrations a deployment runs, built once into the catalog the rest of core reads. An integration is one object:
-//   { id, contract?, kind: 'oauth' | 'platform_key' | 'own_key_only', name: { en, ko }, description?, hint?, oauth (oauth only) | credentials (key kinds only), tools }
+//   { id, contract?, kind: 'oauth' | 'platform_key' | 'own_key_only' | 'keyless', name: { en, ko }, description?, hint?, oauth (oauth only) | credentials (key kinds only), tools }
 // - `contract` is the major version of this contract the integration was written for. CONTRACT below is the one this core
 //   supports; an integration declaring another is refused at startup. One that declares none is taken as written for CONTRACT.
 //   A breaking change to this contract raises CONTRACT and is a major version of @gorihq/core.
@@ -17,7 +17,8 @@
 //   title, summary, description, scope? (oauth only: a scope or an array of them), input (object schema, without `connection`),
 //   output (object schema), parse(input) -> validated input | null, run({ input, token | secrets, fetch }) -> { status, data | error, providerAttempts } }.
 //   Core adds the optional `connection` input, splits it off before `parse`, and hands `run` only the resolved connection's access
-//   token (oauth) or saved key's secrets (key kinds) and a fetch.
+//   token (oauth) or saved key's secrets (key kinds) and a fetch. A keyless integration (a public service that needs no key or
+//   account) takes neither `credentials` nor `oauth`; its tools get no `connection` input and `run` gets only `{ input, fetch }`.
 // useIntegrations takes the startup config (gori.config.js): { defaultAccess?: 'public' | 'private', mcp?: 'public' | 'private',
 // dynamicIntegrations?: boolean, integrations: [integration | { integration, access }] }, or a bare list of integrations (every one
 // public). `dynamicIntegrations` (default false) lets plugins open private integrations to a workspace (plugins.js). Access is 'public'
@@ -93,7 +94,7 @@ export function useIntegrations(config) {
 }
 
 const ID = /^[a-z][a-z0-9_]*$/;
-const KINDS = ['oauth', 'platform_key', 'own_key_only'];
+const KINDS = ['oauth', 'platform_key', 'own_key_only', 'keyless'];
 const ACCESS = ['public', 'private'];
 // The variations oauth/flow.js and oauth/targets.js handle besides standard OIDC.
 const STYLES = ['instagram', 'kakao', 'naver'];
@@ -389,6 +390,12 @@ function buildCatalog(config) {
           ...(oauth.hint ? { hint: oauth.hint } : {}),
         };
       }
+    } else if (kind === 'keyless') {
+      check(
+        oauth === undefined && credentials === undefined,
+        where,
+        'a keyless integration takes no oauth and no credentials',
+      );
     } else {
       check(oauth === undefined, where, 'a key integration takes no oauth');
       check(
@@ -474,10 +481,13 @@ function buildCatalog(config) {
               },
             }
           : {}),
-        inputSchema: {
-          ...input,
-          properties: { ...input.properties, connection: CONNECTION },
-        },
+        inputSchema:
+          kind === 'keyless'
+            ? input
+            : {
+                ...input,
+                properties: { ...input.properties, connection: CONNECTION },
+              },
         outputSchema: output,
       });
     }

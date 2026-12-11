@@ -101,6 +101,18 @@ const tools = [
       required: ['id'],
     },
   },
+  {
+    id: 'law.search_law_name',
+    provider: 'law',
+    title: 'Search laws by name',
+    summary: 'Search Korean laws by name, keyword or official abbreviation.',
+    description: '법령을 이름으로 검색한다.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string' } },
+      required: ['query'],
+    },
+  },
 ];
 const integrations = [
   {
@@ -156,6 +168,7 @@ const integrations = [
     uses: 'platform',
     platform_available: true,
   },
+  { id: 'law', kind: 'keyless', allowed: true, key_source: null, uses: null },
   {
     id: 'solapi',
     kind: 'own_key_only',
@@ -888,6 +901,36 @@ test('the agent card links a member to Agents, the operator to Keys, and stays c
     adminCard.querySelector('a').getAttribute('href'),
     '#/workspaces/w1?tab=keys',
   );
+});
+
+test('a keyless integration page shows its header and tools, with no keys, accounts or connect button', async () => {
+  const { app, document } = setup('member', {
+    hash: '#/workspaces/w1/integrations/law',
+  });
+  await app.start();
+  const header = await waitFor(
+    () => page(document)?.querySelector('[data-section=header]'),
+    'header',
+  );
+  assert.ok(header.textContent.includes('Korean law'));
+  assert.ok(
+    page(document)
+      .querySelector('[data-section=tools]')
+      .textContent.includes('Search laws by name'),
+  );
+  for (const section of [
+    'own-keys',
+    'key-connections',
+    'connections',
+    'workspace-key',
+  ])
+    assert.equal(
+      page(document).querySelector(`[data-section=${section}]`),
+      null,
+      section,
+    );
+  assert.equal(page(document).querySelector('[data-action=connect]'), null);
+  assert.equal(page(document).querySelector('[data-action=add-own-key]'), null);
 });
 
 test('the YouTube page lists its own connections, connects as youtube, and offers the Google app choice and own credentials', async () => {

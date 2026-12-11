@@ -39,6 +39,7 @@
     "./email": "./src/email/index.js",
     "./background": "./src/background.js",
     "./catalog": "./src/catalog.js",
+    "./mcp-client": "./src/custom-mcp.js",
     "./plugins": "./src/plugins.js",
     "./admin/input": "./src/admin/input.js",
     "./email/deliver": "./src/email/deliver.js",
