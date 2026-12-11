@@ -135,11 +135,19 @@ export const ARROW = icon('arrow-right');
 
 /** Full HTML document around a body. `root` is the relative path back to the site root ('', '../', or '/gori/'). */
 export function layout({ title, description, root, page, body, path }) {
+  const link = (href, label, current) =>
+    `<a class="ds-header__link" href="${href}"${current ? ' aria-current="page"' : ''}>${label}</a>`;
   const nav = [
-    `<a class="ds-header__link" href="${root}index.html"${page === 'docs' ? ' aria-current="page"' : ''}>Documentation</a>`,
-    `<a class="ds-header__link" href="${CLOUD_URL}">Gori Cloud</a>`,
+    link(`${root}index.html`, 'Home', page === 'home'),
+    link(`${root}docs.html`, 'Documentation', page === 'docs'),
+    link(
+      `${root}integrations/index.html`,
+      'Integrations',
+      page === 'integrations',
+    ),
+    link(CLOUD_URL, 'Gori Cloud', false),
   ].join('');
-  const fullTitle = `${title} · Gori docs`;
+  const fullTitle = `${title} · Gori`;
   return `<!doctype html>
 <html lang="en" data-accent="gori">
 <head>
@@ -160,7 +168,7 @@ export function layout({ title, description, root, page, body, path }) {
 <a class="ds-skip" href="#main">Skip to content</a>
 <header class="ds-header ds-header--sticky">
   <div class="ds-container ds-header__bar">
-    <a class="ds-brand" href="${root}index.html" aria-label="Gori documentation"><span class="ds-brand__mark" aria-hidden="true"><img src="${root}assets/favicon.svg" alt="" width="28" height="28"></span><span class="ds-brand__name">Gori docs</span></a>
+    <a class="ds-brand" href="${root}index.html" aria-label="Gori home"><span class="ds-brand__mark" aria-hidden="true"><img src="${root}assets/favicon.svg" alt="" width="28" height="28"></span><span class="ds-brand__name">Gori</span></a>
     <nav class="ds-header__nav" aria-label="Primary">${nav}</nav>
     <div class="ds-header__actions">
       <a class="ds-btn ds-btn--ghost ds-btn--icon-only ds-btn--md" href="${REPO}" aria-label="GitHub" title="GitHub">${icon('github')}</a>
@@ -185,20 +193,24 @@ ${body}
 `;
 }
 
+/** The docs sidebar: Overview, then every published doc. `current` is a doc file or 'overview'. */
+export function docsSidebar(docs, current) {
+  const item = (href, label, on) =>
+    `<a class="ds-nav__link" href="${href}"${on ? ' aria-current="page"' : ''}>${label}</a>`;
+  const links = docs
+    .map((d) => item(htmlName(d.file), escapeHtml(d.title), d.file === current))
+    .join('');
+  return `<nav class="docs-side ds-nav" aria-label="Documentation">${item('docs.html', 'Overview', current === 'overview')}${links}</nav>`;
+}
+
 /** Docs page: sidebar, article, and the "On this page" outline. */
 export function docPage({ file, markdown, docs }) {
   const { title, html, outline } = renderDoc(markdown, file);
-  const side = docs
-    .map(
-      (d) =>
-        `<a class="ds-nav__link" href="${htmlName(d.file)}"${d.file === file ? ' aria-current="page"' : ''}>${escapeHtml(d.title)}</a>`,
-    )
-    .join('');
   const toc = outline.length
     ? `<nav class="toc" aria-label="On this page"><div class="eyebrow">On this page</div>${outline.map((o) => `<a href="#${o.id}">${o.text}</a>`).join('')}</nav>`
     : '';
   const body = `<div class="docs ds-container">
-  <nav class="docs-side ds-nav" aria-label="Documentation"><a class="ds-nav__link" href="index.html">Overview</a>${side}</nav>
+  ${docsSidebar(docs, file)}
   <article class="ds-prose prose">
     ${html}
     <p class="edit"><a href="${REPO}/blob/main/docs/${file}">Edit this page on GitHub</a></p>
@@ -206,4 +218,42 @@ export function docPage({ file, markdown, docs }) {
   ${toc}
 </div>`;
   return { title, body };
+}
+
+/** Docs overview: the doc layout with a card per published doc. */
+export function overviewPage(docs) {
+  const cards = docs
+    .map(
+      (d) =>
+        `<a class="doc-card ds-card" href="${htmlName(d.file)}"><strong>${escapeHtml(d.title)}</strong><span>${escapeHtml(d.summary)}</span></a>`,
+    )
+    .join('\n');
+  const body = `<div class="docs ds-container">
+  ${docsSidebar(docs, 'overview')}
+  <article class="ds-prose prose overview">
+    <h1>Documentation</h1>
+    <p class="lede">Connecting agents, the API reference, configuration, operations, and the development guide.</p>
+    <div class="doc-cards">${cards}</div>
+    <h2 id="new-here">New here?</h2>
+    <p>Start with the quick start in the README, then connect your agent with the agent guide.</p>
+    <a class="more-link" href="${REPO}#local-development">Read the quick start on GitHub${ARROW}</a>
+  </article>
+</div>`;
+  return { title: 'Documentation', body };
+}
+
+/** Home page: the banner, what self-hosting means, and where to go next. */
+export function homePage() {
+  const body = `<section class="page-hero home-hero" aria-label="Gori">
+  <div class="ds-container">
+    <img src="assets/banner.png" width="1280" height="320" alt="Gori 고리: Korean services. Connected to your agents. AI 에이전트를 현실 세계와 잇는 고리.">
+    <p class="lede">Gori is self-hosted. Deploy it on your own Cloudflare account or with Docker, and your API keys, provider credentials and call records stay on infrastructure you control.</p>
+    <div class="ctas">
+      <a class="ds-btn ds-btn--primary ds-btn--lg" href="deployment.html">Deploy it yourself</a>
+      <a class="ds-btn ds-btn--secondary ds-btn--lg" href="integrations/index.html">Browse integrations</a>
+    </div>
+    <p class="cloud-note">Prefer a hosted version? <a href="${CLOUD_URL}">Gori Cloud</a> runs it for you.</p>
+  </div>
+</section>`;
+  return { title: 'Gori', body };
 }

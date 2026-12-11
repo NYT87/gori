@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from '../src/build.js';
 import {
+  CLOUD_URL,
   PUBLIC_DOCS,
   REPO,
+  homePage,
   layout,
+  overviewPage,
   renderDoc,
   rewriteDocLink,
 } from '../src/render.js';
@@ -100,6 +103,48 @@ test('renderDoc: tables scroll inside their own container', () => {
   assert.match(html, /<div class="ds-table-wrap"><table class="ds-table/);
 });
 
+test('layout: header links Home, Documentation, Integrations, Gori Cloud and marks the current page', () => {
+  const html = layout({
+    title: 't',
+    description: 'd',
+    root: '',
+    page: 'integrations',
+    body: '',
+    path: '',
+  });
+  const links = [
+    ...html.matchAll(/class="ds-header__link" href="([^"]+)"/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(links.slice(0, 4), [
+    'index.html',
+    'docs.html',
+    'integrations/index.html',
+    CLOUD_URL,
+  ]);
+  assert.match(html, /href="integrations\/index.html" aria-current="page"/);
+  assert.match(html, /<title>t · Gori<\/title>/);
+});
+
+test('homePage: banner hero, self-hosted copy, and a link to Gori Cloud', () => {
+  const { body } = homePage();
+  assert.match(body, /<img[^>]+src="assets\/banner.png"[^>]+alt="Gori 고리/);
+  assert.match(body, /self-hosted/i);
+  assert.match(body, /href="deployment.html"/);
+  assert.match(body, /href="integrations\/index.html"/);
+  assert.ok(body.includes(`href="${CLOUD_URL}"`));
+});
+
+test('overviewPage: doc layout with Overview current and a card per doc', () => {
+  const docs = PUBLIC_DOCS.map((d) => ({ ...d, title: d.file }));
+  const { body } = overviewPage(docs);
+  assert.match(body, /class="docs-side ds-nav"/);
+  assert.match(body, /href="docs.html" aria-current="page">Overview/);
+  assert.equal(
+    (body.match(/class="doc-card ds-card"/g) ?? []).length,
+    PUBLIC_DOCS.length,
+  );
+});
+
 async function htmlFiles(dir) {
   return (await readdir(dir)).filter((f) => f.endsWith('.html'));
 }
@@ -115,9 +160,11 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
     [
       ...FILES.map((f) => f.replace('.md', '.html')),
       '404.html',
+      'docs.html',
       'index.html',
     ].sort(),
   );
+  await readFile(join(out, 'assets/banner.png'));
   assert.ok(!pages.includes('brand-guidelines.html'));
 
   for (const page of pages) {
