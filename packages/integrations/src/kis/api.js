@@ -164,7 +164,8 @@ const TOOLS = {
 // Access tokens last about 24 hours, but KIS lets one key issue a new token only about once a minute (and notifies the owner of
 // each issue). Core's token cache (`tokens`, one per saved key, shared by every process and isolate) keeps the token and lets
 // one caller issue at a time. Without one (a call not made through a saved key) each call issues its own.
-async function issueToken(host, secrets, fetcher) {
+// `signal` is the token cache's: it ends the request when the cache gives up on this issue.
+async function issueToken(host, secrets, fetcher, signal) {
   let response;
   try {
     response = await fetcher(new URL('/oauth2/tokenP', host), {
@@ -176,7 +177,9 @@ async function issueToken(host, secrets, fetcher) {
         appsecret: secrets.appSecret,
       }),
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+        : AbortSignal.timeout(10000),
     });
     const body = await response.json().catch(() => null);
     // shortcut: EGW00133 is the issue-limit code as remembered from KIS's error list, not seen on a live key.
@@ -195,7 +198,8 @@ async function issueToken(host, secrets, fetcher) {
 }
 
 const tokenFor = async (host, secrets, fetcher, tokens) => {
-  const issue = () => issueToken(host, secrets, fetcher);
+  const issue = (options) =>
+    issueToken(host, secrets, fetcher, options?.signal);
   return tokens ? tokens.issue(issue) : (await issue()).token;
 };
 

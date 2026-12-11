@@ -346,6 +346,50 @@ for (const [name, open, options = {}] of adapters) {
   );
 
   test(
+    `${name}: rotation never writes back secrets that were replaced while it ran`,
+    options,
+    async (t) => {
+      const k1 = generateKey();
+      const k2 = generateKey();
+      const { store, peer, reopen } = await open(
+        await parseKeyRing(`k1:${k1}`),
+        t,
+      );
+      const w = await store.createWorkspace('Acme');
+      const credential = await store.addProviderCredentials(
+        w.id,
+        'kis',
+        'Main',
+        {
+          appKey: 'old',
+        },
+      );
+      const ring = await parseKeyRing(`k2:${k2},k1:${k1}`);
+      let replaced = false;
+      const rotating = await reopen({
+        ...ring,
+        // Another process replaces the secrets after rotation read them and before it writes.
+        async encrypt(plaintext, aad) {
+          if (!replaced) {
+            replaced = true;
+            await peer.updateProviderCredentials(w.id, credential.id, {
+              secrets: { appKey: 'new' },
+            });
+          }
+          return ring.encrypt(plaintext, aad);
+        },
+      });
+      assert.equal((await rotating.rotateCredentials()).rotated, 0);
+      assert.equal(replaced, true);
+      assert.deepEqual(await store.resolveCredentials(w.id, 'kis'), {
+        id: credential.id,
+        version: 1,
+        secrets: { appKey: 'new' },
+      });
+    },
+  );
+
+  test(
     `${name}: deleting the workspace removes its tokens, and key rotation re-encrypts them`,
     options,
     async (t) => {

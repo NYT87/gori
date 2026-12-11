@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { executeTool, tools } from '@gorihq/core/tools';
-import { parseKisInput } from '../src/kis/api.js';
+import { parseKisInput, runKis } from '../src/kis/api.js';
 import {
   scriptedFetcher,
   jsonResponse,
@@ -510,4 +510,59 @@ test('calls refused together renew the token once', async () => {
     [200, 200, 200],
   );
   assert.equal(issued, 2); // the first token and one replacement
+});
+
+const KEY = {
+  appKey: 'PSkey-abort',
+  appSecret: 'secret-value',
+  accountNumber: '12345678',
+  productCode: '01',
+  mode: 'real',
+};
+
+test('the token cache cancelling an issue aborts the token request', async () => {
+  const controller = new AbortController();
+  let seen;
+  const fetcher = (url, init) =>
+    new Promise((_, reject) => {
+      seen = init.signal;
+      init.signal.addEventListener('abort', () =>
+        reject(new DOMException('aborted', 'AbortError')),
+      );
+    });
+  const tokens = {
+    issue: (issue) => issue({ signal: controller.signal }),
+    drop: async () => false,
+  };
+  const running = runKis(
+    'kis.get_price',
+    { ticker: '005930' },
+    KEY,
+    fetcher,
+    tokens,
+  );
+  setTimeout(() => controller.abort(), 20);
+  assert.deepEqual(await running, {
+    status: 502,
+    error: 'provider_unavailable',
+    providerAttempts: 1,
+  });
+  assert.equal(seen.aborted, true);
+});
+
+test('a storage error from the token cache propagates instead of becoming a tool result', async () => {
+  const failure = Object.assign(new Error('connection refused'), {
+    code: '57P01',
+    detail: 'secret-detail',
+  });
+  const tokens = {
+    issue: async () => {
+      throw failure;
+    },
+    drop: async () => false,
+  };
+  await assert.rejects(
+    runKis('kis.get_price', { ticker: '005930' }, KEY, fetch, tokens),
+    (error) => error === failure,
+  );
 });

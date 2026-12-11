@@ -102,3 +102,21 @@ test('the handle reads, drops and re-issues, and a failed issue lets the next ca
   assert.equal(await cache.get(), null);
   assert.equal(await cache.issue(async () => ({ token: 't2', expires })), 't2');
 });
+
+test('a caller holding replaced or deleted secrets never issues a token', async (t) => {
+  const { store, ws, saved } = await setup(t);
+  const stale = tokenCache(store, ws.id, saved.id, 0);
+  const fail = async () => assert.fail('a stale caller must not issue');
+  await store.updateProviderCredentials(ws.id, saved.id, {
+    secrets: { ...KIS, appKey: 'PSkey2' },
+  });
+  await assert.rejects(() => stale.issue(fail), {
+    status: 502,
+    error: 'provider_unavailable',
+    providerAttempts: 0,
+  });
+  await store.deleteProviderCredentials(ws.id, saved.id);
+  await assert.rejects(() => stale.issue(fail), {
+    error: 'provider_unavailable',
+  });
+});

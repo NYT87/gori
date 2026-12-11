@@ -95,3 +95,51 @@ test('waiters read the token the one issuer stored', async () => {
   assert.deepEqual(tokens, ['t', 't', 't']);
   assert.equal(issued, 1);
 });
+
+test('a waiter that claims just before the deadline does not get a full issue on top of it', async () => {
+  const store = fakeStore();
+  store.row.lease = 'other';
+  store.row.leaseEnds = Date.now() + 90;
+  const started = Date.now();
+  let aborted = false;
+  await assert.rejects(
+    handle(store, {
+      ...FAST,
+      issueMs: 1000,
+      totalMs: 120,
+      releaseMs: 20,
+    }).issue(
+      ({ signal }) =>
+        new Promise((_resolve) =>
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          }),
+        ),
+    ),
+    { error: 'provider_unavailable' },
+  );
+  assert.equal(aborted, true);
+  assert.ok(Date.now() - started < 200, `took ${Date.now() - started} ms`);
+});
+
+test('a storage call that never answers cannot hold the call past its deadline', async () => {
+  const store = fakeStore();
+  store.claimProviderTokenIssue = () => new Promise(() => {});
+  const started = Date.now();
+  await assert.rejects(
+    handle(store, { ...FAST, totalMs: 80 }).issue(async () => assert.fail()),
+    { error: 'provider_unavailable' },
+  );
+  assert.ok(Date.now() - started < 200);
+  // A release that hangs after a failed issue is not waited for either.
+  const hung = fakeStore();
+  hung.releaseProviderTokenIssue = () => new Promise(() => {});
+  const begun = Date.now();
+  await assert.rejects(
+    handle(hung, { ...FAST, releaseMs: 30 }).issue(async () => {
+      throw { status: 502, error: 'provider_error' };
+    }),
+    { error: 'provider_error' },
+  );
+  assert.ok(Date.now() - begun < 200);
+});

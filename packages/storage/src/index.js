@@ -951,8 +951,17 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           aad: (row) => aadOf(row.workspace_id, row.provider),
           update: (row, sealed) =>
             adapter.run(
-              'UPDATE provider_credentials SET key_id = ?, ciphertext = ?, updated_at = ? WHERE id = ? AND key_id = ?',
-              [sealed.keyId, sealed.ciphertext, now(), row.id, row.key_id],
+              // The ciphertext read must still be the stored one: secrets replaced meanwhile (and their version bumped) are never
+              // overwritten with the old ones.
+              'UPDATE provider_credentials SET key_id = ?, ciphertext = ?, updated_at = ? WHERE id = ? AND key_id = ? AND ciphertext = ?',
+              [
+                sealed.keyId,
+                sealed.ciphertext,
+                now(),
+                row.id,
+                row.key_id,
+                row.sealed,
+              ],
             ),
         },
         {
