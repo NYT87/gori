@@ -20,6 +20,7 @@ export async function renderIntegration(ctx, route) {
   const base = `integrations/${encodeURIComponent(id)}`;
   const integration = await ctx.api.get(base, { signal: ctx.signal });
   const name = providerName(ctx, id);
+  const guide = guideLink(ctx, id);
   ctx.setTitle(name);
 
   let keySection;
@@ -235,7 +236,7 @@ export async function renderIntegration(ctx, route) {
   return h(
     'div',
     { class: 'card-stack' },
-    guideLink(ctx, id) ? h('p', {}, guideLink(ctx, id)) : null,
+    guide ? h('p', {}, guide) : null,
     keySection,
     h(
       'section',

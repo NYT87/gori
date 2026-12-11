@@ -1286,3 +1286,20 @@ test('a built-in integration links to its setup guide in a new tab, in both mode
   }
   assert.ok(ko['integrations.guide'] && ko['integrations.guide.label']);
 });
+
+test('a plugin integration (not built in) has no setup guide link', async () => {
+  const { integrations, oauth_providers } = info();
+  const { built_in: _builtIn, ...plugin } = integrations.gmail;
+  const { app, document } = setup('admin', {
+    config: () => ({
+      integrations: { ...integrations, gmail: plugin },
+      oauth_providers,
+    }),
+  });
+  await app.start();
+  await waitFor(
+    () => page(document)?.querySelector('[data-section=header]'),
+    'header',
+  );
+  assert.equal(document.querySelector('[data-action=setup-guide]'), null);
+});
