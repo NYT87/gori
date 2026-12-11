@@ -1,0 +1,11 @@
+[
+  {
+    "name": "@gorihq/integrations",
+    "description": {
+      "en": "Gori's built-in integrations for Korean and global services.",
+      "ko": "Gori에 기본으로 들어 있는 국내외 서비스 연동."
+    },
+    "repository": "https://github.com/NYT87/gori",
+    "verified": "1.2.0"
+  }
+]

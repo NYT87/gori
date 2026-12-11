@@ -120,6 +120,10 @@ Node reads the file at startup, the Docker image reads `/app/gori.config.js` (mo
 Worker, so redeploy after a change. See [Configuration](configuration.md#startup-config-goriconfigjs) for `access` and
 `defaultAccess`.
 
+Packages with the `gori-integration` keyword are listed on the website's community page. The list is `apps/docs-site/community.json`,
+checked in so the site build makes no network call; a maintainer refreshes it with `npm run refresh-community -w @gorihq/docs-site`
+(it keeps the `verified` mark and Korean description, which only reviewers set). A reviewer sets `verified` to the version Gori reviewed, and the page shows that version.
+
 ## Trust model
 
 Integration code runs inside Gori. It sees the tokens, inputs and results of every call it handles, and JavaScript cannot be

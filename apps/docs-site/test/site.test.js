@@ -4,12 +4,14 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from '../src/build.js';
+import { mergeCommunity } from '../src/refresh-community.js';
 import integrations from '@gorihq/integrations';
 import {
   CLOUD_URL,
   KIND_LABELS,
   PUBLIC_DOCS,
   REPO,
+  communityPage,
   homePage,
   integrationPage,
   integrationsPage,
@@ -107,7 +109,7 @@ test('renderDoc: tables scroll inside their own container', () => {
   assert.match(html, /<div class="ds-table-wrap"><table class="ds-table/);
 });
 
-test('layout: header links Home, Documentation, Integrations, Gori Cloud and marks the current page', () => {
+test('layout: header links Home, Documentation, Integrations, Community, Gori Cloud and marks the current page', () => {
   const html = layout({
     title: 't',
     description: 'd',
@@ -119,10 +121,11 @@ test('layout: header links Home, Documentation, Integrations, Gori Cloud and mar
   const links = [
     ...html.matchAll(/class="ds-header__link" href="([^"]+)"/g),
   ].map((m) => m[1]);
-  assert.deepEqual(links.slice(0, 4), [
+  assert.deepEqual(links.slice(0, 5), [
     'index.html',
     'docs.html',
     'integrations/index.html',
+    'community.html',
     CLOUD_URL,
   ]);
   assert.match(html, /href="integrations\/index.html" aria-current="page"/);
@@ -274,6 +277,7 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
     [
       ...FILES.map((f) => f.replace('.md', '.html')),
       '404.html',
+      'community.html',
       'docs.html',
       'index.html',
       'integrations/index.html',
@@ -481,4 +485,89 @@ test('integrationPage: a guide heading never takes the page ids', () => {
   const ids = [...body.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length);
   assert.match(body, /<h3 id="tools-1">/);
+});
+
+const pkg = (name, extra = {}) => ({
+  name,
+  description: { en: `${name} en`, ko: `${name} ko` },
+  verified: false,
+  ...extra,
+});
+
+test('communityPage: verified first, then @gorihq scope, then name', () => {
+  const { body } = communityPage([
+    pkg('zeta'),
+    pkg('alpha'),
+    pkg('@gorihq/other'),
+    pkg('b-verified', { verified: '2.0.0' }),
+    pkg('@gorihq/integrations', { verified: '1.2.0' }),
+  ]);
+  const names = [...body.matchAll(/package\/([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(names, [
+    '@gorihq/integrations',
+    'b-verified',
+    '@gorihq/other',
+    'alpha',
+    'zeta',
+  ]);
+  assert.equal(body.match(/ds-badge--accent">Verified/g).length, 2);
+  assert.match(body, /Verified 2\.0\.0 /);
+  assert.match(communityPage([]).body, /No packages yet/);
+  assert.match(body, /<span class="ko" lang="ko">alpha ko<\/span>/);
+});
+
+test('communityPage: escapes input, drops non-https repositories, has no install button', () => {
+  const { body } = communityPage([
+    pkg('<img src=x>', {
+      description: { en: '<script>alert(1)</script>', ko: '"><b>' },
+      repository: 'javascript:alert(1)',
+    }),
+    pkg('ok', { repository: 'https://example.com/r"x' }),
+  ]);
+  assert.doesNotMatch(body, /<img src=x>|<script>|<b>|javascript:/);
+  assert.match(body, /&lt;script&gt;/);
+  assert.match(body, /href="https:\/\/example.com\/r&quot;x"/);
+  assert.doesNotMatch(body, /install<\/(button|a)>|<button/i);
+});
+
+const found = (name, description = 'd', repository) => ({
+  package: { name, description, links: repository ? { repository } : {} },
+});
+
+test('mergeCommunity: keeps verified and ko, refreshes en, adds new as unverified, drops removed', () => {
+  const current = [
+    pkg('keep', { verified: '1.0.0', repository: 'https://old.example/r' }),
+    pkg('gone', { verified: '1.0.0' }),
+  ];
+  const merged = mergeCommunity(
+    {
+      objects: [
+        found('keep', 'new en', 'https://github.com/a/keep'),
+        found('fresh', 'fresh en', 'http://insecure.example'),
+      ],
+    },
+    current,
+  );
+  assert.deepEqual(merged, [
+    {
+      name: 'fresh',
+      description: { en: 'fresh en', ko: '' },
+      verified: false,
+    },
+    {
+      name: 'keep',
+      description: { en: 'new en', ko: 'keep ko' },
+      verified: '1.0.0',
+      repository: 'https://github.com/a/keep',
+    },
+  ]);
+});
+
+test('mergeCommunity: rejects a malformed registry response', () => {
+  assert.throws(() => mergeCommunity({}, []), /objects/);
+  assert.throws(() => mergeCommunity({ objects: [{}] }, []), /name/);
+  assert.throws(
+    () => mergeCommunity({ total: 2, objects: [found('a')] }, []),
+    /1 of 2/,
+  );
 });

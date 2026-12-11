@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import integrations from '@gorihq/integrations';
 import {
   PUBLIC_DOCS,
+  communityPage,
   docPage,
   homePage,
   htmlName,
@@ -128,6 +129,23 @@ export async function build(outDir = join(siteRoot, '_site')) {
       page: 'integrations',
       body: list.body,
       path: 'integrations/',
+    }),
+  );
+
+  // Checked in and refreshed by hand (npm run refresh-community), so the build makes no network call.
+  const community = communityPage(
+    JSON.parse(await readFile(join(siteRoot, 'community.json'), 'utf8')),
+  );
+  await write(
+    'community.html',
+    layout({
+      title: community.title,
+      description:
+        'npm packages with the gori-integration keyword, with a mark for the ones Gori reviewed.',
+      root: '',
+      page: 'community',
+      body: community.body,
+      path: 'community.html',
     }),
   );
 
