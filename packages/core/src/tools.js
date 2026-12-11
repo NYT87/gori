@@ -68,11 +68,11 @@ async function secretsFor(credentials, provider, name) {
       },
     };
   return found?.secrets
-    ? { value: found.secrets }
+    ? { value: found.secrets, id: found.id }
     : { failure: { ...credentials.missing, providerAttempts: 0 } };
 }
 
-// `credentials` is { get(provider, name) -> { secrets } | { error, connections? } | null, missing: { status, error } } (see principal.js).
+// `credentials` is { get(provider, name) -> { secrets, id? } | { error, connections? } | null, tokens?(id) -> token cache, missing: { status, error } } (see principal.js).
 // `input.connection`, when given, names which of the workspace's key connections to use; it is not sent to the provider.
 // The result carries `providerAttempts` (0 or 1) for usage recording; callers must not return it to clients.
 export async function executeTool(id, input, credentials, fetcher = fetch) {
@@ -113,6 +113,11 @@ export async function executeTool(id, input, credentials, fetcher = fetch) {
   const found = await secretsFor(credentials, tool.provider, name);
   return (
     found.failure ??
-    run({ input: params, secrets: found.value, fetch: fetcher })
+    run({
+      input: params,
+      secrets: found.value,
+      fetch: fetcher,
+      tokens: credentials.tokens?.(found.id),
+    })
   );
 }

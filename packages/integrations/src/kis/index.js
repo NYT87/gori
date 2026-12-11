@@ -31,8 +31,8 @@ const tool = (
   input: object(properties, required),
   output: output(result),
   parse: (value) => parseKisInput(`kis.${id}`, value),
-  run: ({ input, secrets, fetch }) =>
-    runKis(`kis.${id}`, input, secrets, fetch),
+  run: ({ input, secrets, fetch, tokens }) =>
+    runKis(`kis.${id}`, input, secrets, fetch, tokens),
 });
 
 export default {

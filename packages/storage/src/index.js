@@ -94,6 +94,8 @@ function filterOf(timeColumn, { id, workspaceId, since, until, cursor }) {
 const providerAad = (provider) => `gori:oauth_providers:v1:${provider}`;
 const connectionAad = (workspaceId, id) =>
   `gori:oauth_connections:v1:${workspaceId}:${id}`;
+const providerTokenAad = (workspaceId, credentialId) =>
+  `gori:provider_tokens:v1:${workspaceId}:${credentialId}`;
 const stateAad = (stateHash) => `gori:oauth_states:v1:${stateHash}`;
 const workspaceOAuthAppAad = (workspaceId, provider) =>
   `gori:workspace_oauth_apps:v1:${workspaceId}:${provider}`;
@@ -597,6 +599,12 @@ export function createStore(adapter, { keyRing, extend } = {}) {
           : []),
       ];
       try {
+        // A replaced key invalidates the token issued for the old one.
+        if (sealed)
+          await adapter.run(
+            'DELETE FROM provider_tokens WHERE credential_id = ? AND workspace_id = ?',
+            [credentialId, workspaceId],
+          );
         await adapter.run(
           `UPDATE provider_credentials SET ${set.map(([column]) => `${column} = ?`).join(', ')} WHERE workspace_id = ? AND id = ?`,
           [...set.map(([, value]) => value), workspaceId, credentialId],
@@ -645,6 +653,104 @@ export function createStore(adapter, { keyRing, extend } = {}) {
         [workspaceId, credentialId],
       );
       return { provider: row.provider, label: row.label };
+    },
+    // The provider token cache (#81): one encrypted token per saved key, never returned by any listing. A token is valid until
+    // expires_at (ISO). Issuing is one caller at a time: claimProviderTokenIssue hands out a lease, and everyone else waits.
+    async getProviderToken(workspaceId, credentialId) {
+      const row = await adapter.first(
+        'SELECT key_id, ciphertext, expires_at FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND ciphertext IS NOT NULL AND expires_at > ?',
+        [credentialId, workspaceId, now()],
+      );
+      if (!row) return null;
+      try {
+        return await ring().decrypt(
+          { keyId: row.key_id, ciphertext: row.ciphertext },
+          providerTokenAad(workspaceId, credentialId),
+        );
+      } catch (error) {
+        // A token sealed with a key no longer in the ring is as good as expired: the next caller issues a new one.
+        if (error?.name !== 'CredentialUnavailableError') throw error;
+        return null;
+      }
+    },
+    // { token } when a valid one exists, { lease } when the caller may issue one (for `leaseMs`), { wait: true } when another caller is
+    // issuing, { gone: true } when the saved key no longer exists.
+    async claimProviderTokenIssue(workspaceId, credentialId, leaseMs) {
+      const token = await store.getProviderToken(workspaceId, credentialId);
+      if (token) return { token };
+      await adapter.run(
+        'INSERT INTO provider_tokens (credential_id, workspace_id, updated_at) SELECT id, workspace_id, ? FROM provider_credentials WHERE id = ? AND workspace_id = ? ON CONFLICT (credential_id) DO NOTHING',
+        [now(), credentialId, workspaceId],
+      );
+      const lease = id();
+      const stamp = now();
+      // Only one caller's UPDATE matches while a lease is live and no valid token is held.
+      const won = await adapter.run(
+        'UPDATE provider_tokens SET issuing_id = ?, issuing_until = ?, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND (issuing_until IS NULL OR issuing_until <= ?) AND (expires_at IS NULL OR expires_at <= ?)',
+        [lease, later(leaseMs), stamp, credentialId, workspaceId, stamp, stamp],
+      );
+      if (changed(won) > 0) return { lease };
+      const row = await adapter.first(
+        'SELECT 1 FROM provider_tokens WHERE credential_id = ? AND workspace_id = ?',
+        [credentialId, workspaceId],
+      );
+      return row ? { wait: true } : { gone: true };
+    },
+    // Stores the issued token under the caller's lease and ends it; false when the lease was lost or the key replaced meanwhile.
+    async saveProviderToken(
+      workspaceId,
+      credentialId,
+      lease,
+      token,
+      expiresAt,
+    ) {
+      const sealed = await ring().encrypt(
+        token,
+        providerTokenAad(workspaceId, credentialId),
+      );
+      return (
+        changed(
+          await adapter.run(
+            'UPDATE provider_tokens SET key_id = ?, ciphertext = ?, expires_at = ?, issuing_id = NULL, issuing_until = NULL, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND issuing_id = ?',
+            [
+              sealed.keyId,
+              sealed.ciphertext,
+              new Date(expiresAt).toISOString(),
+              now(),
+              credentialId,
+              workspaceId,
+              lease,
+            ],
+          ),
+        ) > 0
+      );
+    },
+    // Ends a lease whose issue failed, so a waiting caller may try.
+    async releaseProviderTokenIssue(workspaceId, credentialId, lease) {
+      await adapter.run(
+        'UPDATE provider_tokens SET issuing_id = NULL, issuing_until = NULL WHERE credential_id = ? AND workspace_id = ? AND issuing_id = ?',
+        [credentialId, workspaceId, lease],
+      );
+    },
+    // The provider refused `token`: forget it, unless a newer one has replaced it already.
+    async dropProviderToken(workspaceId, credentialId, token) {
+      const row = await adapter.first(
+        'SELECT ciphertext FROM provider_tokens WHERE credential_id = ? AND workspace_id = ? AND ciphertext IS NOT NULL',
+        [credentialId, workspaceId],
+      );
+      if (
+        !row ||
+        (await store.getProviderToken(workspaceId, credentialId)) !== token
+      )
+        return false;
+      return (
+        changed(
+          await adapter.run(
+            'UPDATE provider_tokens SET key_id = NULL, ciphertext = NULL, expires_at = NULL, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND ciphertext = ?',
+            [now(), credentialId, workspaceId, row.ciphertext],
+          ),
+        ) > 0
+      );
     },
     async listProviderCredentials(workspaceId) {
       return adapter.all(
@@ -740,6 +846,7 @@ export function createStore(adapter, { keyRing, extend } = {}) {
       if (!picked || picked.error) return picked;
       if (picked.id !== 'platform')
         return {
+          id: picked.id,
           secrets: await store.getProviderCredentials(workspaceId, picked.id),
         };
       const secrets = await store.getPlatformCredentials(provider);
@@ -903,6 +1010,23 @@ export function createStore(adapter, { keyRing, extend } = {}) {
                 sealed.keyId,
                 sealed.ciphertext,
                 row.workspace_id,
+                row.key_id,
+                row.sealed,
+              ],
+            ),
+        },
+        {
+          kind: 'provider_token',
+          select:
+            'SELECT credential_id, workspace_id, key_id, ciphertext AS sealed FROM provider_tokens WHERE ciphertext IS NOT NULL AND key_id <> ? ORDER BY credential_id',
+          aad: (row) => providerTokenAad(row.workspace_id, row.credential_id),
+          update: (row, sealed) =>
+            adapter.run(
+              'UPDATE provider_tokens SET key_id = ?, ciphertext = ? WHERE credential_id = ? AND key_id = ? AND ciphertext = ?',
+              [
+                sealed.keyId,
+                sealed.ciphertext,
+                row.credential_id,
                 row.key_id,
                 row.sealed,
               ],

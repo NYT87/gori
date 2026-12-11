@@ -10,9 +10,35 @@ import {
 
 const REAL = 'https://openapi.koreainvestment.com:9443';
 const PAPER = 'https://openapivts.koreainvestment.com:29443';
-// The token cache is per process, keyed by app key: every test uses its own key so none sees another's token.
+// A stand-in for core's token cache (one token, one issuer at a time), fresh for each test's key.
+const memoryTokens = () => {
+  let current = null;
+  let pending = null;
+  const handle = {
+    get: async () => current?.token ?? null,
+    drop: async (refused) => {
+      if (current?.token === refused) current = null;
+    },
+    async issue(issue) {
+      if (current && current.expires > Date.now()) return current.token;
+      if (pending) {
+        await pending.catch(() => {});
+        return handle.issue(issue);
+      }
+      pending = issue();
+      try {
+        current = await pending;
+        return current.token;
+      } finally {
+        pending = null;
+      }
+    },
+  };
+  return handle;
+};
 let n = 0;
 const keyed = (mode = 'real') => {
+  const tokens = memoryTokens();
   const secrets = {
     appKey: `PSkey${++n}`,
     appSecret: 'secret-value',
@@ -23,7 +49,8 @@ const keyed = (mode = 'real') => {
   return {
     secrets,
     store: {
-      get: async () => ({ secrets }),
+      get: async () => ({ secrets, id: 'key-1' }),
+      tokens: () => tokens,
       missing: { status: 503, error: 'provider_not_configured' },
     },
   };
@@ -483,26 +510,4 @@ test('calls refused together renew the token once', async () => {
     [200, 200, 200],
   );
   assert.equal(issued, 2); // the first token and one replacement
-});
-
-test('the key past the cap evicts one entry, not everyone', async () => {
-  let issued = 0;
-  const fetcher = kis(
-    () => ok({ output: {} }),
-    () => token(`tok-${++issued}`),
-  );
-  const first = keyed();
-  const read = (store) =>
-    run('kis.get_price', { ticker: '005930' }, store, fetcher);
-  await read(first.store);
-  for (let i = 0; i < 10000; i++) await read(keyed().store);
-  assert.equal(issued, 10001);
-  // The newest entries survive: the newest key still has its token.
-  const last = keyed();
-  await read(last.store);
-  await read(last.store);
-  assert.equal(issued, 10002);
-  // Only the oldest (the first key) was evicted to make room.
-  await read(first.store);
-  assert.equal(issued, 10003);
 });

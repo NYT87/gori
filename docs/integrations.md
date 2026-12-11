@@ -13,9 +13,9 @@ Built-in integrations live in `packages/integrations`. Anyone can publish anothe
 - **Stable errors.** Map provider failures to stable snake_case codes (`provider_error`, `provider_unavailable`, `not_found`, ...)
   and never forward a provider's response body to clients.
 - **No tables.** An integration has no tables or migrations of its own. Credentials are stored only through core's connections
-  and saved keys.
+  and saved keys; a token exchanged for a saved key is kept in core's [token cache](#a-key-exchanged-for-a-short-lived-token).
 - **Narrow handles.** `run` receives only the validated input, a `fetch`, and its own connection's token (OAuth) or saved key's
-  secrets (key kinds). Never the store, the environment or other connections. Never store or cache a provider's response.
+  secrets and token cache (key kinds). Never the store, the environment or other connections. Never store or cache a provider's response.
 
 ## Kinds
 
@@ -29,6 +29,27 @@ Built-in integrations live in `packages/integrations`. Anyone can publish anothe
   `gori.config.js` like any other integration, and its calls count toward the per-minute rate limit and the monthly quota. A
   keyless integration that fronts a remote MCP server can call it with `callRemoteTool` from `@gorihq/core/mcp-client` (the client
   custom MCP servers use) and ship a static snapshot of the server's tools, so the catalog never depends on the network.
+
+## A key exchanged for a short-lived token
+
+Some `own_key_only` and `platform_key` providers trade the saved key for an access token that lasts hours and must be reused, not issued per call (KIS: a token lasts about a day, one key may issue about one a minute, and each issue notifies the owner). Module memory is not enough: every Worker isolate and every Node process would issue its own. For a call made with a saved key, `run` gets `tokens`, a handle to one encrypted token per saved key, shared by every process and isolate:
+
+```js
+async run({ input, secrets, fetch, tokens }) {
+  const issue = async () => {
+    // Call the provider's token endpoint; return { token, expires } (expires in epoch milliseconds, minus a safety margin).
+    return { token: body.access_token, expires: Date.now() + body.expires_in * 1000 - 60000 };
+  };
+  const token = tokens ? await tokens.issue(issue) : (await issue()).token;
+  // ... call the provider with `token`; if it refuses the token, `await tokens?.drop(token)` and retry once.
+}
+```
+
+- `tokens.issue(issue)` returns the cached token, or calls `issue` and caches what it returns. Only one caller issues at a time (a 30 second lease in the store); concurrent callers, in this process or another, wait and read that caller's token instead of issuing their own. If `issue` throws, the error reaches its caller only and the next waiter tries.
+- `tokens.get()` reads the cached token (or `null`); `tokens.drop(token)` forgets a token the provider refused, unless a newer one is already stored, so several calls refused together cause one new issue.
+- The token is encrypted with the `GORI_ENCRYPTION_KEYS` key ring like the saved key, and is never logged or returned to clients. It is dropped when the saved key is replaced (its secrets edited) or deleted; renaming keeps it.
+- `tokens` is `undefined` when there is no saved key to hang a token on (the operator's or a platform key), so fall back to issuing per call.
+- Use it only for a key-for-token exchange. OAuth integrations already keep their tokens on the connection, and a provider response must still never be cached.
 
 ## A provider whose URLs depend on one value
 

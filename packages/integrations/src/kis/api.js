@@ -162,13 +162,8 @@ const TOOLS = {
 };
 
 // Access tokens last about 24 hours, but KIS lets one key issue a new token only about once a minute (and notifies the owner of
-// each issue). An integration has no storage, so tokens are kept in this module's memory, one per app key, and a call that
-// finds none shares the request already in flight. shortcut: per process (per isolate on Workers, which may be recycled), so
-// several processes can still hit KIS's issue limit (a 429 provider_rate_limited, retried later); move to a core-provided
-// encrypted token cache if that bites.
-const tokens = new Map(); // cacheKey -> Promise<{ token, expires }>
-const MAX_TOKENS = 10000; // an entry is a few hundred bytes
-
+// each issue). Core's token cache (`tokens`, one per saved key, shared by every process and isolate) keeps the token and lets
+// one caller issue at a time. Without one (a call not made through a saved key) each call issues its own.
 async function issueToken(host, secrets, fetcher) {
   let response;
   try {
@@ -199,47 +194,19 @@ async function issueToken(host, secrets, fetcher) {
   }
 }
 
-// The cache key is a SHA-256 of the unambiguously encoded triple, so no raw secret is a Map key and ("a|b", "c") never meets
-// ("a", "b|c").
-async function cacheKey(host, secrets) {
-  const bytes = new TextEncoder().encode(
-    JSON.stringify([host, secrets.appKey, secrets.appSecret]),
-  );
-  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-// `refused` is the token KIS just refused, if any: an entry holding another token is already its replacement and is reused,
-// so of several calls refused together only the first issues a new token.
-async function tokenFor(host, secrets, fetcher, refused) {
-  const key = await cacheKey(host, secrets);
-  for (;;) {
-    const entry = tokens.get(key);
-    if (entry) {
-      const value = await entry; // a failed issue rejects every call waiting on it
-      if (value.expires > Date.now() && value.token !== refused)
-        return value.token;
-      if (tokens.get(key) !== entry) continue; // replaced while waiting
-    }
-    // Over the cap, drop the oldest entry only.
-    if (!entry && tokens.size >= MAX_TOKENS)
-      tokens.delete(tokens.keys().next().value);
-    const pending = issueToken(host, secrets, fetcher);
-    tokens.set(key, pending);
-    pending.catch(() => tokens.get(key) === pending && tokens.delete(key));
-    return (await pending).token;
-  }
-}
+const tokenFor = async (host, secrets, fetcher, tokens) => {
+  const issue = () => issueToken(host, secrets, fetcher);
+  return tokens ? tokens.issue(issue) : (await issue()).token;
+};
 
 // KIS reports a refused or expired token by msg_cd (EGW00121 invalid, EGW00123 expired), and its per-second limit as EGW00201.
 // shortcut: these codes come from KIS's samples and error list, not a live key; the HTTP status is not relied on.
 const TOKEN_REFUSED = ['EGW00121', 'EGW00123'];
 
-async function call(tool, input, secrets, host, fetcher, refused) {
+async function call(tool, input, secrets, host, fetcher, tokens, retried) {
   let token;
   try {
-    token = await tokenFor(host, secrets, fetcher, refused);
+    token = await tokenFor(host, secrets, fetcher, tokens);
   } catch (error) {
     return error;
   }
@@ -264,8 +231,11 @@ async function call(tool, input, secrets, host, fetcher, refused) {
       signal: AbortSignal.timeout(10000),
     });
     const body = await response.json().catch(() => null);
-    if (refused === undefined && TOKEN_REFUSED.includes(body?.msg_cd))
-      return call(tool, input, secrets, host, fetcher, token);
+    if (!retried && TOKEN_REFUSED.includes(body?.msg_cd)) {
+      // Forget the refused token (a newer one another caller stored stays) and retry once with a fresh one.
+      await tokens?.drop(token);
+      return call(tool, input, secrets, host, fetcher, tokens, true);
+    }
     if (response.status === 429 || body?.msg_cd === 'EGW00201')
       return fail(429, 'provider_rate_limited');
     if (!response.ok || !isObject(body) || body.rt_cd !== '0')
@@ -277,7 +247,7 @@ async function call(tool, input, secrets, host, fetcher, refused) {
 }
 
 // `input` comes from parseKisInput. A key whose account fields or mode are malformed is as good as not configured.
-export function runKis(toolId, input, secrets, fetcher = fetch) {
+export function runKis(toolId, input, secrets, fetcher = fetch, tokens) {
   const { appKey, appSecret, accountNumber, productCode, mode } = secrets;
   if (
     !appKey ||
@@ -287,5 +257,5 @@ export function runKis(toolId, input, secrets, fetcher = fetch) {
     !Object.hasOwn(HOSTS, mode)
   )
     return fail(503, 'provider_not_configured');
-  return call(TOOLS[toolId], input, secrets, HOSTS[mode], fetcher, undefined);
+  return call(TOOLS[toolId], input, secrets, HOSTS[mode], fetcher, tokens);
 }
