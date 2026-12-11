@@ -17,6 +17,8 @@ test('the providers come from the catalog and the default is 60', () => {
     'datagokr',
     'ecos',
     'gmail',
+    'google_calendar',
+    'google_drive',
     'instagram',
     'kakao',
     'kakao_search',
@@ -48,6 +50,8 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     nts: 60,
     solapi: 60,
     youtube: 60,
+    google_calendar: 60,
+    google_drive: 60,
   });
   assert.deepEqual(parseRateLimits(''), {
     cafe24: 60,
@@ -65,6 +69,8 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     nts: 60,
     solapi: 60,
     youtube: 60,
+    google_calendar: 60,
+    google_drive: 60,
   });
   assert.deepEqual(parseRateLimits('dart:30,gmail:0'), {
     cafe24: 60,
@@ -82,6 +88,8 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     nts: 60,
     solapi: 60,
     youtube: 60,
+    google_calendar: 60,
+    google_drive: 60,
   });
   // `google` was Gmail's name before migration 0022: an existing GORI_RATE_LIMITS keeps starting and means Gmail.
   assert.equal(parseRateLimits('google:5').gmail, 5);
@@ -114,6 +122,8 @@ test('parseRateLimits tolerates spaces and rejects unknown names', () => {
     nts: 60,
     solapi: 60,
     youtube: 60,
+    google_calendar: 60,
+    google_drive: 60,
   });
   for (const bad of [
     'Naver:30',
@@ -152,7 +162,7 @@ test('checkRateLimitConfig names the variable, never the value', () => {
     () => checkRateLimitConfig({ GORI_RATE_LIMITS: 'secretish:9' }),
     (error) =>
       error.message ===
-        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: cafe24, dart, datagokr, ecos, gmail, instagram, kakao, kakao_search, kis, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
+        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: cafe24, dart, datagokr, ecos, gmail, google_calendar, google_drive, instagram, kakao, kakao_search, kis, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
       !error.message.includes('secretish'),
   );
 });
