@@ -45,7 +45,7 @@
   ],
   "scripts": {
     "test": "node --import ./test/setup.js --test test/*.test.js",
-    "check": "node --check src/index.js && node --check src/schema.js && node --check src/google.js && for dir in kakao_search dart datagokr nts krx law ecos kis gmail youtube google_calendar google_drive instagram kakao naver solapi popbill; do node --check src/$dir/index.js || exit 1; done && for dir in dart datagokr krx ecos gmail youtube google_calendar google_drive instagram kakao naver; do node --check src/$dir/api.js || exit 1; done && node --check src/popbill/api.js && node --check src/dart/trigger.js && node --check src/law/tools.js"
+    "check": "node --check src/index.js && node --check src/schema.js && node --check src/google.js && for dir in kakao_search dart datagokr nts krx law ecos kis gmail youtube google_calendar google_drive instagram kakao naver naverworks solapi popbill; do node --check src/$dir/index.js || exit 1; done && for dir in dart datagokr krx ecos gmail youtube google_calendar google_drive instagram kakao naver naverworks; do node --check src/$dir/api.js || exit 1; done && node --check src/popbill/api.js && node --check src/dart/trigger.js && node --check src/law/tools.js"
   },
   "peerDependencies": {
     "@gorihq/core": "^2.0.0"

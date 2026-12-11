@@ -69,6 +69,7 @@ test('the built-in list installs the catalog core reads', () => {
     'instagram',
     'kakao',
     'naver',
+    'naverworks',
     'cafe24',
     'solapi',
     'popbill',
@@ -84,6 +85,7 @@ test('the built-in list installs the catalog core reads', () => {
     'instagram',
     'kakao',
     'naver',
+    'naverworks',
     'cafe24',
   ]);
   assert.equal(oauthProviders.google.id, undefined);
@@ -115,6 +117,7 @@ test('the built-in list installs the catalog core reads', () => {
     'krx',
     'law',
     'naver',
+    'naverworks',
     'nts',
     'popbill',
     'solapi',
@@ -176,6 +179,16 @@ test('the kind, names and credentials or OAuth provider are checked', () => {
       }),
     ],
     /style/,
+  );
+  refused(
+    [
+      keyed({
+        kind: 'oauth',
+        credentials: undefined,
+        oauth: { ...oauth, issuer: 'http://acme.test' },
+      }),
+    ],
+    /issuer/,
   );
   refused([keyed({ oauth })], /takes no oauth/);
 });
@@ -452,6 +465,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'law',
       'mcp',
       'naver',
+      'naverworks',
       'nts',
       'popbill',
       'solapi',
