@@ -33,75 +33,11 @@ export async function renderWorkspaces(ctx) {
   const empty = h('div');
   const root = h('div', {});
 
-  const openCreate = () => {
-    const input = h('input', {
-      class: 'ds-control',
-      id: 'workspace-name',
-      name: 'name',
-      maxlength: '100',
-      required: true,
-      autocomplete: 'off',
+  const openCreate = () =>
+    openCreateWorkspace(ctx, (workspace) => {
+      rows.set(workspace.id, workspace);
+      paint(workspace.id);
     });
-    const error = h('p', { class: 'form-error', role: 'alert' });
-    const create = h(
-      'button',
-      { class: 'ds-btn ds-btn--primary ds-btn--md', type: 'submit' },
-      t('common.create'),
-    );
-    const form = h(
-      'form',
-      {
-        novalidate: true,
-        onSubmit: async (event) => {
-          event.preventDefault();
-          const name = input.value.trim();
-          if (!name) return;
-          create.disabled = true;
-          error.replaceChildren();
-          try {
-            const workspace = await ctx.api.post('workspaces', { name });
-            rows.set(workspace.id, workspace);
-            opened.close();
-            paint(workspace.id);
-          } catch (failure) {
-            if (failure?.code === 'unauthorized') return;
-            showFormError(ctx, error, failure);
-            create.disabled = false;
-          }
-        },
-      },
-      h(
-        'div',
-        { class: 'ds-field' },
-        h(
-          'label',
-          { class: 'ds-field__label', for: 'workspace-name' },
-          t('workspaces.create.name'),
-        ),
-        input,
-        h('p', { class: 'ds-field__hint' }, t('workspaces.create.hint')),
-      ),
-      error,
-      h(
-        'div',
-        { class: 'ds-modal__foot' },
-        h(
-          'button',
-          {
-            class: 'ds-btn ds-btn--ghost ds-btn--md',
-            type: 'button',
-            onClick: () => opened.close(),
-          },
-          t('common.cancel'),
-        ),
-        create,
-      ),
-    );
-    const opened = openDialog(ctx, {
-      title: t('workspaces.create.title'),
-      body: form,
-    });
-  };
 
   const createButton = h(
     'button',
@@ -199,4 +135,87 @@ export async function renderWorkspaces(ctx) {
     more,
   );
   return root;
+}
+
+// The Create workspace dialog, shared by the admin list and the member dashboard; `onCreated` gets the new workspace.
+export function openCreateWorkspace(ctx, onCreated) {
+  const { t } = ctx.i18n;
+  const input = h('input', {
+    class: 'ds-control',
+    id: 'workspace-name',
+    name: 'name',
+    maxlength: '100',
+    required: true,
+    autocomplete: 'off',
+  });
+  const error = h('p', { class: 'form-error', role: 'alert' });
+  const create = h(
+    'button',
+    { class: 'ds-btn ds-btn--primary ds-btn--md', type: 'submit' },
+    t('common.create'),
+  );
+  const form = h(
+    'form',
+    {
+      novalidate: true,
+      onSubmit: async (event) => {
+        event.preventDefault();
+        const name = input.value.trim();
+        if (!name) return;
+        create.disabled = true;
+        error.replaceChildren();
+        try {
+          const workspace = await ctx.api.post('workspaces', { name });
+          opened.close();
+          onCreated(workspace);
+        } catch (failure) {
+          if (failure?.code === 'unauthorized') return;
+          showFormError(ctx, error, failure);
+          create.disabled = false;
+        }
+      },
+    },
+    h(
+      'div',
+      { class: 'ds-field' },
+      h(
+        'label',
+        { class: 'ds-field__label', for: 'workspace-name' },
+        t('workspaces.create.name'),
+      ),
+      input,
+      h('p', { class: 'ds-field__hint' }, t('workspaces.create.hint')),
+    ),
+    error,
+    h(
+      'div',
+      { class: 'ds-modal__foot' },
+      h(
+        'button',
+        {
+          class: 'ds-btn ds-btn--ghost ds-btn--md',
+          type: 'button',
+          onClick: () => opened.close(),
+        },
+        t('common.cancel'),
+      ),
+      create,
+    ),
+  );
+  const opened = openDialog(ctx, {
+    title: t('workspaces.create.title'),
+    body: form,
+  });
+}
+
+// Opens the Create workspace dialog; the new workspace joins the account menu and opens.
+export function createOwnWorkspace(ctx) {
+  openCreateWorkspace(ctx, (workspace) => {
+    ctx.me?.workspaces.push({
+      id: workspace.id,
+      name: workspace.name,
+      role: workspace.role,
+    });
+    ctx.navigate(buildHash('workspace', { id: workspace.id }));
+  });
 }

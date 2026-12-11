@@ -8,6 +8,7 @@ import { openSqliteStore } from '../src/sqlite.js';
 import { createD1Store } from '../src/d1.js';
 import { generateKey, parseKeyRing } from '../src/crypto.js';
 import { d1Binding } from './d1-double.js';
+import { loadMigrations } from '../src/migrations.js';
 
 function d1Fixture({ keyRing } = {}) {
   const binding = d1Binding();
@@ -96,13 +97,13 @@ for (const [name, open] of [
           members[0].added_by,
           members[0].last_sign_in_at,
         ],
-        ['a@x.com', 'admin', 'admin-key', null],
+        ['a@x.com', 'owner', 'admin-key', null],
       );
       assert.deepEqual(await store.findUser(' A@x.com'), first.user);
       assert.equal(await store.findUser('none@x.com'), null);
       assert.equal(await store.isMember(w.id, first.user.id), true);
       assert.deepEqual(await store.listUserWorkspaces(first.user.id), [
-        { id: w.id, name: 'Acme' },
+        { id: w.id, name: 'Acme', role: 'owner' },
       ]);
       assert.equal(await store.removeMember(w.id, first.user.id), true);
       assert.equal(await store.removeMember(w.id, first.user.id), false);
@@ -458,14 +459,15 @@ for (const [name, open] of [
   });
 
   test(`${name}: deleting a workspace removes its members and invites`, async () => {
-    const { store, exec, cleanup } = open({ keyRing: await ring() });
+    const { store, cleanup } = open({ keyRing: await ring() });
     try {
       const w = await store.createWorkspace('Acme');
       const { user } = await store.addMember(w.id, 'a@x.com', {
         addedBy: 'admin-key',
       });
       await store.createInvite(w.id, 'b@x.com', { invitedBy: 'admin-key' });
-      await exec('DELETE FROM workspaces WHERE id = ?', w.id);
+      assert.equal(await store.deleteWorkspace(w.id), true);
+      assert.equal(await store.deleteWorkspace(w.id), false);
       assert.deepEqual(await store.listMembers(w.id), []);
       assert.deepEqual(await store.listInvites(w.id), []);
       assert.deepEqual(await store.listUserWorkspaces(user.id), []);
@@ -631,4 +633,87 @@ for (const [name, open] of [
       await cleanup();
     }
   });
+  test(`${name}: the first member of a workspace with no owner owns it; later ones are admin`, async () => {
+    const { store, cleanup } = open({ keyRing: await ring() });
+    try {
+      const w = await store.createWorkspace('Acme');
+      const { user: a } = await store.addMember(w.id, 'a@x.com', {
+        addedBy: 'admin-key',
+      });
+      const invite = await store.createInvite(w.id, 'b@x.com', {
+        invitedBy: 'admin-key',
+      });
+      const { user: b } = await store.signIn('b@x.com');
+      await store.acceptInvite(invite.token, b.id);
+      assert.deepEqual(
+        (await store.listMembers(w.id)).map((m) => [m.email, m.role]),
+        [
+          ['a@x.com', 'owner'],
+          ['b@x.com', 'admin'],
+        ],
+      );
+      // An invite into a workspace whose owner was removed makes the joiner its owner.
+      const other = await store.createWorkspace('Other');
+      const join = await store.createInvite(other.id, 'b@x.com', {
+        invitedBy: 'admin-key',
+      });
+      await store.acceptInvite(join.token, b.id);
+      assert.deepEqual(await store.listUserWorkspaces(b.id), [
+        { id: w.id, name: 'Acme', role: 'admin' },
+        { id: other.id, name: 'Other', role: 'owner' },
+      ]);
+      assert.equal(await store.countOwnedWorkspaces(a.id), 1);
+      assert.equal(await store.countOwnedWorkspaces(b.id), 1);
+      await store.removeMember(w.id, a.id);
+      const { user: c } = await store.addMember(w.id, 'c@x.com', {
+        addedBy: 'admin-key',
+      });
+      assert.equal(
+        (await store.listMembers(w.id)).find((m) => m.user_id === c.id).role,
+        'owner',
+      );
+    } finally {
+      await cleanup();
+    }
+  });
 }
+
+test('migration 0005 makes the earliest member of each ownerless workspace its owner', () => {
+  const migrations = loadMigrations();
+  const at = migrations.findIndex((m) => m.name === '0005_workspace_owner.sql');
+  const db = new DatabaseSync(':memory:');
+  try {
+    for (const m of migrations.slice(0, at)) db.exec(m.sql);
+    const t = (n) => `2026-01-0${n}T00:00:00.000Z`;
+    db.exec(
+      `INSERT INTO workspaces (id, name, created_at) VALUES ('w1', 'A', '${t(1)}'), ('w2', 'B', '${t(1)}'), ('w3', 'C', '${t(1)}')`,
+    );
+    const users = ['u1', 'u2', 'u3'];
+    for (const u of users)
+      db.prepare(
+        'INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)',
+      ).run(u, `${u}@x.com`, t(1));
+    const add = db.prepare(
+      "INSERT INTO workspace_members (workspace_id, user_id, role, added_by, created_at) VALUES (?, ?, 'admin', 'admin-key', ?)",
+    );
+    add.run('w1', 'u2', t(3));
+    add.run('w1', 'u1', t(2));
+    add.run('w2', 'u3', t(5));
+    db.exec(migrations[at].sql);
+    assert.deepEqual(
+      db
+        .prepare(
+          'SELECT workspace_id, user_id, role FROM workspace_members ORDER BY workspace_id, user_id',
+        )
+        .all()
+        .map((row) => ({ ...row })),
+      [
+        { workspace_id: 'w1', user_id: 'u1', role: 'owner' },
+        { workspace_id: 'w1', user_id: 'u2', role: 'admin' },
+        { workspace_id: 'w2', user_id: 'u3', role: 'owner' },
+      ],
+    );
+  } finally {
+    db.close();
+  }
+});

@@ -3,6 +3,7 @@ import { buildHash } from '../router.js';
 import { emptyState } from './states.js';
 import { table } from './common.js';
 import { renderWorkspace } from './workspace.js';
+import { createOwnWorkspace } from './workspaces.js';
 
 // The member's workspaces, read fresh from GET me so an accepted invite shows at once. With only one there is nothing to
 // choose: that workspace opens in place, replacing this history entry so Back does not bounce here.
@@ -23,13 +24,20 @@ export async function renderMemberHome(ctx) {
     {},
     t('member.home.lead', { name: me.user.name || me.user.email }),
   );
-  if (!me.workspaces.length)
+  if (!me.workspaces.length) {
+    // A new user who signed up (#68) has nothing else to do here, so the Create workspace step opens at once.
+    if (ctx.signup) createOwnWorkspace(ctx);
     return h(
       'div',
       {},
       lead,
-      emptyState(ctx, { message: t('member.home.empty') }),
+      emptyState(ctx, {
+        message: t('member.home.empty'),
+        actionLabel: t('workspaces.create'),
+        onAction: () => createOwnWorkspace(ctx),
+      }),
     );
+  }
   const { element, tbody } = table(ctx, {
     caption: t('workspaces.caption'),
     headers: [

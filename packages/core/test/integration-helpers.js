@@ -23,6 +23,16 @@ export const withAccess = (store, { platform = {} } = {}) => ({
   listCustomMcpServers: async () => [],
   getToolPolicies: async () => ({}),
   getPlatformCredentials: async (provider) => platform[provider] ?? null,
+  // What tool listings read to hide tools the workspace cannot run (ready.js): the platform keys, no saved keys or connections.
+  listIntegrations: async () =>
+    Object.keys(platform).map((provider) => ({
+      provider,
+      platform_configured: true,
+    })),
+  listProviderCredentials: async () => [],
+  listWorkspaceIntegrations: async () => [],
+  listConnections: async () => [],
+  listOAuthProviders: async () => [],
   async resolveCredentials(workspaceId, provider) {
     const secrets = this.getProviderCredentials
       ? await this.getProviderCredentials(workspaceId, provider)

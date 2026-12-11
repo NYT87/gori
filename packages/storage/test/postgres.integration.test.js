@@ -124,6 +124,18 @@ test(
         ],
         [true, false],
       );
+      const second = await store.addMember(w.id, 'n@x.com', {
+        addedBy: 'admin-key',
+      });
+      assert.deepEqual(
+        [
+          await store.listUserWorkspaces(added.user.id),
+          await store.countOwnedWorkspaces(added.user.id),
+          await store.countOwnedWorkspaces(second.user.id),
+        ],
+        [[{ id: w.id, name: 'A', role: 'owner' }], 1, 0],
+      );
+      await store.removeMember(w.id, second.user.id);
       const invite = await store.createInvite(w.id, 'm@x.com', {
         invitedBy: 'admin-key',
         name: 'Mia',

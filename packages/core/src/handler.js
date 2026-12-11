@@ -6,7 +6,7 @@ import { handleAdmin } from './admin/http.js';
 import { handleDashboard } from './dashboard-api/http.js';
 import { createMailer } from './email/index.js';
 import { ADMIN_PATH, DASHBOARD_PATH, DASHBOARD_HEADERS } from './dashboard.js';
-import { platformName } from './config.js';
+import { platformName, signupEnabled } from './config.js';
 import { integrationInfo, useIntegrations } from './catalog.js';
 import { part, usePlugins } from './plugins.js';
 
@@ -88,6 +88,8 @@ export function createHandler(
             name: platformName(env),
             ...integrationInfo,
             ...(modules.length ? { modules } : {}),
+            // Whether the member sign-in page tells a new email it creates an account (GORI_SIGNUP).
+            ...(base === DASHBOARD_PATH ? { signup: signupEnabled(env) } : {}),
           },
           { headers: { ...DASHBOARD_HEADERS, 'cache-control': 'no-cache' } },
         );

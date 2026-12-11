@@ -137,7 +137,10 @@ test('limits: a plugin replaces the monthly allowance with its own counter and t
 });
 
 test('integrations: with dynamicIntegrations a plugin opens a private integration to a workspace, never to the operator key, and cannot close a public one; without it the hook is never called', async (t) => {
-  const { workspace, token, handler } = await setup(t);
+  const { store, workspace, token, handler } = await setup(t);
+  await store.addProviderCredentials(workspace.id, 'dart', 'main', {
+    apiKey: 'd',
+  });
   const asked = [];
   const cloud = {
     name: 'cloud',
@@ -250,6 +253,22 @@ test("admit: a plugin refuses a new workspace, connection or person, after core'
   assert.deepEqual(asked[1], { kind: 'connection', workspaceId: workspace.id });
   assert.equal(asked[2].email, 'new@else.test');
   assert.equal((await store.listWorkspaces({ limit: 10 })).length, 1);
+  // A member's create tells the plugin who is creating it, so a plan can cap it.
+  const member = {
+    kind: 'member',
+    actor: 'user:u-new',
+    userId: 'u-new',
+    email: 'new@else.test',
+  };
+  await assert.rejects(
+    () => service.createWorkspace(member, { name: 'Mine' }),
+    code('workspace_limit_reached'),
+  );
+  assert.deepEqual(asked.at(-1), {
+    kind: 'workspace',
+    userId: 'u-new',
+    email: 'new@else.test',
+  });
   usePlugins([]);
   assert.equal(
     (await service.createWorkspace(owner, { name: 'Two' })).name,
@@ -354,6 +373,22 @@ test('addingMember: a plugin hears of each person before they are put on a works
     ),
     'a failed hook adds nobody',
   );
+  // A member's own workspace is undone when the hook refuses them, so nothing is left behind.
+  const { user } = await store.signIn('eve@else.test');
+  const before = (await store.listWorkspaces({ limit: 50 })).length;
+  await assert.rejects(
+    service.createWorkspace(
+      {
+        kind: 'member',
+        actor: `user:${user.id}`,
+        userId: user.id,
+        email: user.email,
+      },
+      { name: 'Mine' },
+    ),
+    /enrollment failed/,
+  );
+  assert.equal((await store.listWorkspaces({ limit: 50 })).length, before);
   usePlugins([]);
 });
 
@@ -364,7 +399,7 @@ test("me and signIn: a plugin adds workspaces and fields to a member's account a
     addedBy: 'test',
   });
   assert.deepEqual(await memberAccount(user, store), {
-    workspaces: [{ id: workspace.id, name: 'W' }],
+    workspaces: [{ id: workspace.id, name: 'W', role: 'owner' }],
   });
   assert.equal(await letsSignIn('lead@else.test', store), false);
   usePlugins([
@@ -383,7 +418,7 @@ test("me and signIn: a plugin adds workspaces and fields to a member's account a
   assert.deepEqual(await memberAccount(user, store), {
     workspaces: [
       { id: other.id, name: 'Another', tag: 'opened' },
-      { id: workspace.id, name: 'W', tag: 'own' },
+      { id: workspace.id, name: 'W', role: 'owner', tag: 'own' },
     ],
     organizations: ['acme'],
   });
@@ -498,6 +533,7 @@ test("dashboard: a plugin's module paths are listed in each dashboard's config.j
     name: 'Gori',
     ...integrationInfo,
     modules: ['/dashboard/cloud/index.js'],
+    signup: false,
   });
   assert.deepEqual(await config(undefined, '/admin/config.json'), {
     name: 'Gori',

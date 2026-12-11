@@ -2,6 +2,10 @@ import { createTokenRefresher } from './oauth/flow.js';
 import { recordedTarget } from './oauth/targets.js';
 import { emitConnectionEvent } from './webhooks.js';
 
+// Pending, failed and expired rows hold no account yet: they are never chosen implicitly, and tool listings (ready.js) skip them.
+export const isSettled = (connection) =>
+  connection.status === 'active' || connection.status === 'needs_reauth';
+
 const defaultRefresher = createTokenRefresher();
 
 // Finds the connection a tool call should use, inside one workspace and for one end user (`userId`, '' for the workspace accounts).
@@ -65,12 +69,7 @@ export function createConnectionResolver({
             connection.provider === provider &&
             connection.integration === integration,
         );
-        // Pending, failed and expired rows hold no account yet: they are never chosen implicitly.
-        const settled = all.filter(
-          (connection) =>
-            connection.status === 'active' ||
-            connection.status === 'needs_reauth',
-        );
+        const settled = all.filter(isSettled);
         let chosen;
         if (name !== undefined) {
           chosen =
