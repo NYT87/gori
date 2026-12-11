@@ -43,8 +43,12 @@ export const allowsConnections = (scope, integrations) =>
       (!integrations || integrations.has(tool.provider)),
   );
 
-// The tools a caller sees: its key scope and the integrations it may use.
-export const visibleTools = (scope, integrations) =>
+// The tools a caller sees: its key scope and the integrations it may use. With `ready` (readyIntegrations in ready.js), a key or OAuth
+// integration the caller has nothing set up for is left out too.
+export const visibleTools = (scope, integrations, ready) =>
   tools.filter(
-    (tool) => allowsTool(scope, tool.id) && integrations.has(tool.provider),
+    (tool) =>
+      allowsTool(scope, tool.id) &&
+      integrations.has(tool.provider) &&
+      (!ready || ready.has(tool.provider)),
   );

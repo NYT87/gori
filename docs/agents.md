@@ -4,14 +4,14 @@ Gori is built for AI agents. Every provider action is a tool with a stable ID, a
 
 There are two ways to connect an agent:
 
-| Path | Status | Use when |
-| --- | --- | --- |
-| [Tool calling over HTTP](#tool-calling-over-http) | Available | You run your own agent loop with Claude, OpenAI, or any model that supports tool use. |
-| [MCP server](#mcp-server) | Available | Your agent or IDE speaks the Model Context Protocol (Claude Code, Cursor, MCP SDK clients). |
+| Path                                              | Status    | Use when                                                                                    |
+| ------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| [Tool calling over HTTP](#tool-calling-over-http) | Available | You run your own agent loop with Claude, OpenAI, or any model that supports tool use.       |
+| [MCP server](#mcp-server)                         | Available | Your agent or IDE speaks the Model Context Protocol (Claude Code, Cursor, MCP SDK clients). |
 
 ## How an agent uses Gori
 
-1. **Discover.** `GET /v1/tools` returns every tool with its `id`, `provider`, `description`, and `inputSchema`.
+1. **Discover.** `GET /v1/tools` returns the tools the workspace can run now (a key integration needs a key, an OAuth integration needs a connected account for the `Gori-User-Id` user) with their `id`, `provider`, `description`, and `inputSchema`. Add `?all=true` to list every tool the key may use. MCP `tools/list` follows the same rule.
 2. **Offer.** Your agent passes those tools to the model as tool definitions.
 3. **Call.** When the model picks a tool, your agent sends its arguments to `POST /v1/tools/{id}/execute`.
 4. **Return.** Send Gori's response back to the model: the provider data on success, or `{"error": "<code>"}` on failure. Error codes are stable and documented in the [HTTP API](api.md#error-codes), so the model can tell a bad argument (`invalid_input`) from a missing credential (`provider_not_configured`) or a rate limit (`provider_rate_limited` with status 429).
@@ -23,26 +23,28 @@ Authenticate every request with `Authorization: Bearer <key>`. See [Configuratio
 This example gives Claude every Gori tool and lets it answer a question with them. It uses the official Anthropic TypeScript SDK and its tool runner, which handles the call-and-return loop. Install it in your agent's project with `npm install @anthropic-ai/sdk`; Gori itself does not depend on it.
 
 ```js
-import Anthropic from "@anthropic-ai/sdk";
-import { betaTool } from "@anthropic-ai/sdk/helpers/beta/json-schema";
+import Anthropic from '@anthropic-ai/sdk';
+import { betaTool } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 
 const GORI_URL = process.env.GORI_URL; // e.g. http://localhost:3000
 const headers = {
   Authorization: `Bearer ${process.env.GORI_API_KEY}`,
-  "Content-Type": "application/json",
+  'Content-Type': 'application/json',
 };
 
 // 1. Discover Gori's tools and turn each one into a Claude tool.
-const { tools: catalog } = await (await fetch(`${GORI_URL}/v1/tools`, { headers })).json();
+const { tools: catalog } = await (
+  await fetch(`${GORI_URL}/v1/tools`, { headers })
+).json();
 
 const tools = catalog.map((tool) =>
   betaTool({
-    name: tool.id.replaceAll(".", "_"), // Claude tool names cannot contain dots
+    name: tool.id.replaceAll('.', '_'), // Claude tool names cannot contain dots
     description: `${tool.description} (Gori tool ${tool.id})`,
     inputSchema: tool.inputSchema,
     run: async (input) => {
       const response = await fetch(`${GORI_URL}/v1/tools/${tool.id}/execute`, {
-        method: "POST",
+        method: 'POST',
         headers,
         body: JSON.stringify(input),
       });
@@ -55,19 +57,19 @@ const tools = catalog.map((tool) =>
 // 2. Let Claude decide which tools to call.
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 const message = await client.beta.messages.toolRunner({
-  model: "claude-opus-5-5",
+  model: 'claude-opus-5-5',
   max_tokens: 16000,
-  betas: ["server-side-fallback-2026-07-01"],
-  fallbacks: "default", // retry on a fallback model if a request is declined
+  betas: ['server-side-fallback-2026-07-01'],
+  fallbacks: 'default', // retry on a fallback model if a request is declined
   tools,
-  messages: [{ role: "user", content: "Find three cafés in Seongsu-dong." }],
+  messages: [{ role: 'user', content: 'Find three cafés in Seongsu-dong.' }],
 });
 
-if (message.stop_reason === "refusal") {
-  console.error("The request was declined.");
+if (message.stop_reason === 'refusal') {
+  console.error('The request was declined.');
 } else {
   for (const block of message.content) {
-    if (block.type === "text") console.log(block.text);
+    if (block.type === 'text') console.log(block.text);
   }
 }
 ```
@@ -82,26 +84,26 @@ Notes:
 
 Gori errors are stable codes; return them to the model as the tool result so it can correct itself. Each recorded call also carries its execution id: `execution_id` in the HTTP body, and over MCP in the result's `_meta` (`"gori/execution_id"`) and at the end of an error's text, as `(execution <id>)`. Report it when asking a human about a failed call: they find the call by that id in the dashboard.
 
-| Code | What the agent can do |
-| --- | --- |
-| `invalid_input` | Fix the arguments to match the tool's schema. |
-| `provider_not_connected`, `provider_not_configured` | Ask a human to add the provider's credentials. |
-| `connection_required` | Name a connection from the returned labels (`list_connections` over MCP, `GET /v1/connections` over HTTP; for Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, ECOS and KIS the error itself lists the saved keys), or ask a human to connect an account. |
-| `connection_pending` | The person has not finished approving that connection yet. Wait for them, then retry. |
-| `connection_not_found`, `connection_scope_missing`, `connection_expired` | Pick a different connection, or ask a human to reconnect the account in the dashboard. |
-| `integration_not_enabled` (403) | The workspace may not use that integration (it is private on this deployment). Tell the user to ask their Gori admin; retrying won't help. |
-| `tool_not_allowed` (403) | This key may not call that tool (or use connections). Tell the user; retrying won't help. |
-| `rate_limited` (429) | Too many calls to that provider this minute. Wait the `Retry-After` seconds (MCP: the wait in the message), then retry once. |
-| `no_data` (404) | The provider found nothing for that request, for example an unknown `corp_code`. Change the arguments (search first to find the code); retrying unchanged won't help. |
-| `quota_exceeded` (429) | The workspace used its monthly allowance; wait for the reset date or ask a human to raise the limit. Do not retry in a loop. |
-| `idempotency_key_required` (400) | The tool changes data (`access: "write"`). Send an `Idempotency-Key` header (MCP: `idempotency_key`): a new unique string per intended action, 1 to 255 visible ASCII characters. |
-| `idempotency_key_reused` (422) | That key already belongs to a different call. Use a new key for a new action. |
-| `pending_approval` (202; MCP text) | The write is held for the account owner, or for a workspace member when it runs on a saved key (`approver: members`). Give them `approval_url`; do not open or post it yourself. Poll `get_approval` (MCP) or `GET /v1/approvals/{id}`. See below. |
-| `approval_not_found` (404) | No such approval for this workspace and `Gori-User-Id`. Check the id and the header. |
-| `connection_not_approvable` (409) | This write cannot be held for approval on this connection (for example `GORI_PUBLIC_URL` is not set). It did not run; tell a human. |
-| `idempotency_in_progress` (409) | The first call with this key has not finished, or broke off. Do not send it again with a new key yet: check at the provider whether it took effect. |
-| `media_failed` (422) | `instagram.create_post`: Instagram could not process the media; fix the URL or format and retry. |
-| `provider_rate_limited` (429), `provider_error` (502), `provider_unavailable` | The provider failed or rate-limited; retry later with backoff. |
+| Code                                                                          | What the agent can do                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_input`                                                               | Fix the arguments to match the tool's schema.                                                                                                                                                                                                                          |
+| `provider_not_connected`, `provider_not_configured`                           | Ask a human to add the provider's credentials.                                                                                                                                                                                                                         |
+| `connection_required`                                                         | Name a connection from the returned labels (`list_connections` over MCP, `GET /v1/connections` over HTTP; for Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, ECOS and KIS the error itself lists the saved keys), or ask a human to connect an account. |
+| `connection_pending`                                                          | The person has not finished approving that connection yet. Wait for them, then retry.                                                                                                                                                                                  |
+| `connection_not_found`, `connection_scope_missing`, `connection_expired`      | Pick a different connection, or ask a human to reconnect the account in the dashboard.                                                                                                                                                                                 |
+| `integration_not_enabled` (403)                                               | The workspace may not use that integration (it is private on this deployment). Tell the user to ask their Gori admin; retrying won't help.                                                                                                                             |
+| `tool_not_allowed` (403)                                                      | This key may not call that tool (or use connections). Tell the user; retrying won't help.                                                                                                                                                                              |
+| `rate_limited` (429)                                                          | Too many calls to that provider this minute. Wait the `Retry-After` seconds (MCP: the wait in the message), then retry once.                                                                                                                                           |
+| `no_data` (404)                                                               | The provider found nothing for that request, for example an unknown `corp_code`. Change the arguments (search first to find the code); retrying unchanged won't help.                                                                                                  |
+| `quota_exceeded` (429)                                                        | The workspace used its monthly allowance; wait for the reset date or ask a human to raise the limit. Do not retry in a loop.                                                                                                                                           |
+| `idempotency_key_required` (400)                                              | The tool changes data (`access: "write"`). Send an `Idempotency-Key` header (MCP: `idempotency_key`): a new unique string per intended action, 1 to 255 visible ASCII characters.                                                                                      |
+| `idempotency_key_reused` (422)                                                | That key already belongs to a different call. Use a new key for a new action.                                                                                                                                                                                          |
+| `pending_approval` (202; MCP text)                                            | The write is held for the account owner, or for a workspace member when it runs on a saved key (`approver: members`). Give them `approval_url`; do not open or post it yourself. Poll `get_approval` (MCP) or `GET /v1/approvals/{id}`. See below.                     |
+| `approval_not_found` (404)                                                    | No such approval for this workspace and `Gori-User-Id`. Check the id and the header.                                                                                                                                                                                   |
+| `connection_not_approvable` (409)                                             | This write cannot be held for approval on this connection (for example `GORI_PUBLIC_URL` is not set). It did not run; tell a human.                                                                                                                                    |
+| `idempotency_in_progress` (409)                                               | The first call with this key has not finished, or broke off. Do not send it again with a new key yet: check at the provider whether it took effect.                                                                                                                    |
+| `media_failed` (422)                                                          | `instagram.create_post`: Instagram could not process the media; fix the URL or format and retry.                                                                                                                                                                       |
+| `provider_rate_limited` (429), `provider_error` (502), `provider_unavailable` | The provider failed or rate-limited; retry later with backoff.                                                                                                                                                                                                         |
 
 ## Write tools and idempotency keys
 

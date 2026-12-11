@@ -137,7 +137,10 @@ test('limits: a plugin replaces the monthly allowance with its own counter and t
 });
 
 test('integrations: with dynamicIntegrations a plugin opens a private integration to a workspace, never to the operator key, and cannot close a public one; without it the hook is never called', async (t) => {
-  const { workspace, token, handler } = await setup(t);
+  const { store, workspace, token, handler } = await setup(t);
+  await store.addProviderCredentials(workspace.id, 'dart', 'main', {
+    apiKey: 'd',
+  });
   const asked = [];
   const cloud = {
     name: 'cloud',

@@ -75,6 +75,7 @@ export async function handleMcp(
     getApproval,
     listConnections = async () => [],
     customTools = [],
+    ready = async () => undefined,
   },
 ) {
   if (request.method !== 'POST')
@@ -136,27 +137,31 @@ export async function handleMcp(
           instructions: instructionsFor(
             principal,
             customOf(principal, customTools),
+            await ready(),
           ),
         },
       });
     case 'ping':
       return reply({ jsonrpc: '2.0', id, result: {} });
-    case 'tools/list':
+    case 'tools/list': {
+      const available = await ready();
       return reply({
         jsonrpc: '2.0',
         id,
         result: {
           tools: [
-            ...visibleTools(principal?.scope, integrationsOf(principal)).map(
-              (tool) => ({
-                name: toMcpName(tool.id),
-                title: tool.title,
-                description: `${tool.summary} (${tool.description}) Gori tool ID: ${tool.id}`,
-                inputSchema: keyedSchema(tool),
-                outputSchema: tool.outputSchema,
-                annotations: annotationsOf(tool),
-              }),
-            ),
+            ...visibleTools(
+              principal?.scope,
+              integrationsOf(principal),
+              available,
+            ).map((tool) => ({
+              name: toMcpName(tool.id),
+              title: tool.title,
+              description: `${tool.summary} (${tool.description}) Gori tool ID: ${tool.id}`,
+              inputSchema: keyedSchema(tool),
+              outputSchema: tool.outputSchema,
+              annotations: annotationsOf(tool),
+            })),
             ...customOf(principal, customTools).map((tool) => ({
               name: tool.id.replaceAll('.', '_'),
               title: tool.title,
@@ -171,6 +176,7 @@ export async function handleMcp(
           ],
         },
       });
+    }
     case 'tools/call':
       return reply(
         await callTool(
@@ -198,9 +204,9 @@ const connectable = (principal, custom) =>
   allowsConnections(principal?.scope, integrationsOf(principal)) ||
   custom.some((tool) => tool.connection);
 // Names only the services the caller can reach, so an agent is never pointed at a tool it cannot call, in catalog order.
-function instructionsFor(principal, custom) {
+function instructionsFor(principal, custom, ready) {
   const providers = new Set(
-    visibleTools(principal?.scope, integrationsOf(principal)).map(
+    visibleTools(principal?.scope, integrationsOf(principal), ready).map(
       (tool) => tool.provider,
     ),
   );
@@ -215,7 +221,6 @@ function instructionsFor(principal, custom) {
   const keyed = reachable.some(
     ([, { kind }]) => kind === 'platform_key' || kind === 'own_key_only',
   );
-  const gmail = allowsConnections(principal?.scope, integrationsOf(principal));
   const names = reachable
     .filter(([, { kind }]) => kind === 'oauth')
     .map(([, { name }]) => name.en);
@@ -223,6 +228,9 @@ function instructionsFor(principal, custom) {
     names.length > 1
       ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
       : (names[0] ?? '');
+  const gmail =
+    allowsConnections(principal?.scope, integrationsOf(principal)) &&
+    (!ready || names.length > 0);
   const own = custom.length
     ? ` Tools named mcp_* come from this workspace's own MCP servers and return their results unchanged.${custom.some((tool) => tool.connection) ? ` Those that act on a connected account take "connection" like ${accounts ? `${accounts} tools` : 'other account tools'}.` : ''}`
     : '';

@@ -27,6 +27,8 @@ async function world(scope) {
         ? { id: 'key1', workspace_id: 'A', monthly_call_limit: null, scope }
         : null,
     getProviderCredentials: async () => ({ restApiKey: 'r' }),
+    listProviderCredentials: async () =>
+      ['kakao_search', 'dart'].map((provider) => ({ provider })),
   });
   await store.upsertConnection({
     workspaceId: 'A',
@@ -118,7 +120,7 @@ test('GET /v1/tools shows a scoped key only its tools', async () => {
   );
   const all = await world(null);
   assert.equal(
-    (await (await all.send('/v1/tools')).json()).tools.length,
+    (await (await all.send('/v1/tools?all=true')).json()).tools.length,
     catalog.length,
   );
 });

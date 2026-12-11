@@ -37,6 +37,14 @@ function world({ open = [], platform = {}, own = {} } = {}) {
     getPlatformCredentials: async (provider) =>
       state.platform[provider] ?? null,
     listCustomMcpServers: async () => [],
+    listIntegrations: async () =>
+      Object.keys(state.platform).map((provider) => ({
+        provider,
+        platform_configured: true,
+      })),
+    listProviderCredentials: async () =>
+      Object.keys(state.own).map((provider) => ({ provider })),
+    listWorkspaceIntegrations: async () => [],
     reserveCall: async (workspaceId, period, max) => {
       if (state.used >= max) return { allowed: false, used: state.used };
       state.used += 1;
@@ -114,7 +122,7 @@ test('a workspace calling a private integration gets 403 integration_not_enabled
 });
 
 test('tool lists hide integrations the caller cannot use', async () => {
-  const w = world({ open: ['dart'] });
+  const w = world({ open: ['dart'], own: { dart: { apiKey: 'k' } } });
   const listed = (
     await (await handleRequest(get('/v1/tools'), {}, w)).json()
   ).tools.map((tool) => tool.id);
@@ -322,7 +330,10 @@ test('a workspace with YouTube but not Gmail may start a YouTube connection, not
 });
 
 test('GET /v1/tools marks every built-in read and a custom tool by its server hints', async () => {
-  const w = world({ open: ['kakao_search', 'mcp'] });
+  const w = world({
+    open: ['kakao_search', 'mcp'],
+    platform: { kakao_search: { restApiKey: 'p' } },
+  });
   const tool = (name, annotations) => ({
     name,
     title: '',

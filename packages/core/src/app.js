@@ -18,6 +18,7 @@ import { connectionTarget, narrowScopes } from './integrations.js';
 import { ADMIN_PATH, DASHBOARD_PATH } from './dashboard.js';
 import { accessOf } from './idempotency.js';
 import { loadCustomMcp, publicTool } from './custom-mcp.js';
+import { readyIntegrations } from './ready.js';
 import {
   APPROVAL_TTL_MS,
   approvalBody,
@@ -791,6 +792,7 @@ export async function handleRequest(
       path.startsWith('/v1/connections') ||
       path.startsWith('/v1/triggers') ||
       path.startsWith('/v1/approvals/') ||
+      path === '/v1/tools' ||
       /^\/v1\/tools\/[^/]+\/execute$/.test(path))
   )
     return json({ error: 'invalid_input' }, 400);
@@ -1018,6 +1020,16 @@ export async function handleRequest(
           log,
         })
       : undefined;
+  // The integrations this workspace and end user can run now (ready.js); undefined lists everything. The operator key has no workspace
+  // to ask, so it keeps the full list.
+  const readyFor = async (wanted = true) =>
+    wanted && principal.kind === 'workspace' && store
+      ? readyIntegrations({
+          store,
+          workspaceId: principal.workspaceId,
+          userId,
+        })
+      : undefined;
   if (request.method === 'GET' && path === '/v1/tools') {
     const own = (custom?.tools ?? [])
       .filter(
@@ -1027,7 +1039,16 @@ export async function handleRequest(
       )
       .map((tool) => ({ ...publicTool(tool), access: accessOf(tool) }));
     return json({
-      tools: [...visibleTools(principal.scope, principal.integrations), ...own],
+      tools: [
+        ...visibleTools(
+          principal.scope,
+          principal.integrations,
+          await readyFor(
+            new URL(request.url).searchParams.get('all') !== 'true',
+          ),
+        ),
+        ...own,
+      ],
     });
   }
   if (path === '/mcp') {
@@ -1035,6 +1056,7 @@ export async function handleRequest(
       principal,
       env,
       getApproval: connections ? poll : undefined,
+      ready: readyFor,
       listConnections: async () => (connections ? connections.list() : []),
       customTools: custom?.tools.filter((tool) =>
         principal.integrations.has(tool.provider),

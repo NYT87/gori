@@ -140,7 +140,7 @@ test('a workspace key calls a tool over MCP and the execution is listed with cha
     store,
     fetcher: async () => Response.json({ documents: [] }),
   });
-  // Only three integrations public, so the listing stays short (after createHandler, which installs gori.config.js).
+  // Only three integrations public, and only Kakao has a key, so the listing stays short (after createHandler, which installs gori.config.js).
   onlyPublic(['kakao_search', 'dart', 'gmail']);
   const send = (path, { token, body } = {}) =>
     handler(
@@ -184,29 +184,6 @@ test('a workspace key calls a tool over MCP and the execution is listed with cha
       [
         'kakao_search_search_places',
         'kakao_search_search_address',
-        'dart_list_disclosures',
-        'dart_get_company',
-        'dart_get_financial_accounts',
-        'dart_get_financial_statements',
-        'dart_get_financial_ratios',
-        'dart_get_dividends',
-        'dart_get_executives',
-        'dart_get_employees',
-        'dart_get_largest_shareholders',
-        'dart_get_capital_changes',
-        'dart_get_treasury_stock',
-        'dart_get_major_holdings',
-        'dart_get_insider_holdings',
-        'gmail_search_messages',
-        'gmail_get_message',
-        'gmail_send_email',
-        'gmail_forward_message',
-        'gmail_create_draft',
-        'gmail_send_draft',
-        'gmail_delete_draft',
-        'gmail_modify_labels',
-        'gmail_trash_message',
-        'gmail_list_labels',
         'list_connections',
         'get_approval',
       ],
