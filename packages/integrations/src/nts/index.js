@@ -100,13 +100,14 @@ async function call(path, input, secrets, fetch) {
   } catch {
     return { status: 502, error: 'provider_unavailable', providerAttempts: 1 };
   }
-  if (response.status === 429)
-    return { status: 429, error: 'provider_rate_limited', providerAttempts: 1 };
   let data;
   try {
     data = await response.json();
   } catch {
-    return failed;
+    // A 429 needs no body.
+    return response.status === 429
+      ? { status: 429, error: 'provider_rate_limited', providerAttempts: 1 }
+      : failed;
   }
   if (data?.code === -401)
     return { status: 403, error: 'provider_key_invalid', providerAttempts: 1 };
@@ -116,6 +117,8 @@ async function call(path, input, secrets, fetch) {
       error: 'provider_key_not_approved',
       providerAttempts: 1,
     };
+  if (response.status === 429)
+    return { status: 429, error: 'provider_rate_limited', providerAttempts: 1 };
   return response.ok && data?.status_code === 'OK' && Array.isArray(data.data)
     ? { status: 200, data, providerAttempts: 1 }
     : failed;

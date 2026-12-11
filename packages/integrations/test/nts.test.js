@@ -174,7 +174,7 @@ test('business_status maps the key errors to stable codes', async () => {
     [-401, 'provider_key_invalid'],
     [-3, 'provider_key_not_approved'],
   ])
-    for (const http of [200, 401]) {
+    for (const http of [200, 401, 429]) {
       const result = await executeTool(
         STATUS,
         { business_numbers: ['2208162517'] },
@@ -308,6 +308,15 @@ test('verify_business maps key errors and failures without echoing the name', as
     error: 'provider_key_not_approved',
     providerAttempts: 1,
   });
+  for (const [code, error] of [
+    [-401, 'provider_key_invalid'],
+    [-3, 'provider_key_not_approved'],
+  ])
+    assert.deepEqual(await run(() => jsonResponse({ code }, 429)), {
+      status: 403,
+      error,
+      providerAttempts: 1,
+    });
   const failed = { status: 502, error: 'provider_error', providerAttempts: 1 };
   for (const handler of [
     () => jsonResponse({ status_code: 'INTERNAL_ERROR' }, 500),
