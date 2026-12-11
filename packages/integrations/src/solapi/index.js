@@ -264,6 +264,8 @@ export default {
           pfId: input.pf_id,
           templateId: input.template_id,
           variables: input.variables,
+          // The member approved an Alimtalk: no paid SMS fallback when it can't be delivered.
+          disableSms: true,
         },
       })),
     },

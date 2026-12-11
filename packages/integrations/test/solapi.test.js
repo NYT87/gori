@@ -120,6 +120,7 @@ test('send_alimtalk sends the template with its variables', async () => {
       pfId: 'KA01PF2101',
       templateId: 'KA01TP2101',
       variables: { '#{name}': '홍길동' },
+      disableSms: true,
     },
   });
 });
