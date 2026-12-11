@@ -366,6 +366,8 @@ export default {
     '{integration} connects through the {name} OAuth app below. Saving it changes it for {name} too.',
   'integrations.app.borrows.off':
     '{integration} is off until its permission is selected below and saved.',
+  'integrations.guide': 'Setup guide',
+  'integrations.guide.label': 'Setup guide for {name}',
   'integrations.access': 'Access',
   'integrations.access.public': 'Public: every workspace',
   'integrations.access.private': 'Private: no workspace',

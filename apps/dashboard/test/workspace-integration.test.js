@@ -1266,3 +1266,40 @@ test("Reconnect on a shop provider's row sends the shop with it", async () => {
   assert.equal(state.starts[0].shop, 'myshop');
   assert.equal(state.starts[0].connection_id, 'c5');
 });
+
+test('a built-in integration links to its setup guide in a new tab, in both modes and languages', async () => {
+  for (const mode of ['admin', 'member']) {
+    const { app, document } = setup(mode);
+    await app.start();
+    const link = await waitFor(
+      () => page(document)?.querySelector('[data-action=setup-guide]'),
+      `${mode} guide link`,
+    );
+    assert.equal(
+      link.getAttribute('href'),
+      'https://nyt87.github.io/gori/integrations/gmail.html',
+    );
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+    assert.equal(link.textContent, 'Setup guide');
+    assert.match(link.getAttribute('aria-label'), /^Setup guide for .*Gmail/);
+  }
+  assert.ok(ko['integrations.guide'] && ko['integrations.guide.label']);
+});
+
+test('a plugin integration (not built in) has no setup guide link', async () => {
+  const { integrations, oauth_providers } = info();
+  const { built_in: _builtIn, ...plugin } = integrations.gmail;
+  const { app, document } = setup('admin', {
+    config: () => ({
+      integrations: { ...integrations, gmail: plugin },
+      oauth_providers,
+    }),
+  });
+  await app.start();
+  await waitFor(
+    () => page(document)?.querySelector('[data-section=header]'),
+    'header',
+  );
+  assert.equal(document.querySelector('[data-action=setup-guide]'), null);
+});

@@ -1,7 +1,7 @@
 import { h, icon } from '../dom.js';
 import { buildHash } from '../router.js';
 import { openConfirm, openDialog } from './dialog.js';
-import { badge, errorParts, table } from './common.js';
+import { badge, errorParts, guideLink, table } from './common.js';
 
 export const authBadge = (ctx, server) => {
   const key = `mcp_servers.auth.${server.auth}`;
@@ -323,7 +323,7 @@ export async function renderMcpServers(ctx, workspace) {
         t('mcp_servers.add'),
       ),
     ),
-    h('p', {}, t('mcp_servers.lead')),
+    h('p', {}, t('mcp_servers.lead'), ' ', guideLink(ctx, 'mcp')),
     servers.length ? element : h('p', {}, t('mcp_servers.empty')),
   );
 }

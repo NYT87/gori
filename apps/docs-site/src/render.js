@@ -29,6 +29,10 @@ export const PUBLIC_DOCS = [
     summary: 'Running the Node deployment: health checks, upgrades, backups.',
   },
   {
+    file: 'custom-mcp.md',
+    summary: 'Add a remote MCP server to a workspace: fields, tools, limits.',
+  },
+  {
     file: 'integrations.md',
     summary: 'Write an integration that adds a provider’s tools to Gori.',
   },
