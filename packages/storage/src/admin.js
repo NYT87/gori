@@ -351,6 +351,7 @@ export function createAdmin(store, { actor } = {}) {
       await audit(null, 'credential.rotate', null, {
         rotated: result.rotated,
         failed: result.failed.length,
+        skipped: result.skipped.length,
       });
       return result;
     },

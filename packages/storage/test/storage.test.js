@@ -541,6 +541,7 @@ for (const [name, open] of [
       assert.deepEqual(await next.rotateCredentials(), {
         rotated: 2,
         failed: [],
+        skipped: [],
       });
       assert.deepEqual(
         (await next.listProviderCredentials(a.id)).map((r) => r.key_id),
@@ -552,6 +553,7 @@ for (const [name, open] of [
       assert.deepEqual(await next.rotateCredentials(), {
         rotated: 0,
         failed: [],
+        skipped: [],
       });
     } finally {
       await cleanup();
@@ -584,6 +586,7 @@ for (const [name, open] of [
             key_id: 'k0',
           },
         ],
+        skipped: [],
       });
     } finally {
       await cleanup();

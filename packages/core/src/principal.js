@@ -1,5 +1,6 @@
 import { allowedIntegrations } from './plugins.js';
 import { sameSecret } from './admin/auth.js';
+import { tokenCache } from './token-cache.js';
 const json = (data, status, headers) =>
   Response.json(data, { status, headers });
 
@@ -76,6 +77,11 @@ export async function principalFromKey(key, { store, log = console.error }) {
           key.workspace_id,
           provider,
         ),
+      // The token cache of a saved key (not the platform key, which has no row to hang one on).
+      tokens: (id, version) =>
+        id && id !== 'platform' && version !== undefined
+          ? tokenCache(store, key.workspace_id, id, version)
+          : undefined,
       // Which saved key a call would use, without decrypting it: a write members approve pins it (#77).
       ref: (provider, name) =>
         store.credentialRef(key.workspace_id, provider, name),

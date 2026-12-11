@@ -435,6 +435,7 @@ for (const [name, open] of [
       assert.deepEqual(await withK1.rotateCredentials(), {
         rotated: 2,
         failed: [],
+        skipped: [],
       });
       assert.equal((await withK1.currentSignInCode('a@x.com')).code, code);
       assert.equal((await withK1.listInvites(w.id))[0].token, invite.token);

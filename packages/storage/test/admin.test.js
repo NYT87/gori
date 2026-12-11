@@ -64,7 +64,7 @@ test('each admin action writes exactly one audit event with the documented field
   assert.deepEqual(pick(events[5], ['workspace_id', 'target_id', 'details']), {
     workspace_id: null,
     target_id: null,
-    details: { rotated: 0, failed: 0 },
+    details: { rotated: 0, failed: 0, skipped: 0 },
   });
   assert.ok(events.every((e) => e.actor === 'cli:test'));
   await store.close();

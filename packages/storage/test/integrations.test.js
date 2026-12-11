@@ -116,6 +116,8 @@ for (const [name, open] of [
         { restApiKey: 'own' },
       );
       assert.deepEqual(await store.resolveCredentials(w.id, 'kakao_search'), {
+        id: own.id,
+        version: 0,
         secrets: { restApiKey: 'own' },
       });
       assert.deepEqual(
@@ -138,6 +140,8 @@ for (const [name, open] of [
       );
       await store.setWorkspaceKeySource(w.id, 'kakao_search', 'own');
       assert.deepEqual(await store.resolveCredentials(w.id, 'kakao_search'), {
+        id: own.id,
+        version: 0,
         secrets: { restApiKey: 'own' },
       });
       await store.deleteProviderCredentials(w.id, own.id);
@@ -216,9 +220,14 @@ for (const [name, open] of [
       await store.setPlatformCredentials('kakao_search', {
         restApiKey: 'platform',
       });
-      await store.addProviderCredentials(w.id, 'kakao_search', 'Team B', {
-        restApiKey: 'b',
-      });
+      const b = await store.addProviderCredentials(
+        w.id,
+        'kakao_search',
+        'Team B',
+        {
+          restApiKey: 'b',
+        },
+      );
       const a = await store.addProviderCredentials(
         w.id,
         'kakao_search',
@@ -231,11 +240,11 @@ for (const [name, open] of [
       });
       assert.deepEqual(
         await store.resolveCredentials(w.id, 'kakao_search', 'Team B'),
-        { secrets: { restApiKey: 'b' } },
+        { id: b.id, version: 0, secrets: { restApiKey: 'b' } },
       );
       assert.deepEqual(
         await store.resolveCredentials(w.id, 'kakao_search', a.id),
-        { secrets: { restApiKey: 'a' } },
+        { id: a.id, version: 0, secrets: { restApiKey: 'a' } },
       );
       assert.deepEqual(
         await store.resolveCredentials(w.id, 'kakao_search', 'Team C'),
@@ -264,6 +273,7 @@ for (const [name, open] of [
       assert.deepEqual(await withK1.rotateCredentials(), {
         rotated: 1,
         failed: [],
+        skipped: [],
       });
       assert.deepEqual(await withK1.getPlatformCredentials('naver_search'), {
         clientId: 'a',
@@ -285,6 +295,7 @@ for (const [name, open] of [
             key_id: 'k0',
           },
         ],
+        skipped: [],
       });
     } finally {
       await fx.cleanup();
