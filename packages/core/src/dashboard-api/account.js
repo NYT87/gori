@@ -2,7 +2,7 @@
 // Each takes the route context from http.js and returns data or a Response; failures are AdminErrors.
 import { AdminError } from '../admin/errors.js';
 import { parseEmail, parseUserName } from '../admin/input.js';
-import { isDevelopment } from '../config.js';
+import { isDevelopment, signupEnabled } from '../config.js';
 import { deliverInvite } from '../email/deliver.js';
 import { signInCodeMessage } from '../email/messages.js';
 import { sessionCookie, sessionToken } from './auth.js';
@@ -19,10 +19,11 @@ const json = (data, status, headers) =>
     headers: { 'cache-control': 'no-store', ...headers },
   });
 
-// Sends a code only to a member of some workspace, an email with an open invite, or one a plugin lets in (plugins.js `signIn`), at
-// most 5 requests per 15 minutes and 20 per (UTC) day per email, and 20 per 15 minutes per client address (counted first, for every
+// Sends a code only to a member of some workspace, an email with an open invite, or one a plugin lets in (plugins.js `signIn`), or,
+// with GORI_SIGNUP=true, to any email (a new one creates an account when it verifies). Every case has the same limits:
+// at most 5 requests per 15 minutes and 20 per (UTC) day per email, and 20 per 15 minutes per client address (counted first, for every
 // request, under the key `ip:<address>`). While an email's code is still live no new one is sent, so a stranger cannot replace it
-// or burn the email's limits. Unknown emails write nothing but the address count.
+// or burn the email's limits. With sign-up off, unknown emails write nothing but the address count.
 async function sendSignInCode(
   { env, store, mailer, log, clientAddress },
   email,
@@ -41,6 +42,7 @@ async function sendSignInCode(
   const member = user && (await store.listUserWorkspaces(user.id)).length > 0;
   if (
     !member &&
+    !signupEnabled(env) &&
     !(await store.hasOpenInvite(email)) &&
     !(await letsSignIn(email, store))
   )

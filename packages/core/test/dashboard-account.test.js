@@ -236,6 +236,45 @@ test('a sign-in request for an unknown email writes nothing', async (t) => {
   assert.deepEqual(query('SELECT * FROM sign_in_codes'), []);
 });
 
+test('with GORI_SIGNUP=true an unknown email gets a code, limited like any other, and verifying it creates a user with no workspace, who then creates and owns one', async (t) => {
+  const { sent, call, exec, codeIn } = await setup(t, {
+    GORI_PUBLIC_URL: ORIGIN,
+    GORI_SIGNUP: 'true',
+    ...MAIL,
+  });
+  for (let i = 0; i < 6; i += 1) {
+    const response = await call('POST', 'sign-in', {
+      body: { email: 'new@x.test' },
+    });
+    assert.deepEqual(
+      [response.status, await response.json()],
+      [202, { sent: true }],
+    );
+    if (i === 0) {
+      const verified = await call('POST', 'sign-in/verify', {
+        body: { email: 'new@x.test', code: codeIn(sent[0]) },
+      });
+      assert.equal(verified.status, 200);
+      const body = await verified.json();
+      assert.deepEqual([body.user.email, body.workspaces], ['new@x.test', []]);
+      // The new user's first step: a workspace of their own, which they own.
+      const cookie = verified.headers.get('set-cookie').split(';')[0];
+      const created = await call('POST', 'workspaces', {
+        cookie,
+        body: { name: 'Mine' },
+      });
+      assert.equal(created.status, 200);
+      const me = await (await call('GET', 'me', { cookie })).json();
+      assert.deepEqual(
+        me.workspaces.map((w) => [w.name, w.role]),
+        [['Mine', 'owner']],
+      );
+    }
+    exec('DELETE FROM sign_in_codes');
+  }
+  assert.equal(sent.length, 5);
+});
+
 test('verify sets the __Host-gori_session cookie with exactly HttpOnly, SameSite=Lax, Path=/ and Secure', async (t) => {
   const { store, sent, call, codeIn } = await setup(t);
   const w = await store.createWorkspace('Acme');
@@ -247,7 +286,9 @@ test('verify sets the __Host-gori_session cookie with exactly HttpOnly, SameSite
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.user.email, 'm@x.test');
-  assert.deepEqual(body.workspaces, [{ id: w.id, name: 'Acme' }]);
+  assert.deepEqual(body.workspaces, [
+    { id: w.id, name: 'Acme', role: 'owner' },
+  ]);
   const [pair, ...attributes] = response.headers.get('set-cookie').split('; ');
   assert.match(pair, /^__Host-gori_session=[A-Za-z0-9_-]{20,}$/);
   assert.deepEqual(attributes.sort(), [
@@ -359,8 +400,8 @@ test('me lists the workspaces; after sign-out me is 401', async (t) => {
   const body = await me.json();
   assert.equal(body.user.email, 'm@x.test');
   assert.deepEqual(body.workspaces, [
-    { id: a.id, name: 'Acme' },
-    { id: b.id, name: 'Beta' },
+    { id: a.id, name: 'Acme', role: 'owner' },
+    { id: b.id, name: 'Beta', role: 'owner' },
   ]);
 
   const out = await call('POST', 'sign-out', { cookie });
@@ -471,7 +512,7 @@ test('invites: read and accept with the invited email', async (t) => {
   );
   assert.deepEqual(
     (await (await call('GET', 'me', { cookie })).json()).workspaces,
-    [{ id: w.id, name: 'Acme' }],
+    [{ id: w.id, name: 'Acme', role: 'owner' }],
   );
   // Used now.
   const again = await call('POST', `invites/${invite.token}/accept`, {

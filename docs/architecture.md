@@ -103,7 +103,7 @@ Sign-in is an emailed 8-digit code (stored encrypted so the operator can read it
 
 | Member route group | Under `/v1/dashboard` |
 | --- | --- |
-| Account | `sign-in`, `sign-in/verify`, `sign-out`, `me` (`GET`, and `PATCH` for the display name) |
+| Account | `sign-in`, `sign-in/verify`, `sign-out`, `me` (`GET`, and `PATCH` for the display name), `workspaces` (`POST`, a workspace the person owns) |
 | Invites | `invites/{token}`, `invites/{token}/accept` |
 | Catalogs | `providers`, `tools`, `oauth/providers` |
 | Workspace | `workspaces/{id}`, `keys`, `credentials`, `oauth-apps`, `integrations/{provider}`, `connections` |

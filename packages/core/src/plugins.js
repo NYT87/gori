@@ -20,10 +20,11 @@
 //                  true lets a signed-in member open a workspace core would not (core: its members only).
 //   permits({ principal, action, workspaceId, store }) -> boolean
 //                  false refuses a signed-in member an action on a workspace they may open (403 forbidden), asked after authorize().
-//   admit({ kind, workspaceId?, email?, store }) -> boolean
-//                  false refuses something new: kind 'workspace' (created by the operator: 409 workspace_limit_reached),
+//   admit({ kind, workspaceId?, email?, userId?, store }) -> boolean
+//                  false refuses something new: kind 'workspace' (created by the operator, or by a signed-in member, who comes
+//                  with userId and email: 409 workspace_limit_reached),
 //                  'connection' (an OAuth sign-in at its start and at the callback, a saved key: connection_limit_reached) or
-//                  'member' (an invite or an add: member_limit_reached). Core has no such limits; this is where a plugin sets them.
+//                  'member' (an invite or an add: member_limit_reached). Core's only one is GORI_WORKSPACES_PER_USER; this is where a plugin sets them.
 //   addingMember({ workspaceId, email, name, actor, store })
 //                  Runs before core puts someone on a workspace (the operator's add, an accepted invite). If it throws, nobody is
 //                  added, so a plugin that also enrolls the person elsewhere (the cloud's organization) never leaves them half added.

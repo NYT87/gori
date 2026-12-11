@@ -283,6 +283,47 @@ test('member: the last member cannot remove themselves', async () => {
   );
 });
 
+test('member: the owner is badged and cannot be removed; an admin can', async () => {
+  const { app, document } = setup('member', {
+    members: [
+      {
+        user_id: 'u1',
+        email: 'ana@example.com',
+        role: 'owner',
+        added_by: 'admin',
+        created_at: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        user_id: 'u2',
+        email: 'bo@example.com',
+        role: 'admin',
+        added_by: 'user:u1',
+        created_at: '2026-12-02T00:00:00.000Z',
+      },
+    ],
+  });
+  await app.start();
+  await waitFor(() => section(document), 'members tab');
+  const remove = (id) =>
+    section(document).querySelector(
+      `[data-member=${id}] [data-action=remove-member]`,
+    );
+  assert.equal(remove('u1').disabled, true);
+  assert.equal(
+    remove('u1').getAttribute('aria-label'),
+    'The owner cannot be removed',
+  );
+  assert.equal(remove('u2').disabled, false);
+  assert.equal(
+    section(document).querySelector('[data-member=u1] .ds-badge').textContent,
+    'Owner',
+  );
+  assert.equal(
+    section(document).querySelector('[data-member=u2] .ds-badge'),
+    null,
+  );
+});
+
 test('without a public URL the invite dialog says so, and an invite with no link has no copy button', async () => {
   const { app, document, window } = setup('admin', {
     inviteError: 'public_url_not_configured',

@@ -11,7 +11,7 @@ There are two ways to connect an agent:
 
 ## How an agent uses Gori
 
-1. **Discover.** `GET /v1/tools` returns every tool with its `id`, `provider`, `description`, and `inputSchema`.
+1. **Discover.** `GET /v1/tools` returns the tools the workspace can run now (a key integration needs a key, an OAuth integration needs a connected account for the `Gori-User-Id` user) with their `id`, `provider`, `description`, and `inputSchema`. Add `?all=true` to list every tool the key may use. MCP `tools/list` follows the same rule.
 2. **Offer.** Your agent passes those tools to the model as tool definitions.
 3. **Call.** When the model picks a tool, your agent sends its arguments to `POST /v1/tools/{id}/execute`.
 4. **Return.** Send Gori's response back to the model: the provider data on success, or `{"error": "<code>"}` on failure. Error codes are stable and documented in the [HTTP API](api.md#error-codes), so the model can tell a bad argument (`invalid_input`) from a missing credential (`provider_not_configured`) or a rate limit (`provider_rate_limited` with status 429).
