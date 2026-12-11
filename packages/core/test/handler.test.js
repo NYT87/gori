@@ -111,6 +111,7 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'naver',
     'cafe24',
     'solapi',
+    'popbill',
   ]);
   assert.deepEqual(integrations.youtube.name, { en: 'YouTube', ko: '유튜브' });
   assert.equal(integrations.youtube.oauth_provider, 'google');

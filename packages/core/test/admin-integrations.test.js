@@ -126,6 +126,7 @@ test('lists every integration with its access from the startup config, public by
       'naver',
       'cafe24',
       'solapi',
+      'popbill',
       'mcp',
     ],
   );
@@ -406,6 +407,14 @@ test('workspace detail reports what each integration allows and which key it use
     },
     {
       id: 'solapi',
+      kind: 'own_key_only',
+      allowed: false,
+      key_source: null,
+      uses: 'none',
+      platform_available: false,
+    },
+    {
+      id: 'popbill',
       kind: 'own_key_only',
       allowed: false,
       key_source: null,

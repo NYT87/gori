@@ -329,6 +329,11 @@ test('every catalog tool has an English title and summary', async () => {
       'Solapi send SMS',
       'Solapi send Alimtalk',
       'Solapi Alimtalk templates',
+      'Popbill point balance',
+      'Popbill search invoices',
+      'Popbill get invoice',
+      'Popbill start 홈택스 collection',
+      'Popbill 홈택스 collection result',
     ],
   );
 });

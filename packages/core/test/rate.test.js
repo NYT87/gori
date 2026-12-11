@@ -27,6 +27,7 @@ test('the providers come from the catalog and the default is 60', () => {
     'law',
     'naver',
     'nts',
+    'popbill',
     'solapi',
     'youtube',
   ]);
@@ -48,6 +49,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     law: 60,
     naver: 60,
     nts: 60,
+    popbill: 60,
     solapi: 60,
     youtube: 60,
     google_calendar: 60,
@@ -67,6 +69,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     law: 60,
     naver: 60,
     nts: 60,
+    popbill: 60,
     solapi: 60,
     youtube: 60,
     google_calendar: 60,
@@ -86,6 +89,7 @@ test('parseRateLimits defaults to 60 and applies overrides', () => {
     law: 60,
     naver: 60,
     nts: 60,
+    popbill: 60,
     solapi: 60,
     youtube: 60,
     google_calendar: 60,
@@ -120,6 +124,7 @@ test('parseRateLimits tolerates spaces and rejects unknown names', () => {
     law: 60,
     naver: 60,
     nts: 60,
+    popbill: 60,
     solapi: 60,
     youtube: 60,
     google_calendar: 60,
@@ -162,7 +167,7 @@ test('checkRateLimitConfig names the variable, never the value', () => {
     () => checkRateLimitConfig({ GORI_RATE_LIMITS: 'secretish:9' }),
     (error) =>
       error.message ===
-        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: cafe24, dart, datagokr, ecos, gmail, google_calendar, google_drive, instagram, kakao, kakao_search, kis, krx, law, naver, nts, solapi, youtube; limits 0 to 2147483647)' &&
+        'GORI_RATE_LIMITS must be a comma-separated list of provider:limit (providers: cafe24, dart, datagokr, ecos, gmail, google_calendar, google_drive, instagram, kakao, kakao_search, kis, krx, law, naver, nts, popbill, solapi, youtube; limits 0 to 2147483647)' &&
       !error.message.includes('secretish'),
   );
 });

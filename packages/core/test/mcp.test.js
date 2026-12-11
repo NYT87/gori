@@ -35,6 +35,7 @@ const ALL = new Set([
   'kakao',
   'naver',
   'solapi',
+  'popbill',
   'cafe24',
 ]);
 const rpc = (message, headers, env = {}) =>
@@ -340,6 +341,11 @@ test('tools/list returns every catalog tool in one page', async () => {
       'solapi_send_sms',
       'solapi_send_alimtalk',
       'solapi_list_templates',
+      'popbill_get_balance',
+      'popbill_search_invoices',
+      'popbill_get_invoice',
+      'popbill_request_hometax_job',
+      'popbill_get_hometax_job',
       'list_connections',
       'get_approval',
     ],
