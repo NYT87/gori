@@ -104,6 +104,8 @@ test('config.json carries what the dashboards show of each integration and OAuth
     'kis',
     'gmail',
     'youtube',
+    'google_calendar',
+    'google_drive',
     'instagram',
     'kakao',
     'naver',

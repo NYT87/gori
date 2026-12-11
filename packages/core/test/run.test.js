@@ -7,6 +7,8 @@ const ALL = new Set([
   'dart',
   'gmail',
   'youtube',
+  'google_calendar',
+  'google_drive',
   'instagram',
   'kakao',
   'naver',
