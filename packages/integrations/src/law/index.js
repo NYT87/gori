@@ -125,6 +125,10 @@ function validate(schema, input) {
       return (
         typeof value === 'string' && (value !== '' || !required.includes(name))
       );
+    if (rule.type === 'object')
+      return (
+        value !== null && typeof value === 'object' && !Array.isArray(value)
+      );
     return typeof value === rule.type;
   });
 }

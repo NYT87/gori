@@ -821,7 +821,7 @@ export async function completeAuthorization({
     provider: row.provider,
     oauthApp: row.oauthApp,
     oauthClientId: row.oauthClientId,
-    shop: state.slice(state.indexOf('.') + 1),
+    shop: state.includes('.') ? state.slice(state.indexOf('.') + 1) : undefined,
   });
   if (typeof code !== 'string' || !code || !redirect || !target)
     return fail('exchange_failed');

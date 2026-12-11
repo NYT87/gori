@@ -273,3 +273,18 @@ test('daily dates accept real days, leap days included, and the last row stays b
     /\/json\/kr\/99001\/100000\/722Y001\/D\/20240229\/20240301$/,
   );
 });
+
+test('a reply over the size cap is a provider_error and the read stops', async () => {
+  let pulls = 0;
+  const chunk = new Uint8Array(1_000_000).fill(32);
+  const body = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      controller.enqueue(chunk);
+    },
+  });
+  const fetcher = scriptedFetcher(() => new Response(body, { status: 200 }));
+  const result = await call('ecos.search_tables', { query: '금리' }, fetcher);
+  assert.deepEqual(result, failed(502, 'provider_error'));
+  assert.ok(pulls < 20, `read ${pulls} chunks`);
+});

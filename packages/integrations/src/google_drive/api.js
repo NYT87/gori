@@ -5,7 +5,7 @@ import { googleCall, ok, optional, PAGE, pick } from '../google.js';
 // File names and contents are written by third parties: untrusted text for the agent, as with Gmail.
 const BASE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-export const MAX_READ_BYTES = 1_000_000;
+const MAX_READ_BYTES = 1_000_000;
 const MAX_CONTENT = 1_000_000;
 const DOC = 'application/vnd.google-apps.document';
 // Google-native types read_file exports, and what it exports them as.

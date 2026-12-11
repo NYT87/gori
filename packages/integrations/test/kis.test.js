@@ -99,7 +99,7 @@ test('get_price issues a token, then reads the quote with KIS headers', async ()
   assert.deepEqual(result, {
     status: 200,
     data: { price: { stck_prpr: '70000' } },
-    providerAttempts: 1,
+    providerAttempts: 2,
   });
   const [issue, read] = fetcher.calls;
   assert.equal(issue.url, `${REAL}/oauth2/tokenP`);
@@ -184,7 +184,7 @@ test('a token KIS keeps refusing is a provider_error, not a loop', async () => {
   assert.deepEqual(result, {
     status: 502,
     error: 'provider_error',
-    providerAttempts: 1,
+    providerAttempts: 4,
   });
   assert.equal(apiCalls(fetcher).length, 2);
 });
@@ -257,7 +257,7 @@ test('the per-second call limit is provider_rate_limited', async () => {
   assert.deepEqual(result, {
     status: 429,
     error: 'provider_rate_limited',
-    providerAttempts: 1,
+    providerAttempts: 2,
   });
 });
 
@@ -270,7 +270,7 @@ test('a business error never reaches the client', async () => {
   assert.deepEqual(result, {
     status: 502,
     error: 'provider_error',
-    providerAttempts: 1,
+    providerAttempts: 2,
   });
   assert.ok(!JSON.stringify(result).includes('12345678'));
 });
@@ -302,6 +302,7 @@ test('without a saved key nothing is sent', async () => {
   );
   assert.equal(result.status, 503);
   assert.equal(result.error, 'provider_not_configured');
+  assert.equal(result.providerAttempts, 0);
   assert.equal(fetcher.calls.length, 0);
 });
 
@@ -584,6 +585,51 @@ test('a storage error while dropping a refused token propagates, not provider_un
     runKis('kis.get_price', { ticker: '005930' }, KEY, fetcher, tokens),
     (error) => error === failure,
   );
+});
+
+test('a saved mode is matched without case or surrounding spaces', async () => {
+  for (const mode of ['Real', ' real ', 'PAPER']) {
+    const { store } = keyed(mode);
+    const fetcher = kis(() => ok({ output: {} }));
+    const result = await run(
+      'kis.get_price',
+      { ticker: '005930' },
+      store,
+      fetcher,
+    );
+    assert.equal(result.status, 200, mode);
+    const host = mode.trim().toLowerCase() === 'real' ? REAL : PAPER;
+    assert.equal(fetcher.calls[0].url, `${host}/oauth2/tokenP`);
+  }
+});
+
+test('providerAttempts counts every request: token, call and the retry after a refused token', async () => {
+  const { store } = keyed();
+  let reads = 0;
+  let issued = 0;
+  const fetcher = kis(
+    () =>
+      ++reads === 1
+        ? jsonResponse({ rt_cd: '1', msg_cd: 'EGW00123' }, 500)
+        : ok({ output: { stck_prpr: '1' } }),
+    () => token(`tok-${++issued}`),
+  );
+  const result = await run(
+    'kis.get_price',
+    { ticker: '005930' },
+    store,
+    fetcher,
+  );
+  assert.equal(fetcher.calls.length, 4); // issue, call, issue, call
+  assert.equal(result.providerAttempts, 4);
+  // A cached token costs the next call one request only.
+  const again = await run(
+    'kis.get_price',
+    { ticker: '005930' },
+    store,
+    fetcher,
+  );
+  assert.equal(again.providerAttempts, 1);
 });
 
 test('the three-month cutoff clamps to the last day of the target month', () => {

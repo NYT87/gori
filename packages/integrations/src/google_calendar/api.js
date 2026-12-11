@@ -61,7 +61,9 @@ function eventFields({
   if (start !== undefined && end !== undefined) {
     if (
       DATE.test(start) !== DATE.test(end) ||
-      Date.parse(end) < Date.parse(start)
+      (DATE.test(start)
+        ? Date.parse(end) <= Date.parse(start)
+        : Date.parse(end) < Date.parse(start))
     )
       return null;
   }

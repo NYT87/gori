@@ -2,14 +2,17 @@ import { isObject } from '../schema.js';
 // Read-only 공공데이터포털 (data.go.kr) tools on the workspace's own service key. One key works across APIs, but each API needs
 // its own usage approval (활용신청), so "not approved" is its own error code. The key goes only into the request URL, which is
 // never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
+import { readCappedText } from '../read.js';
+
 const API = 'https://apis.data.go.kr/';
 const isInt = (value, min, max) =>
   Number.isInteger(value) && value >= min && value <= max;
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
+const MAX_REPLY_BYTES = 5_000_000;
 
 // Each tool: its path, the data set it reads (returned as `source` for attribution), and the API's own query parameters.
 // `json`: the API takes resultType=json; otherwise it answers XML only.
-export const APIS = {
+const APIS = {
   'datagokr.search_companies': {
     path: '1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2',
     source: '금융위원회_기업기본정보 (data.go.kr 15043184)',
@@ -285,7 +288,8 @@ export async function request(api, params, secrets, fetcher = fetch) {
       return fail(403, 'provider_key_not_approved');
     if (response.status === 429) return fail(429, 'provider_rate_limited');
     if (!response.ok) return fail(502, 'provider_error');
-    text = await response.text();
+    text = await readCappedText(response, MAX_REPLY_BYTES);
+    if (text === null) return fail(502, 'provider_error');
   } catch {
     return fail(502, 'provider_unavailable');
   }

@@ -158,3 +158,24 @@ test('an optional string may be empty, a required one may not', async () => {
   const result = await run({ query: '' }, scriptedFetcher(answer(REPLY)));
   assert.equal(result.status, 400);
 });
+
+test('an object argument must be a plain object: null and arrays are invalid_input', async () => {
+  // No snapshot tool takes an object today, so give one a temporary object property.
+  const { properties } = snapshot.tools.find(
+    (tool) => tool.name === 'search_law_name',
+  ).inputSchema;
+  properties.extra = { type: 'object' };
+  try {
+    for (const extra of [null, []]) {
+      const fetcher = scriptedFetcher(answer(REPLY));
+      const result = await run({ query: '민법', extra }, fetcher);
+      assert.equal(result.error, 'invalid_input');
+      assert.equal(fetcher.calls.length, 0);
+    }
+    const fetcher = scriptedFetcher(answer(REPLY));
+    const result = await run({ query: '민법', extra: { a: 1 } }, fetcher);
+    assert.equal(result.status, 200);
+  } finally {
+    delete properties.extra;
+  }
+});
