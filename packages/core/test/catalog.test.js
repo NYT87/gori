@@ -59,6 +59,7 @@ test('the built-in list installs the catalog core reads', () => {
     'datagokr',
     'nts',
     'krx',
+    'law',
     'gmail',
     'youtube',
     'instagram',
@@ -95,6 +96,7 @@ test('the built-in list installs the catalog core reads', () => {
     'kakao',
     'kakao_search',
     'krx',
+    'law',
     'naver',
     'nts',
     'solapi',
@@ -105,7 +107,7 @@ test('the built-in list installs the catalog core reads', () => {
       (entry) =>
         !('run' in entry) &&
         !('parse' in entry) &&
-        entry.inputSchema.properties.connection,
+        (entry.provider === 'law' || entry.inputSchema.properties.connection),
     ),
   );
 });
@@ -382,6 +384,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'kakao',
       'kakao_search',
       'krx',
+      'law',
       'mcp',
       'naver',
       'nts',
@@ -448,4 +451,26 @@ test('an integration id with a digit can be rate-limited and scoped like any oth
   } finally {
     useIntegrations(builtIn);
   }
+});
+
+test('a keyless integration takes no credentials or oauth, and its tools get no connection input', () => {
+  const keyless = (over = {}) => ({
+    id: 'open',
+    kind: 'keyless',
+    name: { en: 'Open', ko: '오픈' },
+    tools: [tool({ id: 'open.get_thing' })],
+    ...over,
+  });
+  refused(
+    [keyless({ credentials: ['apiKey'] })],
+    /no oauth and no credentials/,
+  );
+  refused([keyless({ oauth })], /no oauth and no credentials/);
+  useIntegrations([keyless()]);
+  assert.deepEqual(providers, {});
+  assert.equal(integrations.open.kind, 'keyless');
+  assert.equal(integrationInfo.integrations.open.credentials, undefined);
+  assert.equal(tools[0].connection, undefined);
+  assert.equal(tools[0].inputSchema.properties.connection, undefined);
+  useIntegrations(builtIn);
 });

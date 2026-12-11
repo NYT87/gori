@@ -17,6 +17,19 @@ Built-in integrations live in `packages/integrations`. Anyone can publish anothe
 - **Narrow handles.** `run` receives only the validated input, a `fetch`, and its own connection's token (OAuth) or saved key's
   secrets (key kinds). Never the store, the environment or other connections. Never store or cache a provider's response.
 
+## Kinds
+
+`kind` says what credential an integration's tools run with:
+
+- `oauth`: a connected account; core hands `run` its `token`.
+- `platform_key`: the operator may enter one key for every workspace; a workspace uses it or its own.
+- `own_key_only`: every workspace enters its own key.
+- `keyless`: a public service with no key or account (the built-in `law`, 법제처's MCP server). It takes neither `credentials` nor
+  `oauth`, its tools get no `connection` input, and `run` receives only `{ input, fetch }`. Access is `public` or `private` in
+  `gori.config.js` like any other integration, and its calls count toward the per-minute rate limit and the monthly quota. A
+  keyless integration that fronts a remote MCP server can call it with `callRemoteTool` from `@gorihq/core/mcp-client` (the client
+  custom MCP servers use) and ship a static snapshot of the server's tools, so the catalog never depends on the network.
+
 ## Contract versions
 
 `CONTRACT` (exported by `@gorihq/core/catalog` and by the kit) is the major version of the integration contract the installed

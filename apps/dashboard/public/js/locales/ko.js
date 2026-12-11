@@ -351,6 +351,7 @@ export default {
   'integrations.key.title': '플랫폼 키',
   'integrations.key.set': '플랫폼 키 설정됨',
   'integrations.key.unset': '플랫폼 키 없음',
+  'integrations.key.keyless': '키 불필요',
   'integrations.key.own_only': '워크스페이스마다 자체 키 사용',
   'integrations.key.replace': '키 교체',
   'integrations.key.remove.title': '{provider} 플랫폼 키를 삭제할까요?',

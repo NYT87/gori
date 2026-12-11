@@ -349,6 +349,7 @@ export default {
   'integrations.key.title': 'Platform key',
   'integrations.key.set': 'Platform key set',
   'integrations.key.unset': 'No platform key',
+  'integrations.key.keyless': 'No key needed',
   'integrations.key.own_only': 'Each workspace uses its own key',
   'integrations.key.replace': 'Replace key',
   'integrations.key.remove.title': 'Remove the {provider} platform key?',

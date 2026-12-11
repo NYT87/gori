@@ -68,6 +68,17 @@ export async function renderIntegration(ctx, route) {
           )
         : null,
     );
+  else if (integration.kind === 'keyless')
+    keySection = h(
+      'section',
+      { class: 'ds-card credential-card', 'data-section': 'platform-key' },
+      h(
+        'div',
+        { class: 'card-head' },
+        h('h2', {}, t('integrations.key.title')),
+        keyState(ctx, integration),
+      ),
+    );
   else if (integration.kind === 'custom_mcp')
     keySection = h(
       'section',

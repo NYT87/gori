@@ -3,6 +3,7 @@
 //   own_key_only   every workspace enters its own key (OpenDART's terms forbid sharing one)
 //   oauth          accounts are connected through the platform's OAuth app (oauth_providers); `provider` names the OAuth provider
 //                  an integration borrows (Gmail and YouTube use Google's accounts and app), otherwise it is the integration's own id
+//   keyless        a public service: no key, no account, nothing to choose
 //   custom_mcp     the workspace's own remote MCP servers (custom-mcp.js): members add them; no key choice
 import { integrations, tools, oauthProviders } from './catalog.js';
 import { baseScopesOf } from './oauth/providers.js';

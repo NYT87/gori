@@ -48,7 +48,7 @@ Losing every key that encrypted a row makes those credentials unrecoverable: re-
 
 ## Integration access
 
-Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Gmail, YouTube, Instagram, Kakao, Naver, Solapi, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
+Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law, Gmail, YouTube, Instagram, Kakao, Naver, Solapi, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
 
 - **Public** (the default): every workspace may use it, and so may the operator key.
 - **Private**: nobody may, the operator key included.

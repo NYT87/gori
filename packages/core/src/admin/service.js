@@ -538,8 +538,8 @@ export function createAdminService({
             : keySource === 'own' || !hasPlatform
               ? 'none'
               : 'platform';
-      // Custom MCP servers carry their own authentication: there is no key to choose.
-      if (kind === 'custom_mcp')
+      // Custom MCP servers carry their own authentication, a keyless integration has none: there is no key to choose.
+      if (kind === 'custom_mcp' || kind === 'keyless')
         return {
           id,
           kind,
@@ -977,7 +977,7 @@ export function createAdminService({
           'invalid_input',
           'key_source must be platform, own or null',
         );
-      if (kind === 'custom_mcp')
+      if (kind === 'custom_mcp' || kind === 'keyless')
         throw new AdminError('invalid_input', `${id} has no key to choose`);
       if (kind === 'own_key_only' && keySource === 'platform')
         throw new AdminError('invalid_input', `${id} has no platform key`);
