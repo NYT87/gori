@@ -121,7 +121,13 @@ export async function googleCall(
     };
   if (response.status === 204) return { body: {} };
   try {
-    if (!raw) return { body: await response.json() };
+    if (!raw) {
+      const body = await response.json();
+      // A 200 that is not a JSON object (null, an array) is no answer these tools can read.
+      if (body === null || typeof body !== 'object' || Array.isArray(body))
+        throw new Error('not an object');
+      return { body };
+    }
     const reader = response.body.getReader();
     const chunks = [];
     let total = 0;

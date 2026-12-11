@@ -30,6 +30,18 @@ const size = (value) =>
     ? true
     : Number.isInteger(value) && value >= 1 && value <= 100;
 
+// Parentheses outside single-quoted strings (Drive escapes a quote inside one as \') must balance, or the caller could close the wrapper
+// that adds `trashed = false`. A double quote outside them is refused: it could hide parentheses from this count.
+const balanced = (query) => {
+  let depth = 0;
+  for (const [, paren] of query.matchAll(/'(?:\\.|[^'\\])*'|([()"])/g)) {
+    if (paren === '"') return false;
+    if (paren === '(') depth++;
+    else if (paren === ')' && --depth < 0) return false;
+  }
+  return depth === 0;
+};
+
 const PARSERS = {
   'google_drive.search_files': ({
     query,
@@ -41,7 +53,10 @@ const PARSERS = {
     Object.keys(extra).length ||
     !(
       query === undefined ||
-      (typeof query === 'string' && query.trim() && query.length <= 1000)
+      (typeof query === 'string' &&
+        query.trim() &&
+        query.length <= 1000 &&
+        balanced(query))
     ) ||
     !size(page_size) ||
     typeof include_trashed !== 'boolean' ||
