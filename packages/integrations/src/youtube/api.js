@@ -1,3 +1,4 @@
+import { isObject } from '../schema.js';
 import { googleCall } from '../google.js';
 
 // YouTube tools (#34, writes #65) on a workspace's connected Google account (reads: youtube.readonly; writes and comment reads: youtube.force-ssl). The access token comes from a
@@ -12,8 +13,6 @@ const REGION = /^[A-Za-z]{2}$/;
 // Playlist-item and comment ids are longer and may contain dots.
 const ITEM_ID = /^[A-Za-z0-9_.-]{2,128}$/;
 const PRIVACY = ['private', 'unlisted', 'public'];
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const limit = (value, max) =>
   value === undefined
     ? 10

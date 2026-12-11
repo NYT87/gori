@@ -1,11 +1,10 @@
-import { googleCall } from '../google.js';
+import { isObject } from '../schema.js';
+import { googleCall, ok, optional, PAGE, pick } from '../google.js';
 
 // Google Drive tools. The access token comes from a resolved connection; nothing here stores, caches or logs it or a file's content.
 // File names and contents are written by third parties: untrusted text for the agent, as with Gmail.
 const BASE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const MAX_READ_BYTES = 1_000_000;
 const MAX_CONTENT = 1_000_000;
 const DOC = 'application/vnd.google-apps.document';
@@ -20,11 +19,6 @@ const TEXT_TYPE =
 const FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,parents';
 
 const ID = /^[A-Za-z0-9_-]{1,256}$/;
-const PAGE = /^[A-Za-z0-9_.~+/=-]{1,2048}$/;
-const optional = (value, pattern) =>
-  value === undefined || (typeof value === 'string' && pattern.test(value));
-const pick = (object) =>
-  Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined));
 const size = (value) =>
   value === undefined
     ? true
@@ -114,7 +108,6 @@ const fileOf = (file) => ({
     .filter((id) => typeof id === 'string')
     .slice(0, 10),
 });
-const ok = (data) => ({ status: 200, providerAttempts: 1, data });
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 
 // `input` is already validated by parseDriveInput. Result: { status, data | error, providerAttempts }.

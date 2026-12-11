@@ -1,11 +1,10 @@
+import { isObject } from '../schema.js';
 // Read-only Korean market data from KRX, served by the Financial Services Commission (금융위원회) APIs on data.go.kr, on the
 // workspace's own service key. The key goes only into the request URL, which is never logged or returned. Provider bodies and
 // messages are never forwarded: failures become stable error codes.
 import { request } from '../datagokr/api.js';
 import { isDate } from '../schema.js';
 
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const STOCKS = 'GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2';
 // Each tool's data.go.kr operation, the inputs it filters on (input name -> query parameter) and the inputs it requires.
 const TOOLS = {

@@ -331,6 +331,7 @@ for (const [name, open] of [
       assert.deepEqual(await withK1.rotateCredentials(), {
         rotated: 1,
         failed: [],
+        skipped: [],
       });
       assert.equal(
         (await withK1.getWorkspaceOAuthApp(w.id, 'google')).clientSecret,
@@ -357,6 +358,7 @@ for (const [name, open] of [
             key_id: 'k0',
           },
         ],
+        skipped: [],
       });
     } finally {
       await fx.cleanup();

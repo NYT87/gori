@@ -1,10 +1,8 @@
-import { isDate } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
 
 // Read-only OpenDART (전자공시) tools on the workspace's own API key. The key goes only into the request URL, which is
 // never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
 const API = 'https://opendart.fss.or.kr/api/';
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const MARKETS = { kospi: 'Y', kosdaq: 'K', konex: 'N', other: 'E' };
 const TYPES = 'ABCDEFGHIJ';
 const LIST_FIELDS = [

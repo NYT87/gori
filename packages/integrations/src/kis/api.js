@@ -1,4 +1,4 @@
-import { isDate } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
 
 // Read-only 한국투자증권 (KIS) Open API tools on the workspace's own app key, secret and account. Provider bodies and messages
 // are never forwarded: failures become stable error codes. Paths, tr_ids and parameters follow KIS's official samples
@@ -7,8 +7,6 @@ const HOSTS = {
   real: 'https://openapi.koreainvestment.com:9443',
   paper: 'https://openapivts.koreainvestment.com:29443',
 };
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 const isTicker = (value) =>
   typeof value === 'string' && /^[0-9A-Z]{6}$/.test(value);
@@ -157,14 +155,10 @@ const TOOLS = {
 };
 
 // Access tokens last about 24 hours, but KIS lets one key issue a new token only about once a minute (and notifies the owner of
-// each issue). An integration has no storage, so tokens are kept in this module's memory, one per app key, and a call that
-// finds none shares the request already in flight. shortcut: per process (per isolate on Workers, which may be recycled), so
-// several processes can still hit KIS's issue limit (a 429 provider_rate_limited, retried later); move to a core-provided
-// encrypted token cache if that bites.
-const tokens = new Map(); // cacheKey -> Promise<{ token, expires }>
-const MAX_TOKENS = 10000; // an entry is a few hundred bytes
-
-async function issueToken(host, secrets, fetcher) {
+// each issue). Core's token cache (`tokens`, one per saved key, shared by every process and isolate) keeps the token and lets
+// one caller issue at a time. Without one (a call not made through a saved key) each call issues its own.
+// `signal` is the token cache's: it ends the request when the cache gives up on this issue.
+async function issueToken(host, secrets, fetcher, signal) {
   let response;
   try {
     response = await fetcher(new URL('/oauth2/tokenP', host), {
@@ -176,7 +170,9 @@ async function issueToken(host, secrets, fetcher) {
         appsecret: secrets.appSecret,
       }),
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+        : AbortSignal.timeout(10000),
     });
     const body = await response.json().catch(() => null);
     // shortcut: EGW00133 is the issue-limit code as remembered from KIS's error list, not seen on a live key.
@@ -194,48 +190,24 @@ async function issueToken(host, secrets, fetcher) {
   }
 }
 
-// The cache key is a SHA-256 of the unambiguously encoded triple, so no raw secret is a Map key and ("a|b", "c") never meets
-// ("a", "b|c").
-async function cacheKey(host, secrets) {
-  const bytes = new TextEncoder().encode(
-    JSON.stringify([host, secrets.appKey, secrets.appSecret]),
-  );
-  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-// `refused` is the token KIS just refused, if any: an entry holding another token is already its replacement and is reused,
-// so of several calls refused together only the first issues a new token.
-async function tokenFor(host, secrets, fetcher, refused) {
-  const key = await cacheKey(host, secrets);
-  for (;;) {
-    const entry = tokens.get(key);
-    if (entry) {
-      const value = await entry; // a failed issue rejects every call waiting on it
-      if (value.expires > Date.now() && value.token !== refused)
-        return value.token;
-      if (tokens.get(key) !== entry) continue; // replaced while waiting
-    }
-    // Over the cap, drop the oldest entry only.
-    if (!entry && tokens.size >= MAX_TOKENS)
-      tokens.delete(tokens.keys().next().value);
-    const pending = issueToken(host, secrets, fetcher);
-    tokens.set(key, pending);
-    pending.catch(() => tokens.get(key) === pending && tokens.delete(key));
-    return (await pending).token;
-  }
-}
+const tokenFor = async (host, secrets, fetcher, tokens) => {
+  const issue = (options) =>
+    issueToken(host, secrets, fetcher, options?.signal);
+  return tokens ? tokens.issue(issue) : (await issue()).token;
+};
 
 // KIS reports a refused or expired token by msg_cd (EGW00121 invalid, EGW00123 expired), and its per-second limit as EGW00201.
 // shortcut: these codes come from KIS's samples and error list, not a live key; the HTTP status is not relied on.
 const TOKEN_REFUSED = ['EGW00121', 'EGW00123'];
 
-async function call(tool, input, secrets, host, fetcher, refused) {
+async function call(tool, input, secrets, host, fetcher, tokens, retried) {
   let token;
   try {
-    token = await tokenFor(host, secrets, fetcher, refused);
+    token = await tokenFor(host, secrets, fetcher, tokens);
   } catch (error) {
+    // Only an outcome (a plain object: ours, or the token cache's) is a result; an Error, such as a storage failure, is not
+    // ours to turn into a tool answer, so it propagates to core's error path.
+    if (error instanceof Error) throw error;
     return error;
   }
   const account = {
@@ -245,8 +217,10 @@ async function call(tool, input, secrets, host, fetcher, refused) {
   const url = new URL(tool.path, host);
   for (const [name, value] of Object.entries(tool.query(input, account)))
     url.searchParams.set(name, value);
+  let response;
+  let body;
   try {
-    const response = await fetcher(url, {
+    response = await fetcher(url, {
       headers: {
         'content-type': 'application/json; charset=utf-8',
         authorization: `Bearer ${token}`,
@@ -258,21 +232,25 @@ async function call(tool, input, secrets, host, fetcher, refused) {
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-    const body = await response.json().catch(() => null);
-    if (refused === undefined && TOKEN_REFUSED.includes(body?.msg_cd))
-      return call(tool, input, secrets, host, fetcher, token);
-    if (response.status === 429 || body?.msg_cd === 'EGW00201')
-      return fail(429, 'provider_rate_limited');
-    if (!response.ok || !isObject(body) || body.rt_cd !== '0')
-      return fail(502, 'provider_error');
-    return { status: 200, data: tool.shape(body), providerAttempts: 1 };
+    body = await response.json().catch(() => null);
   } catch {
     return fail(502, 'provider_unavailable');
   }
+  // Outside the try above: a storage failure while dropping or re-issuing is not a provider failure and propagates.
+  if (!retried && TOKEN_REFUSED.includes(body?.msg_cd)) {
+    // Forget the refused token (a newer one another caller stored stays) and retry once with a fresh one.
+    await tokens?.drop(token);
+    return call(tool, input, secrets, host, fetcher, tokens, true);
+  }
+  if (response.status === 429 || body?.msg_cd === 'EGW00201')
+    return fail(429, 'provider_rate_limited');
+  if (!response.ok || !isObject(body) || body.rt_cd !== '0')
+    return fail(502, 'provider_error');
+  return { status: 200, data: tool.shape(body), providerAttempts: 1 };
 }
 
 // `input` comes from parseKisInput. A key whose account fields or mode are malformed is as good as not configured.
-export async function runKis(toolId, input, secrets, fetcher = fetch) {
+export async function runKis(toolId, input, secrets, fetcher = fetch, tokens) {
   const { appKey, appSecret, accountNumber, productCode } = secrets;
   const normalized =
     typeof secrets.mode === 'string' ? secrets.mode.trim().toLowerCase() : '';
@@ -296,7 +274,7 @@ export async function runKis(toolId, input, secrets, fetcher = fetch) {
     { ...secrets, mode: normalized },
     HOSTS[normalized],
     counted,
-    undefined,
+    tokens,
   );
   return { ...result, providerAttempts };
 }

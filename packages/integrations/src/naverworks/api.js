@@ -1,3 +1,5 @@
+import { isObject } from '../schema.js';
+
 // Naver Works (LINE WORKS API 2.0) calendar and task reads on a connected account. The access token comes from a resolved connection;
 // nothing here stores or logs it or a reply. Event and task text is written by other people: untrusted text for the agent.
 // shortcut: userId is `me` (the user token's own id); the docs say only "some operations" accept it, confirm live for these two.
@@ -9,8 +11,6 @@ const ID = /^[A-Za-z0-9_.@-]{1,255}$/;
 const CURSOR = /^[^\s\p{Cc}]{1,2048}$/u;
 const STATUSES = ['TODO', 'ALL'];
 
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const extra = (rest) => Object.keys(rest).length > 0;
 // Every component is range-checked: Date.parse alone turns 2026-02-30 or T24:00:00 into another real time.
 const stamp = (value) => {

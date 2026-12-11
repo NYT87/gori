@@ -1,6 +1,7 @@
 // National Tax Service (국세청) business registration status, through data.go.kr's odcloud API, on the workspace's own
 // data.go.kr service key. The key goes only into the request URL, which is never logged or returned. Provider bodies and
 // messages are never forwarded: failures become stable error codes.
+import { decodedKey } from '../datagokr/api.js';
 import { int, list, object, output, str } from '../schema.js';
 
 const API = 'https://api.odcloud.kr/api/nts-businessman/v1/';
@@ -68,15 +69,6 @@ export function parseVerify(input) {
     ...(corp !== undefined ? { corp_no: corp } : {}),
   };
   return { businesses: [business] };
-}
-
-// data.go.kr shows each key twice, URL-encoded and decoded; the decoded one is what URLSearchParams expects.
-function decodedKey(key) {
-  try {
-    return key.includes('%') ? decodeURIComponent(key) : key;
-  } catch {
-    return key;
-  }
 }
 
 const failed = { status: 502, error: 'provider_error', providerAttempts: 1 };

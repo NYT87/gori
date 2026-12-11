@@ -1,3 +1,4 @@
+import { isObject } from '../schema.js';
 // Naver tools on a connected Naver account: the Login profile (read) and a Calendar event create (write).
 // The access token comes from a resolved connection; nothing here stores or logs it. Naver bodies are never forwarded: failures become stable codes.
 const PROFILE_URL = 'https://openapi.naver.com/v1/nid/me';
@@ -17,8 +18,6 @@ const FIELDS = [
   'mobile',
 ];
 
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const str = (value) => (typeof value === 'string' && value ? value : null);
 
 // Validates a Naver tool call's input. Returns { input } or null when invalid (core splits off `connection` first, so one here is an unknown key).

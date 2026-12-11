@@ -1,11 +1,10 @@
+import { isObject } from '../schema.js';
 // Read-only 공공데이터포털 (data.go.kr) tools on the workspace's own service key. One key works across APIs, but each API needs
 // its own usage approval (활용신청), so "not approved" is its own error code. The key goes only into the request URL, which is
 // never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
 import { readCappedText } from '../read.js';
 
 const API = 'https://apis.data.go.kr/';
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const isInt = (value, min, max) =>
   Number.isInteger(value) && value >= min && value <= max;
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
@@ -258,20 +257,22 @@ export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
   };
 }
 
+// URLSearchParams encodes the key exactly once, which is what data.go.kr expects of the decoded key. A pasted URL-encoded key
+// (it has %XX; a decoded key never does) is decoded first, since encoding it again fails with code 30. data.go.kr shows each
+// key twice, encoded and decoded. A key that is not valid percent-encoding is sent as entered.
+export function decodedKey(key) {
+  try {
+    return key.includes('%') ? decodeURIComponent(key) : key;
+  } catch {
+    return key;
+  }
+}
+
 // One data.go.kr call, shared by every integration on a data.go.kr key. `api` is { path, source, json }; `params` must
 // include pageNo and numOfRows.
 export async function request(api, params, secrets, fetcher = fetch) {
   const url = new URL(api.path, API);
-  // URLSearchParams encodes the key exactly once, which is what data.go.kr expects of the decoded key. A pasted
-  // URL-encoded key (it has %XX; a decoded key never does) is decoded first, since encoding it again fails with code 30.
-  let key = secrets.serviceKey;
-  if (key.includes('%'))
-    try {
-      key = decodeURIComponent(key);
-    } catch {
-      /* not valid percent-encoding: send as entered */
-    }
-  url.searchParams.set('serviceKey', key);
+  url.searchParams.set('serviceKey', decodedKey(secrets.serviceKey));
   for (const [name, value] of Object.entries(params))
     url.searchParams.set(name, String(value));
   if (api.json) url.searchParams.set('resultType', 'json');

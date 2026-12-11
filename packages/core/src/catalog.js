@@ -19,7 +19,8 @@
 //   title, summary, description, scope? (oauth only: a scope or an array of them), input (object schema, without `connection`),
 //   output (object schema), parse(input) -> validated input | null, run({ input, token | secrets, account?, fetch }) -> { status, data | error, providerAttempts } }.
 //   Core adds the optional `connection` input, splits it off before `parse`, and hands `run` only the resolved connection's access
-//   token (oauth) or saved key's secrets (key kinds) and a fetch. A keyless integration (a public service that needs no key or
+//   token (oauth) or saved key's secrets (key kinds) and a fetch; a key kind also gets `tokens`, the saved key's token cache
+//   (token-cache.js: issue, get, drop), or undefined for a platform key. A keyless integration (a public service that needs no key or
 //   account) takes neither `credentials` nor `oauth`; its tools get no `connection` input and `run` gets only `{ input, fetch }`.
 // useIntegrations takes the startup config (gori.config.js): { defaultAccess?: 'public' | 'private', mcp?: 'public' | 'private',
 // dynamicIntegrations?: boolean, integrations: [integration | { integration, access }] }, or a bare list of integrations (every one

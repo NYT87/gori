@@ -233,6 +233,7 @@ test(
       assert.deepEqual(await store.rotateCredentials(), {
         rotated: 0,
         failed: [],
+        skipped: [],
       });
       // Several labelled keys per provider: the unique label, the choice by name and the delete all hold on PostgreSQL.
       const keysOf = await store.createWorkspace('Keys');
@@ -242,9 +243,12 @@ test(
         'Team A',
         { restApiKey: 'a' },
       );
-      await store.addProviderCredentials(keysOf.id, 'kakao_search', 'Team B', {
-        restApiKey: 'b',
-      });
+      const teamB = await store.addProviderCredentials(
+        keysOf.id,
+        'kakao_search',
+        'Team B',
+        { restApiKey: 'b' },
+      );
       await assert.rejects(
         () =>
           store.addProviderCredentials(keysOf.id, 'kakao_search', 'Team A', {
@@ -258,7 +262,7 @@ test(
       );
       assert.deepEqual(
         await store.resolveCredentials(keysOf.id, 'kakao_search', 'Team B'),
-        { secrets: { restApiKey: 'b' } },
+        { id: teamB.id, version: 0, secrets: { restApiKey: 'b' } },
       );
       assert.equal(
         (
@@ -279,7 +283,7 @@ test(
       );
       assert.deepEqual(
         await store.resolveCredentials(keysOf.id, 'kakao_search'),
-        { secrets: { restApiKey: 'b' } },
+        { id: teamB.id, version: 0, secrets: { restApiKey: 'b' } },
       );
     } finally {
       await store?.close();

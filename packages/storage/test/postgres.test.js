@@ -345,3 +345,35 @@ test('PostgreSQL idempotency claims bind values and use ON CONFLICT DO NOTHING',
   );
   assert.deepEqual(insert[1].slice(0, 4), ['w1', 'k1', 'f', 't']);
 });
+
+test('PostgreSQL claims a token issue with numbered placeholders and one leased UPDATE', async () => {
+  const calls = [];
+  const answers = [
+    { rows: [] }, // no cached token
+    { rowCount: 1, rows: [] }, // row ensured
+    { rowCount: 0, rows: [] }, // no older row to reset
+    { rowCount: 1, rows: [] }, // lease won
+  ];
+  const keyRing = await parseKeyRing(`k1:${generateKey()}`);
+  const store = createPostgresStore(
+    {
+      query: async (...args) => {
+        calls.push(args);
+        return answers.shift() ?? { rows: [] };
+      },
+    },
+    { keyRing },
+  );
+  const claim = await store.claimProviderTokenIssue('w1', 'c1', 3, 30000);
+  assert.ok(claim.lease);
+  assert.match(
+    calls[1][0],
+    /^INSERT INTO provider_tokens \(credential_id, workspace_id, secrets_version, updated_at\) SELECT id, workspace_id, secrets_version, \$1 FROM provider_credentials WHERE id = \$2 AND workspace_id = \$3 AND secrets_version = \$4 ON CONFLICT \(credential_id\) DO NOTHING$/,
+  );
+  assert.match(
+    calls[3][0],
+    /^UPDATE provider_tokens SET issuing_id = \$1, issuing_until = \$2, updated_at = \$3\s+WHERE credential_id = \$4 AND workspace_id = \$5 AND secrets_version = \$6 AND \(issuing_until IS NULL OR issuing_until <= \$7\) AND \(expires_at IS NULL OR expires_at <= \$8\) AND EXISTS .*c\.secrets_version = \$9\)$/,
+  );
+  assert.deepEqual(calls[3][1].slice(3, 6), ['c1', 'w1', 3]);
+  assert.equal(calls[3][1][8], 3);
+});

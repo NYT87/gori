@@ -1,3 +1,4 @@
+import { isObject } from '../schema.js';
 import { googleCall } from '../google.js';
 
 // Read-only Gmail tools. The access token comes from a resolved connection; nothing here stores or logs it.
@@ -6,8 +7,6 @@ const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const API = `${BASE}/messages`;
 const MAX_BODY = 20_000;
 const METADATA_HEADERS = ['From', 'Subject', 'Date'];
-const isObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 // Addresses go straight into headers: `local@domain` or `Name <local@domain>`, never a control character, comma or second address.
