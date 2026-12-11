@@ -262,6 +262,7 @@ export const KIND_LABELS = {
   oauth: 'OAuth sign-in',
   platform_key: 'Platform key',
   own_key_only: 'Own key',
+  keyless: 'No key needed',
 };
 
 /** Integrations list: one card per integration, with filters client.js turns on. */

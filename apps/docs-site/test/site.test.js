@@ -7,6 +7,7 @@ import { build } from '../src/build.js';
 import integrations from '@gorihq/integrations';
 import {
   CLOUD_URL,
+  KIND_LABELS,
   PUBLIC_DOCS,
   REPO,
   homePage,
@@ -194,6 +195,13 @@ test('integrationsPage: a card per integration with kind, access and search data
   );
   assert.match(body, /OAuth sign-in/);
   assert.match(body, /<code>acme.send_y<\/code>/);
+});
+
+test('KIND_LABELS: every sign-in kind a built-in integration uses has a label', () => {
+  const missing = [...new Set(integrations.map((i) => i.kind))].filter(
+    (kind) => !KIND_LABELS[kind],
+  );
+  assert.deepEqual(missing, []);
 });
 
 test('integrationsPage: search covers the Korean description', () => {
