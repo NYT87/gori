@@ -228,6 +228,7 @@ test('tools/list returns every catalog tool in one page', async () => {
       'datagokr_search_companies',
       'datagokr_list_apartment_trades',
       'nts_business_status',
+      'nts_verify_business',
       'krx_list_tickers',
       'krx_get_stock_prices',
       'krx_get_market_prices',

@@ -911,6 +911,7 @@ test('listTools returns id, provider, title, summary, description and input sche
       'datagokr.search_companies',
       'datagokr.list_apartment_trades',
       'nts.business_status',
+      'nts.verify_business',
       'krx.list_tickers',
       'krx.get_stock_prices',
       'krx.get_market_prices',
