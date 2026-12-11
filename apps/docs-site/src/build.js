@@ -9,6 +9,7 @@ import {
   docPage,
   homePage,
   htmlName,
+  integrationPage,
   integrationsPage,
   layout,
   overviewPage,
@@ -87,7 +88,27 @@ export async function build(outDir = join(siteRoot, '_site')) {
     }),
   );
 
-  // Built at build time from the installed package, so the page fetches nothing.
+  // Built at build time from the installed package, so the pages fetch nothing.
+  await mkdir(join(outDir, 'integrations'));
+  for (const integration of integrations) {
+    // Every built-in integration has a setup guide; a missing one fails the build.
+    const guide = await readFile(
+      join(docsDir, 'integrations', `${integration.id}.md`),
+      'utf8',
+    );
+    const page = integrationPage(integration, guide, integrations);
+    await write(
+      `integrations/${integration.id}.html`,
+      layout({
+        title: page.title,
+        description: `${page.title} in Gori: setup and tools.`,
+        root: '../',
+        page: 'integrations',
+        body: page.body,
+        path: `integrations/${integration.id}.html`,
+      }),
+    );
+  }
   const list = integrationsPage(
     integrations.map((i) => ({
       id: i.id,
@@ -97,7 +118,6 @@ export async function build(outDir = join(siteRoot, '_site')) {
       tools: i.tools.map(({ id, title, access }) => ({ id, title, access })),
     })),
   );
-  await mkdir(join(outDir, 'integrations'));
   await write(
     'integrations/index.html',
     layout({
