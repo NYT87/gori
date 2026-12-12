@@ -24,6 +24,9 @@
     "packages/integration-kit": {
       "component": "integration-kit"
     },
+    "packages/integration-naver-commerce": {
+      "component": "integration-naver-commerce"
+    },
     "apps/dashboard": {
       "component": "dashboard"
     },

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { build } from '../src/build.js';
 import { mergeCommunity } from '../src/refresh-community.js';
 import integrations from '@gorihq/integrations';
+import naverCommerce from '@gorihq/integration-naver-commerce';
 import {
   CLOUD_URL,
   KIND_LABELS,
@@ -242,15 +243,19 @@ test('integrationsPage: filters start hidden, cards visible, empty message is li
   assert.doesNotMatch(body, /<article class="integration[^>]*hidden/);
 });
 
-test('build: the integrations page lists every built-in integration', async (t) => {
+// The built-ins plus the Naver Commerce package, which the site lists with a "separate package" badge.
+const listed = [...integrations, naverCommerce];
+
+test('build: the integrations page lists every built-in integration and Naver Commerce', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
   t.after(() => rm(out, { recursive: true, force: true }));
   await build(out);
   const html = await readFile(join(out, 'integrations/index.html'), 'utf8');
   assert.equal(
     (html.match(/<article class="integration ds-card"/g) ?? []).length,
-    integrations.length,
+    listed.length,
   );
+  assert.match(html, /Separate package, Node only/);
   assert.match(html, /href="\.\.\/assets\/site\.css"/);
 });
 
@@ -281,7 +286,7 @@ test('build: publishes exactly the allow-list, with no third-party requests', as
       'docs.html',
       'index.html',
       'integrations/index.html',
-      ...integrations.map((i) => `integrations/${i.id}.html`),
+      ...listed.map((i) => `integrations/${i.id}.html`),
     ].sort(),
   );
   assert.ok(!pages.includes('brand-guidelines.html'));

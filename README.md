@@ -84,8 +84,9 @@ Run Gori with Docker, Docker Compose and PostgreSQL, or on Cloudflare Workers (t
 
 - `packages/storage/` (`@gorihq/storage`): workspace and hashed API-key persistence, shared migrations, SQLite, D1, and PostgreSQL adapters. See [storage setup and limitations](packages/storage/README.md).
 - `packages/core/` (`@gorihq/core`): shared HTTP API, the integration contract and tool catalog, and tool execution; tests live in `test/` within this package.
-- `packages/integrations/` (`@gorihq/integrations`): the built-in integrations (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law (법제처), Bank of Korea ECOS, Delivery Tracker, KIS, Gmail, YouTube, Google Calendar, Google Drive, Instagram, Kakao, Naver, Naver Works, Cafe24, Solapi, Popbill), one folder each.
+- `packages/integrations/` (`@gorihq/integrations`): the built-in integrations (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law (법제처), Bank of Korea ECOS, Delivery Tracker, KIS, Gmail, YouTube, Google Calendar, Google Drive, Instagram, Kakao, Naver, Naver Works, Cafe24, Solapi, Popbill), one folder each. Naver Commerce (SmartStore, separate package, Node only) is listed with them on the website.
 - `packages/integration-kit/` (`@gorihq/integration-kit`): the kit for writing an integration in its own package: core's contract checks, a fake `fetch` and a Web-APIs-only check. See [writing an integration](docs/integrations.md).
+- `packages/integration-naver-commerce/` (`@gorihq/integration-naver-commerce`): a read-only Naver Commerce (SmartStore) integration, outside the built-in list because it runs on Node or Docker only, on a fixed IPv4 address. See its [setup guide](docs/integrations/naver_commerce.md).
 - `apps/server/` (`@gorihq/server`): standalone Node HTTP adapter used by Docker.
 - `apps/worker/` (`@gorihq/worker`): Cloudflare entry point (D1 store, admin API, dashboard) and its tests.
 - `apps/dashboard/` (`@gorihq/dashboard`): the operator and member dashboards, plain static files.

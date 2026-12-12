@@ -3,7 +3,8 @@
 import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import integrations from '@gorihq/integrations';
+import builtIn from '@gorihq/integrations';
+import naverCommerce from '@gorihq/integration-naver-commerce';
 import {
   PUBLIC_DOCS,
   communityPage,
@@ -15,6 +16,12 @@ import {
   layout,
   overviewPage,
 } from './render.js';
+
+// Listed with the built-ins, but its own npm package that only Node operators install; the pages say so.
+const integrations = [
+  ...builtIn,
+  { ...naverCommerce, note: 'Separate package, Node only' },
+];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '..');
@@ -114,6 +121,7 @@ export async function build(outDir = join(siteRoot, '_site')) {
     integrations.map((i) => ({
       id: i.id,
       kind: i.kind,
+      note: i.note,
       name: i.name,
       description: i.description,
       tools: i.tools.map(({ id, title, access }) => ({ id, title, access })),

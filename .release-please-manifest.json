@@ -3,6 +3,7 @@
   "packages/storage": "2.1.0",
   "packages/integrations": "1.3.0",
   "packages/integration-kit": "1.0.3",
+  "packages/integration-naver-commerce": "0.1.0",
   "apps/dashboard": "1.3.0",
   "apps/server": "2.1.0",
   "apps/worker": "2.1.0"
