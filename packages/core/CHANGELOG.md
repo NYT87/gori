@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.2.0](https://github.com/NYT87/gori/compare/core-v2.1.0...core-v2.2.0) (2026-12-12)
+
+
+### Features
+
+* add Delivery Tracker parcel tracking integration ([67650f7](https://github.com/NYT87/gori/commit/67650f738b249d3df238468f023fe6926596f6c9))
+* add Delivery Tracker parcel tracking integration ([6cc51ca](https://github.com/NYT87/gori/commit/6cc51caad7ec42e8e4e800367add0b61c9e143e4))
+* add Naver Commerce (SmartStore) read-only integration package ([acc5e2c](https://github.com/NYT87/gori/commit/acc5e2c979b90fba522b06de6a4b9bd0e3013b8d))
+* add Naver Commerce (SmartStore) read-only integration package ([41a2e8b](https://github.com/NYT87/gori/commit/41a2e8baba4de49b8855414ea663cd5832e52d38))
+
 ## [2.1.0](https://github.com/NYT87/gori/compare/core-v2.0.0...core-v2.1.0) (2026-12-11)
 
 
