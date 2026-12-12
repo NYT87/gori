@@ -339,6 +339,8 @@ test('every catalog tool has an English title and summary', async () => {
       'Popbill start 홈택스 collection',
       'Popbill 홈택스 collection result',
       'Popbill list 홈택스 collection jobs',
+      'Delivery Tracker list carriers',
+      'Delivery Tracker track parcel',
     ],
   );
 });

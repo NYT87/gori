@@ -73,6 +73,7 @@ test('the built-in list installs the catalog core reads', () => {
     'cafe24',
     'solapi',
     'popbill',
+    'delivery_tracker',
     'mcp',
   ]);
   assert.deepEqual(integrations.gmail, {
@@ -101,11 +102,13 @@ test('the built-in list installs the catalog core reads', () => {
     },
     solapi: { fields: ['apiKey', 'apiSecret', 'sender'] },
     popbill: { fields: ['linkId', 'secretKey', 'corpNum', 'mode'] },
+    delivery_tracker: { fields: ['clientId', 'clientSecret'] },
   });
   assert.deepEqual(RATE_PROVIDERS, [
     'cafe24',
     'dart',
     'datagokr',
+    'delivery_tracker',
     'ecos',
     'gmail',
     'google_calendar',
@@ -453,6 +456,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'cafe24',
       'dart',
       'datagokr',
+      'delivery_tracker',
       'ecos',
       'gmail',
       'google_calendar',

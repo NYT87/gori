@@ -133,6 +133,7 @@ test('listProviders returns ids and field names, never secrets', async () => {
     },
     { id: 'solapi', fields: ['apiKey', 'apiSecret', 'sender'] },
     { id: 'popbill', fields: ['linkId', 'secretKey', 'corpNum', 'mode'] },
+    { id: 'delivery_tracker', fields: ['clientId', 'clientSecret'] },
   ]);
 });
 
@@ -1034,6 +1035,8 @@ test('listTools returns id, provider, title, summary, description and input sche
       'popbill.request_hometax_job',
       'popbill.get_hometax_job',
       'popbill.list_hometax_jobs',
+      'delivery_tracker.list_carriers',
+      'delivery_tracker.track',
     ],
   );
   assert.deepEqual(Object.keys(listed[0]).sort(), [
@@ -1071,6 +1074,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
     cafe24: { limit: 60, used: 0, source: 'builtin' },
     dart: { limit: 0, used: 0, source: 'env' },
     datagokr: { limit: 60, used: 0, source: 'builtin' },
+    delivery_tracker: { limit: 60, used: 0, source: 'builtin' },
     ecos: { limit: 60, used: 0, source: 'builtin' },
     gmail: { limit: 60, used: 0, source: 'builtin' },
     kakao_search: { limit: 60, used: 3, source: 'builtin' },
