@@ -25,7 +25,7 @@ In Docker, build an image that has the package installed next to Gori, or mount 
 ## Set up Naver
 
 1. **Create the application.** In the [Commerce API Center](https://apicenter.commerce.naver.com) open **내스토어 애플리케이션** and create an application. Copy its **application ID** and **application secret** (it starts with `$2a$`).
-2. **Enable the API groups** the tools need: **주문** (orders) and **문의** (inquiries).
+2. **Enable the API groups** the tools need: **주문** (orders) and **문의** (inquiries). Customer inquiries (`list_customer_inquiries`) also need the **주문 판매자** group ([Naver FAQ](https://github.com/commerce-api-naver/commerce-api/discussions/1013)).
 3. **Find the server's outbound IPv4 address.** On the server that runs Gori: `curl -4 https://ifconfig.me`. Behind NAT, this is the NAT's address.
 4. **Register it** under **내스토어 애플리케이션 > API호출 IP**. At most 3 addresses, IPv4 only. Use a static address (an Elastic IP or similar) in a Korean region: Naver warns that addresses allocated outside Korea may not work well. Calls from any other address fail, and Gori reports `403 provider_ip_blocked`.
 5. **Keep the server clock in sync** (NTP). Naver refuses a signature whose timestamp is ahead of its own clock or more than 5 minutes old.
@@ -51,8 +51,8 @@ By default no buyer data is returned. With `include_recipient: true` the order t
 | Code | When |
 | --- | --- |
 | `provider_ip_blocked` (403) | The server's IP is not registered as an API호출 IP (`GW.IP_NOT_ALLOWED`). |
-| `provider_key_invalid` (403) | Naver rejected the application ID or secret, or the secret is not a valid `$2a$` value. |
-| `provider_key_not_approved` (403) | The application lacks the order or inquiry API group. |
+| `provider_key_invalid` (403) | Naver rejected the application ID or secret, the secret is not a valid `$2a$` value (cost 4 to 12), or the server clock is wrong (step 5). |
+| `provider_key_not_approved` (403) | The application lacks the API group for this tool (Naver answers `401 GW.AUTHN` even with a fresh token). |
 | `provider_rate_limited` (429) | Naver's rate limit or quota (`GW.RATE_LIMIT`, `GW.QUOTA_LIMIT`). Naver publishes no numbers. |
 | `provider_unavailable` (502) | Network error or no answer within 15 seconds. |
 | `provider_error` (502) | Anything else. Naver's body is never forwarded. |

@@ -314,6 +314,8 @@ const TOOLS = {
   },
 };
 
+const SALT = /^\$2[aby]\$(0[4-9]|1[0-2])\$[./A-Za-z0-9]{22}/;
+
 // The code of Naver's error body (GW.AUTHN, GW.IP_NOT_ALLOWED, ...), or ''.
 const codeOf = (body) => (typeof body?.code === 'string' ? body.code : '');
 // How a refused call maps to our stable codes; the token endpoint refusing the credentials is the key, an API refusing the
@@ -338,6 +340,10 @@ async function issueToken(secrets, fetcher, abort) {
   const { applicationId, applicationSecret } = secrets;
   // A few seconds in the past: Naver refuses a timestamp ahead of its own clock.
   const timestamp = Date.now() - 3000;
+  // The secret is the bcrypt salt, and its cost runs on the main thread: refuse costs above 12 (Naver's are 10) so a bad
+  // secret cannot block the server.
+  if (!SALT.test(applicationSecret ?? ''))
+    throw fail(403, 'provider_key_invalid', 0);
   let sign;
   try {
     sign = btoa(
@@ -416,6 +422,9 @@ async function call(tool, input, secrets, fetcher, tokens, retried) {
     await tokens?.drop(token);
     return call(tool, input, secrets, fetcher, tokens, true);
   }
+  // A fresh token refused again: the application lacks this API's group (Naver FAQ 1013).
+  if (response.status === 401 && codeOf(body) === 'GW.AUTHN')
+    return fail(403, 'provider_key_not_approved');
   if (!response.ok) return refusal(response.status, codeOf(body), false);
   const data = tool.shape(body, input);
   return data

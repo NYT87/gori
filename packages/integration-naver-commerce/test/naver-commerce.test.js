@@ -182,7 +182,8 @@ test('on 401 GW.AUTHN drops the token, issues another and retries once', async (
     again,
     memoryTokens(),
   );
-  assert.equal(second.error, 'provider_error');
+  // Refused again with a fresh token: the API group is missing.
+  assert.equal(second.error, 'provider_key_not_approved');
   assert.equal(again.calls.filter((c) => !c.url.endsWith('/token')).length, 2);
 });
 
@@ -406,6 +407,16 @@ test('a secret that is not a bcrypt salt is provider_key_invalid without a reque
     error: 'provider_key_invalid',
     providerAttempts: 0,
   });
+  assert.equal(fetch.calls.length, 0);
+  // A huge cost would block the server for hours: refused before hashing.
+  const costly = await call(
+    'naver_commerce.list_orders',
+    { from: '2026-01-01T00:00:00Z' },
+    fetch,
+    undefined,
+    { applicationId: 'a', applicationSecret: '$2a$31$abcdefghijklmnopqrstuv' },
+  );
+  assert.equal(costly.error, 'provider_key_invalid');
   assert.equal(fetch.calls.length, 0);
 });
 
