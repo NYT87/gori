@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.4.0](https://github.com/NYT87/gori/compare/integrations-v1.3.0...integrations-v1.4.0) (2026-12-12)
+
+
+### Features
+
+* add Delivery Tracker parcel tracking integration ([67650f7](https://github.com/NYT87/gori/commit/67650f738b249d3df238468f023fe6926596f6c9))
+* add Delivery Tracker parcel tracking integration ([6cc51ca](https://github.com/NYT87/gori/commit/6cc51caad7ec42e8e4e800367add0b61c9e143e4))
+
+
+### Bug Fixes
+
+* drop any phone format from parcel event descriptions ([6cadd91](https://github.com/NYT87/gori/commit/6cadd916f1e80eb07c057fd9fc4fc6c31122f8e7))
+* return the newest parcel events and map FORBIDDEN to a key error ([79e7212](https://github.com/NYT87/gori/commit/79e721276586f02180ae1c1f188a0c5afbc54df0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @gorihq/core bumped from ^2.1.0 to ^2.2.0
+  * peerDependencies
+    * @gorihq/core bumped from ^2.1.0 to ^2.2.0
+
 ## [1.3.0](https://github.com/NYT87/gori/compare/integrations-v1.2.0...integrations-v1.3.0) (2026-12-11)
 
 

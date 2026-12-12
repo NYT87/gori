@@ -1,6 +1,6 @@
 {
   "name": "@gorihq/integrations",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Gori's built-in integrations: Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Bank of Korea ECOS, Korea Investment & Securities, Gmail, YouTube, Google Calendar, Google Drive, Instagram, Kakao, Naver, Solapi and Popbill.",
   "keywords": [
     "gori",
@@ -48,10 +48,10 @@
     "check": "node --check src/index.js && node --check src/schema.js && node --check src/google.js && for dir in kakao_search dart datagokr nts krx law ecos kis gmail youtube google_calendar google_drive instagram kakao naver naverworks solapi popbill delivery_tracker; do node --check src/$dir/index.js || exit 1; done && for dir in dart datagokr krx ecos gmail youtube google_calendar google_drive instagram kakao naver naverworks; do node --check src/$dir/api.js || exit 1; done && node --check src/popbill/api.js && node --check src/dart/trigger.js && node --check src/law/tools.js"
   },
   "peerDependencies": {
-    "@gorihq/core": "^2.1.0"
+    "@gorihq/core": "^2.2.0"
   },
   "devDependencies": {
-    "@gorihq/core": "^2.1.0"
+    "@gorihq/core": "^2.2.0"
   },
   "publishConfig": {
     "access": "public",
