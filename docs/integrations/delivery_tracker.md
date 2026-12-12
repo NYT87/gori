@@ -13,7 +13,7 @@ The Delivery Tracker tools track parcels from Korean carriers (CJ Logistics, Kor
 ## Running it
 
 - `delivery_tracker.list_carriers` takes an optional `search` and returns up to 100 carriers (`id`, `name`) with `has_more`; narrow it with `search` when `has_more` is true.
-- `delivery_tracker.track` takes `{ carrier, tracking_number }` (for example `kr.cjlogistics`) and returns the current `status`, `delivered`, the `last_event` and up to 20 `events`, each with `time`, `status` (`code`, `name`), `location` and `description`.
+- `delivery_tracker.track` takes `{ carrier, tracking_number }` (for example `kr.cjlogistics`) and returns the current `status`, `delivered`, the `last_event` and the latest 20 `events`, oldest first, each with `time`, `status` (`code`, `name`), `location` and `description`.
 - Gori never asks for the sender, recipient or courier contact details. If an event description holds a phone number, the whole description is returned as `null`.
 - Delivery Tracker's limits are 10 calls a second per project and a soft quota of 10,000 distinct tracking numbers a month. A refused call answers `429 provider_rate_limited`; an unknown parcel is `404 no_data`. Delivery Tracker's error text is never returned. Results are not stored.
 - Gori's own per-minute limit is `delivery_tracker` in `GORI_RATE_LIMITS`.

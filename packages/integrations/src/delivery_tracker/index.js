@@ -7,19 +7,20 @@ const ENDPOINT = 'https://apis.tracker.delivery/graphql';
 const MAX_EVENTS = 20;
 const MAX_CARRIERS = 100;
 const EVENT_FIELDS = 'time status { code name } description location { name }';
-export const TRACK_QUERY = `query Track($carrierId: ID!, $trackingNumber: String!) { track(carrierId: $carrierId, trackingNumber: $trackingNumber) { trackingNumber lastEvent { ${EVENT_FIELDS} } events(first: ${MAX_EVENTS}) { edges { node { ${EVENT_FIELDS} } } } } }`;
+export const TRACK_QUERY = `query Track($carrierId: ID!, $trackingNumber: String!) { track(carrierId: $carrierId, trackingNumber: $trackingNumber) { trackingNumber lastEvent { ${EVENT_FIELDS} } events(last: ${MAX_EVENTS}) { edges { node { ${EVENT_FIELDS} } } } } }`;
 export const CARRIERS_QUERY = `query Carriers($searchText: String, $first: Int) { carriers(searchText: $searchText, first: $first) { edges { node { id name } } pageInfo { hasNextPage } } }`;
 
 const CARRIER = /^[a-z0-9][a-z0-9._-]{0,59}$/;
 const NUMBER = /^[0-9A-Za-z-]{1,40}$/;
-// A driver's phone can sit in an event description, in any format: 7 or more digits, whatever the separators, count as one.
+// A driver's phone can sit in an event description, in any format: 7 or more digits anywhere in it count as one.
 // It also drops descriptions that only carry a long date or number, which is the safe side.
-const PHONE = /(?:\d[\s().+-]*){7,}/;
+const hasPhone = (value) => value.replace(/\D/g, '').length >= 7;
 
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 // Delivery Tracker's error text is never forwarded: only extensions.code picks a stable code.
 const CODES = {
   UNAUTHENTICATED: [403, 'provider_key_invalid'],
+  FORBIDDEN: [403, 'provider_key_invalid'],
   NOT_FOUND: [404, 'no_data'],
   BAD_REQUEST: [400, 'invalid_input'],
   INTERNAL: [502, 'provider_unavailable'],
@@ -97,7 +98,7 @@ const event = (node) =>
         location: text(node.location?.name),
         // A phone number may name a driver: the status already says what happened, so the whole text goes.
         description:
-          typeof node.description === 'string' && !PHONE.test(node.description)
+          typeof node.description === 'string' && !hasPhone(node.description)
             ? node.description
             : null,
       }
@@ -141,8 +142,7 @@ async function track({ input, secrets, fetch }) {
   const last = event(found.lastEvent);
   const events = (found.events?.edges ?? [])
     .map((edge) => event(edge?.node))
-    .filter(Boolean)
-    .slice(0, MAX_EVENTS);
+    .filter(Boolean);
   return {
     status: 200,
     data: {
@@ -226,7 +226,7 @@ export default {
       id: 'delivery_tracker.track',
       title: 'Delivery Tracker track parcel',
       summary:
-        'Track a parcel: current status, whether it was delivered and up to 20 events (time, status, location, description). Sender, recipient and courier contact details are never returned. Find the carrier id with delivery_tracker.list_carriers (for example kr.cjlogistics).',
+        'Track a parcel: current status, whether it was delivered and the latest 20 events, oldest first (time, status, location, description). Sender, recipient and courier contact details are never returned. Find the carrier id with delivery_tracker.list_carriers (for example kr.cjlogistics).',
       description: '택배 배송 조회',
       input: object(
         {

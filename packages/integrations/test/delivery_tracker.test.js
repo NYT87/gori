@@ -24,7 +24,8 @@ const node = (code, name, description = null) => ({
   description,
   location: { name: '서울 강남 터미널' },
 });
-const tracked = (events, last = events[0]) => ({
+// Delivery Tracker lists events oldest first.
+const tracked = (events, last = events.at(-1)) => ({
   data: {
     track: {
       trackingNumber: '9876543210',
@@ -37,8 +38,8 @@ const failure = (status, error) => ({ status, error, providerAttempts: 1 });
 
 test('track returns status, delivered flag and events', async () => {
   const events = [
-    node('DELIVERED', '배송완료', '문 앞에 두었습니다'),
     node('OUT_FOR_DELIVERY', '배송출발'),
+    node('DELIVERED', '배송완료', '문 앞에 두었습니다'),
   ];
   const fetcher = scriptedFetcher(() => jsonResponse(tracked(events)));
   const result = await executeTool(TRACK, input, withKey, fetcher);
@@ -47,6 +48,8 @@ test('track returns status, delivered flag and events', async () => {
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.headers.Authorization, 'TRACKQL-API-KEY cid:csec');
   assert.equal(call.init.redirect, 'error');
+  // Events come oldest first, so the newest 20 are the last 20.
+  assert.match(JSON.parse(call.init.body).query, /events\(last: 20\)/);
   assert.deepEqual(JSON.parse(call.init.body).variables, {
     carrierId: 'kr.cjlogistics',
     trackingNumber: '9876543210',
@@ -117,6 +120,8 @@ test('a description holding a phone number is dropped', async () => {
     '기사 010 (1234) 5678',
     '기사 010 - 1234 - 5678',
     '기사 +1 415-555-2671',
+    '기사 010/1234/5678',
+    '기사 010·1234·5678',
   ]) {
     const result = await executeTool(
       TRACK,
@@ -172,6 +177,7 @@ test('without credentials nothing is sent', async () => {
 test('GraphQL error codes map to stable codes, even inside HTTP 200', async () => {
   const cases = [
     ['UNAUTHENTICATED', 403, 'provider_key_invalid'],
+    ['FORBIDDEN', 403, 'provider_key_invalid'],
     ['NOT_FOUND', 404, 'no_data'],
     ['BAD_REQUEST', 400, 'invalid_input'],
     ['INTERNAL', 502, 'provider_unavailable'],
