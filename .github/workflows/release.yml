@@ -60,7 +60,7 @@ jobs:
       # `npm view name@version version` prints nothing for a version npm does not have yet (and fails for a new package).
       - name: Publish new versions
         run: |
-          for dir in packages/core packages/storage packages/integrations packages/integration-kit apps/dashboard; do
+          for dir in packages/core packages/storage packages/integrations packages/integration-kit packages/integration-naver-commerce apps/dashboard; do
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")
             if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then
