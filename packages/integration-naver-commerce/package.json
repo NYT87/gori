@@ -38,14 +38,14 @@
     "@gorihq/core": "^2.1.0"
   },
   "devDependencies": {
-    "@gorihq/core": "^2.1.0",
-    "@gorihq/integration-kit": "^1.0.3"
+    "@gorihq/core": "^2.1.0"
   },
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "dependencies": {
+    "@gorihq/integration-kit": "^1.0.3",
     "bcryptjs": "^3.0.3"
   }
 }

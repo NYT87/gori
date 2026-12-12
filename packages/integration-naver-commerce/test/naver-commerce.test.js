@@ -296,7 +296,7 @@ test('list_product_qnas converts the dates and keeps the masked writer only', as
   const fetch = server(() => ({
     contents: [
       {
-        id: 1,
+        questionId: 1,
         question: 'q',
         answer: 'a',
         maskedWriterId: 'ab****',
@@ -319,7 +319,7 @@ test('list_product_qnas converts the dates and keeps the masked writer only', as
   );
   assert.equal(url.searchParams.get('toDate'), '2026-01-31T23:59:59.999+09:00');
   assert.deepEqual(result.data.items, [
-    { id: 1, question: 'q', answer: 'a', maskedWriterId: 'ab****' },
+    { questionId: 1, question: 'q', answer: 'a', maskedWriterId: 'ab****' },
   ]);
 });
 

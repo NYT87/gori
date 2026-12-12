@@ -203,7 +203,7 @@ const INQUIRY = [
   'productOrderIdList',
 ];
 const QNA = [
-  'id',
+  'questionId',
   'productId',
   'productName',
   'question',
