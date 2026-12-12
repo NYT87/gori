@@ -12,8 +12,9 @@ export const CARRIERS_QUERY = `query Carriers($searchText: String, $first: Int) 
 
 const CARRIER = /^[a-z0-9][a-z0-9._-]{0,59}$/;
 const NUMBER = /^[0-9A-Za-z-]{1,40}$/;
-// A Korean mobile, landline or +82 number: a driver's phone can sit in an event description.
-const PHONE = /(?:\+82[-.\s]?|0)\d{1,2}[-.\s)]?\d{3,4}[-.\s]?\d{4}/;
+// A driver's phone can sit in an event description, in any format: 7 or more digits, whatever the separators, count as one.
+// It also drops descriptions that only carry a long date or number, which is the safe side.
+const PHONE = /(?:\d[\s().+-]*){7,}/;
 
 const fail = (status, error) => ({ status, error, providerAttempts: 1 });
 // Delivery Tracker's error text is never forwarded: only extensions.code picks a stable code.
@@ -63,8 +64,10 @@ async function graphql(query, variables, secrets, fetch) {
     let body = null;
     try {
       body = await response.json();
-    } catch {
-      /* not JSON: handled below */
+    } catch (error) {
+      // A timeout while reading the body is the provider being slow, not a bad answer.
+      if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
+        throw error;
     }
     if (Array.isArray(body?.errors) && body.errors.length) {
       const code = body.errors[0]?.extensions?.code;

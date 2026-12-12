@@ -114,6 +114,9 @@ test('a description holding a phone number is dropped', async () => {
     '배달기사 01012345678',
     '연락처 +82 10-1234-5678',
     '02-123-4567 문의',
+    '기사 010 (1234) 5678',
+    '기사 010 - 1234 - 5678',
+    '기사 +1 415-555-2671',
   ]) {
     const result = await executeTool(
       TRACK,
@@ -220,6 +223,13 @@ test('HTTP failures, bad bodies, timeouts and network errors hide the body', asy
       await run(() => error),
       failure(502, 'provider_unavailable'),
     );
+  // Headers arrived, then the body timed out.
+  const slowBody = new Response('{}');
+  slowBody.json = () => Promise.reject(timeout);
+  assert.deepEqual(
+    await run(() => slowBody),
+    failure(502, 'provider_unavailable'),
+  );
 });
 
 test('list_carriers returns ids and names and passes the search text', async () => {
