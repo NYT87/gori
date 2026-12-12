@@ -312,7 +312,7 @@ export function integrationsPage(integrations) {
       const count = `${i.tools.length} tool${i.tools.length === 1 ? '' : 's'}`;
       return `<article class="integration ds-card" data-kind="${escapeHtml(i.kind)}" data-access="${access.join(' ')}" data-search="${escapeHtml(search)}">
   <header><h2><a href="${escapeHtml(i.id)}.html">${escapeHtml(i.name.en)}</a></h2><span class="ko" lang="ko">${escapeHtml(i.name.ko)}</span></header>
-  <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span></p>
+  <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span>${i.note ? ` <span class="ds-badge">${escapeHtml(i.note)}</span>` : ''}</p>
   <p>${escapeHtml(i.description.en)}</p>
   <details><summary>${count}</summary><ul class="tools">${tools}</ul></details>
 </article>`;
@@ -485,7 +485,7 @@ export function integrationPage(i, guide = '', all = [i]) {
   ${side}
   <article class="ds-prose prose">
     <h1>${escapeHtml(i.name.en)} <span class="ko" lang="ko">${escapeHtml(i.name.ko)}</span></h1>
-    <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span> <code>${escapeHtml(i.id)}</code> · ${count}</p>
+    <p class="kind"><span class="ds-badge ds-badge--accent">${escapeHtml(KIND_LABELS[i.kind] ?? i.kind)}</span>${i.note ? ` <span class="ds-badge">${escapeHtml(i.note)}</span>` : ''} <code>${escapeHtml(i.id)}</code> · ${count}</p>
     <p class="lede">${escapeHtml(text(i.description))}</p>
     <h2 id="setup"><a class="anchor" href="#setup" aria-hidden="true" tabindex="-1">#</a>Setup</h2>
     ${credentialsList(i)}

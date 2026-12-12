@@ -103,6 +103,10 @@ a major version of `@gorihq/core`.
 Its [README](../packages/integration-kit/README.md) has a complete minimal integration, its test, and how to list it. To start a new
 integration, use the [starter template repository](https://github.com/NYT87/gori-integration-template): one read tool, its tests and CI.
 
+## An integration for Node only
+
+An integration that needs a fixed outbound IP address, or a dependency that does not run on a Worker, belongs in its own package that only Node operators list. [`@gorihq/integration-naver-commerce`](integrations/naver_commerce.md) is one: it depends on `bcryptjs` and Naver accepts calls only from registered IPv4 addresses. When the provider refuses the server's address, answer `403 provider_ip_blocked`.
+
 ## Listing it
 
 ```js

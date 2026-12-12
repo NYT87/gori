@@ -59,6 +59,10 @@ With storage and `GORI_PUBLIC_URL` set, workspace members get their own dashboar
 
 The `pg` driver and its transitive dependencies are pinned in `package-lock.json`. The Docker image and Compose stack have been verified locally: health, readiness, migrations, restart, database outage recovery, and startup failure reporting.
 
+## Providers that need a fixed Korean IP
+
+Some Korean providers accept calls only from registered, fixed IP addresses, often Korean ones. Naver Commerce (SmartStore) is one: it answers `403` to any other address, and an IPv6 address is not accepted. A Cloudflare Worker has no fixed outbound address, so such an integration runs on Node or Docker only, on a host with a static IPv4 address (in a Korean region where the provider recommends it). Gori keeps it out of the default list: it is a separate package, listed in `gori.config.js` only by operators who can use it. See the [Naver Commerce setup guide](integrations/naver_commerce.md); which other Korean APIs refuse foreign or Worker IPs is tracked in [#86](https://github.com/NYT87/gori/issues/86). A refused address is reported as `403 provider_ip_blocked`.
+
 ## Cloudflare Workers
 
 **Deploy to Cloudflare.** The Deploy to Cloudflare button in the [README](../README.md) copies this repository into your GitHub account, creates the D1 database from

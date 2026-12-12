@@ -26,6 +26,7 @@ The one-time reformat is listed in `.git-blame-ignore-revs`. To skip it in `git 
 | `packages/core` | `@gorihq/core` | Portable request handler, the integration contract and catalog (`src/catalog.js`), OAuth styles, tool execution, custom MCP servers. Web APIs only. |
 | `packages/integrations` | `@gorihq/integrations` | The built-in integrations, one folder each (`kakao_search`, `dart`, `datagokr`, `nts`, `krx`, `law`, `ecos`, `delivery_tracker`, `kis`, `gmail`, `youtube`, `google_calendar`, `google_drive`, `instagram`, `kakao`, `naver`, `naverworks`, `cafe24`, `solapi`, `popbill`): an `index.js` with the integration object and, where there is one, the provider calls in `api.js`. Web APIs only. |
 | `packages/integration-kit` | `@gorihq/integration-kit` | The kit for writing an integration in its own package: core's contract checks (`defineIntegration`, `checkIntegration`, `CONTRACT`), and for tests a recording `fakeFetch` and `checkWebOnly`. See [Writing an integration](integrations.md). |
+| `packages/integration-naver-commerce` | `@gorihq/integration-naver-commerce` | Naver Commerce (SmartStore) read tools as a separate integration package with one dependency (`bcryptjs`), for Node or Docker only. Not in `@gorihq/integrations` and never loaded by the Worker. |
 | `packages/storage` | `@gorihq/storage` | Store contract, migrations, SQLite, PostgreSQL, and D1 adapters. |
 | `apps/server` | `@gorihq/server` | Node HTTP adapter used by Docker. Opens storage, adds `/ready`, handles signals. |
 | `apps/worker` | `@gorihq/worker` | Cloudflare Worker entry point: D1 store, admin API, dashboard from Static Assets. |
@@ -42,6 +43,7 @@ Shared packages never import application code. Applications import packages only
 | `packages/core/test` | Routing, auth, validation, execution with a fake `fetch`, error redaction, and the integration startup checks (`catalog.test.js`). `npm test` preloads `test/setup.js`, which installs the built-in integrations | Nothing |
 | `packages/integrations/test` | Each integration's input parsing and provider calls with a fake `fetch`, error mapping, and its catalog entries | Nothing |
 | `packages/integration-kit/test` | The kit's checks against a fixture integration (the README's), core's errors reaching the author, `fakeFetch`, `checkWebOnly` | Nothing |
+| `packages/integration-naver-commerce/test` | The signing vector from Naver's docs, token caching and the `GW.AUTHN` retry, each tool's field allowlist, error mapping | Nothing |
 | `apps/worker/test` | Worker on a D1 double: admin, workspace keys, quotas, executions, fail-closed setup, `/ready`, dashboard assets, and that nothing it imports uses `node:` modules | Nothing |
 | `packages/core/test` (members) | `dashboard-account.test.js` and `dashboard-workspace.test.js` (member API: sign-in, sessions, CSRF, invites, tenant boundary), `admin-members.test.js` (admin member routes), `email.test.js` (mailer, messages, `checkEmailConfig`) | Nothing |
 | `packages/storage/test/members.test.js` | Members, invites, sign-in codes, sessions and their rotation, on every adapter | Nothing |
