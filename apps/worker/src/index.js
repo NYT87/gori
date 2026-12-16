@@ -21,7 +21,7 @@ import { DASHBOARD_PATH } from '@gorihq/core/dashboard';
 import { createAdmin } from '@gorihq/storage/admin';
 import { runBackgroundTasks } from '@gorihq/core/background';
 import { useIntegrations } from '@gorihq/core/catalog';
-import { storeOptions } from '@gorihq/core/plugins';
+import { pluginsOf, storeOptions } from '@gorihq/core/plugins';
 import repositoryConfig from '../../../gori.config.js';
 import { createAssetsDashboard } from './dashboard.js';
 
@@ -98,8 +98,14 @@ function ready(env) {
 
 // The Worker for a list of plugins (core plugins.js); core's is the default export, with none. A plugin's screens are served from
 // the same Static Assets (its deployment puts them in the assets directory, for example at cloud/ for /admin/cloud/).
-// `config` is the startup config (the shape of gori.config.js); the repository's file when omitted.
-export function createWorker({ plugins = [], config = repositoryConfig } = {}) {
+// `config` is the startup config (the shape of gori.config.js); the repository's file when omitted. The plugins run are the
+// config's `plugins` plus the `plugins` passed here. An opted-in plugin's own screens need nothing more; its migrations need
+// scripts/assemble-migrations.js (D1 has one migrations_dir).
+export function createWorker({
+  plugins: extra = [],
+  config = repositoryConfig,
+} = {}) {
+  const plugins = pluginsOf(config, extra);
   // Installed when the Worker is made, before setup checks GORI_RATE_LIMITS against the integrations' providers.
   useIntegrations(config);
   return {

@@ -27,6 +27,9 @@
     "packages/integration-naver-commerce": {
       "component": "integration-naver-commerce"
     },
+    "packages/chat-notify": {
+      "component": "chat-notify"
+    },
     "apps/dashboard": {
       "component": "dashboard"
     },

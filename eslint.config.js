@@ -61,6 +61,7 @@ export default [
     files: [
       'packages/core/src/**/*.js',
       'packages/integrations/src/**/*.js',
+      'packages/chat-notify/src/**/*.js',
       'packages/storage/src/{index,crypto,d1,admin}.js',
       'apps/worker/src/**/*.js',
       'gori.config.js',

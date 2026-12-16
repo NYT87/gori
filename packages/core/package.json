@@ -41,6 +41,8 @@
     "./catalog": "./src/catalog.js",
     "./mcp-client": "./src/custom-mcp.js",
     "./plugins": "./src/plugins.js",
+    "./approvals": "./src/approvals.js",
+    "./webhooks": "./src/webhooks.js",
     "./admin/input": "./src/admin/input.js",
     "./email/deliver": "./src/email/deliver.js",
     "./email/messages": "./src/email/messages.js",

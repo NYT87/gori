@@ -2,6 +2,10 @@
 // @gorihq/core: changing a hook's shape is a breaking change of core. Core's own entry points pass no plugins, and with none every
 // hook below answers exactly what core does on its own. Web APIs only.
 //
+// A deployment opts in by listing plugins in gori.config.js (`plugins: [...]`): the Node server, the Worker and the admin CLI read
+// them from the startup config (pluginsOf below) and merge them with any `plugins` option passed in code (the hosted edition's), the
+// config's first; two with one name throw. With none listed nothing changes.
+//
 // createHandler(env, { plugins }) installs the list (usePlugins); runBackgroundTasks({ plugins }) and the storage factories
 // (storeOptions(plugins)) take it directly. A plugin is one object; every key but `name` is optional. Hooks get the request's
 // `store` (on the Worker it is built per request), so a plugin keeps no store of its own; it takes its configuration when it is built.
@@ -43,11 +47,19 @@
 //                  Action names authorize() accepts besides ADMIN_ACTIONS and MEMBER_ACTIONS (they double as audit action names).
 //   dashboard: { admin?: [url], member?: [url] }
 //                  Same-origin ES module paths ('/admin/…', '/dashboard/…') the admin and member dashboards import at start, listed
-//                  in their config.json. The deployment serves the files. A module's default export is { nav: [{ route, icon,
+//                  in their config.json. The deployment serves the files; a plugin that ships in this repository keeps its module under
+//                  apps/dashboard/public/js/, which both static handlers serve, so listing the plugin is all a deployment does. A module's default export is { nav: [{ route, icon,
 //                  label: { en, ko } }], views: { [route]: async (ctx, route) => Node } } for the screens at #/<route>[/…]
 //                  (apps/dashboard/public/js/app.js); views build DOM with dom.js h() so text stays text, under the same CSP.
 //                  It may also carry `messages: { en: {...}, ko: {...} }`, merged into the dashboard's catalogs; core's own keys
 //                  always win and unknown languages are ignored.
+//   notify(event)  { type: 'approval.requested', workspaceId, approvalId, toolId, connectionLabel (the saved key's label, else null),
+//                  approver, expiresAt, url, store, env, fetch, log, waitUntil }
+//                  Called for every plugin that has one when a write is held for approval, after the response, so it never delays or fails
+//                  the call; a throw is logged by plugin and error name only, and one plugin's throw never stops another. `url` (the
+//                  member review link) is set only when approver === 'members': an owner's link is a bearer link and never reaches a
+//                  plugin. The call's input is never passed. hasOlderPendingApproval (@gorihq/core/approvals) is the "one message per
+//                  batch" rule the email follows. Use `waitUntil` for work that must outlive the response.
 //   background({ store, env, fetch, now, log }) -> result
 //                  Runs after core's background tasks, reported as `plugin.<name>`; a throw is logged and skipped like any task.
 //   store: { extend, migrations }
@@ -71,6 +83,11 @@ export function usePlugins(list = []) {
   }
   installed = list;
 }
+
+// Every plugin of a deployment: the startup config's `plugins` then the ones passed in code, without repeats of one object.
+export const pluginsOf = (config, extra = []) => [
+  ...new Set([...(config?.plugins ?? []), ...extra]),
+];
 
 // Core's run-path limits (`defaults`, { quota, rate }) with each plugin's keys over them, in order.
 export async function limitsFor(workspaceId, store, env, defaults) {

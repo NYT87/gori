@@ -109,3 +109,19 @@ export async function expireIfDue(
   }
   return status;
 }
+
+// One message per batch of waiting writes (#48, #49): true while an older member approval of the workspace is still pending, so an
+// agent in a loop cannot flood every member's inbox or chat. "Older" and not "other", so of two writes held at once the first still sends.
+export async function hasOlderPendingApproval(store, workspaceId, approvalId) {
+  const pending = await store.listApprovals(workspaceId, { status: 'pending' });
+  const mine = pending.find((row) => row.id === approvalId);
+  const nowIso = new Date().toISOString();
+  return pending.some(
+    (row) =>
+      row.id !== approvalId &&
+      row.expiresAt > nowIso &&
+      (!mine ||
+        row.createdAt < mine.createdAt ||
+        (row.createdAt === mine.createdAt && row.id < mine.id)),
+  );
+}

@@ -23,7 +23,7 @@
 //   (token-cache.js: issue, get, drop), or undefined for a platform key. A keyless integration (a public service that needs no key or
 //   account) takes neither `credentials` nor `oauth`; its tools get no `connection` input and `run` gets only `{ input, fetch }`.
 // useIntegrations takes the startup config (gori.config.js): { defaultAccess?: 'public' | 'private', mcp?: 'public' | 'private',
-// dynamicIntegrations?: boolean, integrations: [integration | { integration, access }] }, or a bare list of integrations (every one
+// dynamicIntegrations?: boolean, plugins?: [plugin] (plugins.js), integrations: [integration | { integration, access }] }, or a bare list of integrations (every one
 // public). `dynamicIntegrations` (default false) lets plugins open private integrations to a workspace (plugins.js). Access is 'public'
 // (every workspace) or 'private' (nobody, the operator key included; a plugin may open it to a workspace, plugins.js);
 // `defaultAccess` (default 'public') applies to every entry without its own and to custom MCP (`mcp`) unless `mcp` is set.
@@ -348,6 +348,7 @@ function buildCatalog(config) {
     mcp = defaultAccess,
     dynamicIntegrations = false,
     integrations: list,
+    plugins,
     ...unknown
   } = Array.isArray(config)
     ? { integrations: config }
@@ -369,6 +370,12 @@ function buildCatalog(config) {
     typeof dynamicIntegrations === 'boolean',
     'Config',
     'dynamicIntegrations must be true or false',
+  );
+  // The plugins are read by the entry points (plugins.js pluginsOf), not by the catalog.
+  check(
+    plugins === undefined || Array.isArray(plugins),
+    'Config',
+    'plugins must be an array',
   );
   check(Array.isArray(list), 'Integrations', 'must be an array');
   const open = mcp === 'public' ? ['mcp'] : [];

@@ -262,3 +262,17 @@ test('createHandler answers 404 for the member dashboard without a public URL or
     );
   }
 });
+
+test("a plugin's screen under apps/dashboard/public/js is served at /dashboard/js/", async () => {
+  const dashboard = createStaticHandler({
+    root: new URL('../../dashboard/public/', import.meta.url),
+    prefix: '/dashboard',
+    entry: 'member/',
+  });
+  const response = await dashboard(
+    new Request('https://gori.test/dashboard/js/chat-notify.js'),
+  );
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /javascript/);
+  assert.match(await response.text(), /export default/);
+});
