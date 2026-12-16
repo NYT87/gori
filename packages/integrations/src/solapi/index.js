@@ -144,6 +144,24 @@ const parseAlimtalk = (input) => {
   };
 };
 
+// What a member reads before approving a send (review.js): only what the input holds. The sender is the saved key's and is not in the input.
+const reviewSms = (input) => [
+  { label: { en: 'Recipient', ko: '수신자' }, value: input.to },
+  { label: { en: 'Message text', ko: '메시지 내용' }, value: input.text },
+];
+const reviewAlimtalk = (input) => [
+  { label: { en: 'Recipient', ko: '수신자' }, value: input.to },
+  {
+    label: { en: 'Kakao channel id', ko: '카카오 채널 ID' },
+    value: input.pf_id,
+  },
+  { label: { en: 'Template id', ko: '템플릿 ID' }, value: input.template_id },
+  ...Object.entries(input.variables).map(([name, value]) => ({
+    label: { en: `Variable ${name}`, ko: `변수 ${name}` },
+    value,
+  })),
+];
+
 const parseTemplates = (input) => {
   const { status, limit = 20, start_key } = input ?? {};
   return only(input, ['status', 'limit', 'start_key']) &&
@@ -225,6 +243,7 @@ export default {
       ),
       output: sent,
       parse: parseSms,
+      review: reviewSms,
       run: send((input) => ({ text: input.text })),
     },
     {
@@ -256,6 +275,7 @@ export default {
       ),
       output: sent,
       parse: parseAlimtalk,
+      review: reviewAlimtalk,
       run: send((input) => ({
         kakaoOptions: {
           pfId: input.pf_id,

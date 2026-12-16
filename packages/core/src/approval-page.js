@@ -54,10 +54,10 @@ const valueOf = (value) =>
     ? `<pre>${escape(JSON.stringify(value, null, 2))}</pre>`
     : escape(value);
 
-// `error`: the stable code shown on `approved_failed`. `review`: the browser binding value posted back with Approve. Returns a Response.
+// `summary`: a tool's checked review rows (review.js), shown above the exact input. `error`: the stable code shown on `approved_failed`. `review`: the browser binding value posted back with Approve. Returns a Response.
 export function renderApprovalPage(
   state,
-  { approval, tool, connection, input, token, review, error } = {},
+  { approval, tool, connection, input, summary, token, review, error } = {},
 ) {
   const [en, ko] = COPY[state] ?? COPY.invalid;
   let body = `<h1>${en}${state === 'approved_failed' ? ` <code>${escape(error ?? 'failed')}</code>` : ''}</h1><p lang="ko">${ko}</p>`;
@@ -69,7 +69,13 @@ export function renderApprovalPage(
     const form = (action, label, labelKo) =>
       `<form method="post" action="/v1/approvals/${encodeURIComponent(approval.id)}/${action}"><input type="hidden" name="t" value="${escape(token)}">${action === 'approve' ? `<input type="hidden" name="r" value="${escape(review ?? '')}">` : ''}<button type="submit">${label} · <span lang="ko">${labelKo}</span></button></form>`;
     body += `<dl>${field('Account · 계정', escape(`${provider}: ${connection?.label ?? ''}`))}${field('Action · 작업', `${escape(tool?.title ?? approval.toolId)} <code>${escape(approval.toolId)}</code>`)}${field('Expires · 만료', escape(approval.expiresAt))}</dl>
-<h2>Input · 입력</h2><dl>${Object.entries(input ?? {})
+${
+  summary
+    ? `<h2>Summary · 요약</h2><dl>${summary.map(({ label, value }) => field(`${label.en} · ${label.ko}`, `<pre>${escape(value)}</pre>`)).join('')}</dl>`
+    : ''
+}<h2>${summary ? 'Exact input that will run · 실행될 입력 그대로' : 'Input · 입력'}</h2><dl>${Object.entries(
+      input ?? {},
+    )
       .map(([name, value]) => field(name, valueOf(value)))
       .join('')}</dl>
 <div class="actions">${form('approve', 'Approve', '승인')}${form('deny', 'Deny', '거절')}</div>`;

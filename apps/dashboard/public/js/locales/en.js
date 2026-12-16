@@ -595,6 +595,9 @@ export default {
   'approvals.deny': 'Deny',
   'approvals.confirm': 'Approve and run',
   'approvals.confirm_body': 'Gori will run this write now, exactly as shown.',
+  'approvals.summary': 'Summary',
+  'approvals.input_exact':
+    'Exact input that will run (this is what runs; the summary above is only an aid)',
   'approvals.input': 'Input',
   'approvals.no_input': 'This write has no input.',
   'approvals.not_found': 'That approval was not found.',

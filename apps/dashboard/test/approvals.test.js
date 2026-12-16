@@ -35,6 +35,7 @@ function setup({
   },
   approve,
   deny,
+  language,
 } = {}) {
   const state = { posts: [], queries: [] };
   const routes = {
@@ -56,7 +57,7 @@ function setup({
       return deny ? deny() : { ...entry(), status: 'denied' };
     },
   };
-  return { state, ...boot({ mode: 'member', routes, hash }) };
+  return { state, ...boot({ mode: 'member', routes, hash, language }) };
 }
 const click = (window, node) =>
   node.dispatchEvent(
@@ -299,4 +300,60 @@ test('an approved write the provider refused is not shown as success', async () 
   );
   assert.match(notice.textContent, /provider_error/);
   assert.doesNotMatch(notice.textContent, /Gori ran the write/);
+});
+
+const summary = [
+  { label: { en: 'Recipient', ko: '수신자' }, value: '01012345678' },
+  { label: { en: 'Message text', ko: '메시지 내용' }, value: '<b>hi</b>' },
+];
+const detailWith = (extra) => ({
+  ...entry(),
+  input: { to: '01012345678', text: '<b>hi</b>' },
+  ...extra,
+});
+const open = async (options) => {
+  const harness = setup({
+    hash: '#/workspaces/w1?tab=approvals&approval=apr_1',
+    ...options,
+  });
+  await harness.app.start();
+  const dialog = (
+    await waitFor(
+      () => harness.document.querySelector('dialog[open] [data-field=to]'),
+      'detail dialog',
+    )
+  ).closest('dialog');
+  return dialog;
+};
+
+test('the summary shows above the exact input, as text, in the page language', async () => {
+  for (const [language, label, exact] of [
+    ['en-US', 'Recipient', /Exact input that will run/],
+    ['ko-KR', '수신자', /실행될 입력 그대로/],
+  ]) {
+    const dialog = await open({
+      language,
+      detail: detailWith({ summary }),
+    });
+    const box = dialog.querySelector('[data-summary]');
+    assert.match(box.textContent, new RegExp(label));
+    assert.equal(box.querySelector('b'), null);
+    assert.match(box.textContent, /<b>hi<\/b>/);
+    assert.match(dialog.textContent, exact);
+    assert.equal(
+      box.compareDocumentPosition(dialog.querySelector('[data-field=to]')) & 4,
+      4,
+      'the summary comes before the input',
+    );
+    assert.match(
+      dialog.querySelector('[data-field=text]').textContent,
+      /<b>hi/,
+    );
+  }
+});
+
+test('without a summary the dialog shows the input alone', async () => {
+  const dialog = await open({ detail: detailWith({}) });
+  assert.equal(dialog.querySelector('[data-summary]'), null);
+  assert.doesNotMatch(dialog.textContent, /Exact input/);
 });
