@@ -19,6 +19,8 @@ export function reviewOf(toolId, rawInput, log = console.error) {
     const parsed = parseConnected(toolId, rawInput);
     if (!parsed) throw new TypeError('input does not parse');
     const rows = review(parsed.input);
+    // An async review is malformed; its rejection must not go unhandled, which would end the Node process.
+    if (rows instanceof Promise) rows.catch(() => {});
     if (
       !Array.isArray(rows) ||
       rows.length === 0 ||

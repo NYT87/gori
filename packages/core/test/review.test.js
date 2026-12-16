@@ -49,6 +49,9 @@ useIntegrations([
       throw Object.assign(new Error('secret input 0101'), { name: 'Boom' });
     }),
     make('acme.string', () => 'nope'),
+    make('acme.async', async () => {
+      throw new Error('secret');
+    }),
     make('acme.empty', () => []),
     make('acme.rows', () =>
       Array.from({ length: REVIEW_MAX_ROWS + 1 }, () => row('x')),
@@ -73,11 +76,12 @@ test('no review, a custom tool and an unknown tool give no summary and no log', 
   assert.deepEqual(calls, []);
 });
 
-test('a throwing, malformed or unparseable review logs the error name only', () => {
+test('a throwing, malformed or unparseable review logs the error name only', async () => {
   calls.length = 0;
   for (const [id, input] of [
     ['acme.throws', { id: '7' }],
     ['acme.string', { id: '7' }],
+    ['acme.async', { id: '7' }],
     ['acme.empty', { id: '7' }],
     ['acme.rows', { id: '7' }],
     ['acme.value', { id: '7' }],
@@ -86,9 +90,11 @@ test('a throwing, malformed or unparseable review logs the error name only', () 
     ['acme.ok', null],
   ])
     assert.equal(reviewOf(id, input, log), undefined, id);
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 9);
   assert.match(calls[0], /error=Boom$/);
   assert.ok(calls.every((line) => !/secret|0101/.test(line)));
+  // An unhandled rejection would surface here and fail the test.
+  await new Promise((resolve) => setImmediate(resolve));
 });
 
 test('a value over the limit is cut and says so; one at the limit is kept', () => {
