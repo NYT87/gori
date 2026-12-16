@@ -638,6 +638,16 @@ test('tourism text is decoded before tags are stripped', async () => {
     ),
   );
   assert.equal(quoted.data.homepage, "https://example.org/?q=O'Brien&l=en");
+  const [inner] = await run(DETAIL, { content_id: '126508' }, () =>
+    json(
+      reply({
+        ...place,
+        homepage:
+          '<a href="https://example.org/?q=&quot;palace&quot;&amp;l=en">x</a>',
+      }),
+    ),
+  );
+  assert.equal(inner.data.homepage, 'https://example.org/?q="palace"&l=en');
   const [bad] = await run(DETAIL, { content_id: '126508' }, () =>
     json(reply({ ...place, overview: '<b>a</b> &#99999999;' })),
   );
@@ -656,12 +666,24 @@ test('odd weather rows never throw, and amounts are in English', async () => {
     {},
     { baseDate: '20261212', baseTime: '0830' }, // the release time is not the forecast time
     { fcstDate: '', fcstTime: '' },
+    { fcstDate: '20260231', fcstTime: '1200' },
+    { fcstDate: '20261212', fcstTime: '2960' },
   ]) {
     const [broken] = await run(WEATHER, input, () =>
       json(reply([{ category: 'T1H', fcstValue: '3', ...stamps }])),
     );
     assert.equal(broken.error, 'provider_error');
   }
+  const [observed] = await run(WEATHER, { ...input, kind: 'now' }, () =>
+    json(reply([{ category: 'T1H', obsrValue: '3', baseDate: '20261212' }])),
+  );
+  assert.equal(observed.error, 'provider_error');
+  const [numeric] = await run(WEATHER, input, () =>
+    json(reply([{ ...row('T1H', 3), fcstDate: 20261212 }])),
+  );
+  assert.deepEqual(numeric.data.items, [
+    { time: '2026-12-12T09:00:00+09:00', temperature: 3 },
+  ]);
   for (const [value, expected] of [
     ['1mm 미만', 'under 1mm'],
     ['50.0mm 이상', '50.0mm or more'],

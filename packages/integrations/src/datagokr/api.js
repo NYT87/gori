@@ -1,4 +1,4 @@
-import { isObject } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
 // Read-only 공공데이터포털 (data.go.kr) tools on the workspace's own service key. One key works across APIs, but each API needs
 // its own usage approval (활용신청), so "not approved" is its own error code. The key goes only into the request URL, which is
 // never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
@@ -640,9 +640,10 @@ async function weather({ kind, ...params }, secrets, fetcher) {
     if (Math.abs(Number(text)) >= 900) continue;
     const [date, time] =
       kind === 'now'
-        ? [row.baseDate, row.baseTime]
-        : [row.fcstDate, row.fcstTime];
-    if (!/^\d{8}$/.test(date) || !/^\d{4}$/.test(time))
+        ? [String(row.baseDate), String(row.baseTime)]
+        : [String(row.fcstDate), String(row.fcstTime)];
+    const at = iso(date, time);
+    if (!isDate(at.slice(0, 10)) || Number.isNaN(Date.parse(at)))
       return fail(502, 'provider_error');
     const codes =
       kind === 'forecast' && date >= extendedFrom && EXTENDED[row.category];
@@ -660,8 +661,8 @@ async function weather({ kind, ...params }, secrets, fetcher) {
     }
     const converted = convert(text);
     if (converted === undefined || Number.isNaN(converted)) continue;
-    const slot = slots.get(date + time) ?? { time: iso(date, time) };
-    slots.set(date + time, slot);
+    const slot = slots.get(at) ?? { time: at };
+    slots.set(at, slot);
     slot[name] = converted;
   }
   return {
@@ -702,8 +703,12 @@ const plain = (html) =>
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/?[a-z][^>]*>/gi, '')
     .trim();
+const HREF = /href=(["'])(.+?)\1/i;
+// The link is read before decoding, so an encoded quote inside it does not end it; then again for a fully encoded anchor.
 const homepage = (html) =>
-  /href=(["'])(.+?)\1/i.exec(decoded(html))?.[2] ?? plain(html);
+  decoded(HREF.exec(html)?.[2] ?? '') ||
+  HREF.exec(decoded(html))?.[2] ||
+  plain(html);
 
 async function tourism(operation, { language, ...params }, secrets, fetcher) {
   const service = TOURISM_SERVICES[language];
