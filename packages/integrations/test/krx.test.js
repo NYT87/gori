@@ -179,6 +179,15 @@ test('call limits are provider_rate_limited; other failures never forward the bo
     new Response(
       `<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SECRET-BODY</errMsg><returnReasonCode>${code}</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>`,
     );
+  const gwJson = (code, status) =>
+    new Response(
+      JSON.stringify({
+        OpenAPI_ServiceResponse: {
+          cmmMsgHeader: { errMsg: 'SECRET-BODY', returnReasonCode: `${code}` },
+        },
+      }),
+      { status },
+    );
   for (const [response, status, error] of [
     [xml(22), 429, 'provider_rate_limited'],
     [xml(23), 429, 'provider_rate_limited'],
@@ -190,6 +199,14 @@ test('call limits are provider_rate_limited; other failures never forward the bo
     ],
     // A key without approval for this API gets the same code as on the data.go.kr tools.
     [xml(30), 403, 'provider_key_not_approved'],
+    [xml(29), 403, 'provider_ip_blocked'],
+    [xml(32), 403, 'provider_ip_blocked'],
+    [gwJson(29, 403), 403, 'provider_ip_blocked'],
+    [gwJson(32, 401), 403, 'provider_ip_blocked'],
+    [gwJson(20, 401), 403, 'provider_key_not_approved'],
+    [gwJson(22, 400), 429, 'provider_rate_limited'],
+    [gwJson(0, 401), 403, 'provider_key_not_approved'],
+    [new Response('', { status: 401 }), 403, 'provider_key_not_approved'],
     [resultCode('10'), 502, 'provider_error'],
     [new Response('SECRET-BODY', { status: 500 }), 502, 'provider_error'],
     [new Response('SECRET-BODY'), 502, 'provider_error'],

@@ -61,7 +61,15 @@ The `pg` driver and its transitive dependencies are pinned in `package-lock.json
 
 ## Providers that need a fixed Korean IP
 
-Some Korean providers accept calls only from registered, fixed IP addresses, often Korean ones. Naver Commerce (SmartStore) is one: it answers `403` to any other address, and an IPv6 address is not accepted. A Cloudflare Worker has no fixed outbound address, so such an integration runs on Node or Docker only, on a host with a static IPv4 address (in a Korean region where the provider recommends it). Gori keeps it out of the default list: it is a separate package, listed in `gori.config.js` only by operators who can use it. See the [Naver Commerce setup guide](integrations/naver_commerce.md); which other Korean APIs refuse foreign or Worker IPs is tracked in [#86](https://github.com/NYT87/gori/issues/86). A refused address is reported as `403 provider_ip_blocked`.
+Some Korean providers accept calls only from registered, fixed IP addresses, often Korean ones. Naver Commerce (SmartStore) is one: it answers `403` to any other address, and an IPv6 address is not accepted. A Cloudflare Worker has no fixed outbound address, so such an integration runs on Node or Docker only, on a host with a static IPv4 address (in a Korean region where the provider recommends it). Gori keeps it out of the default list: it is a separate package, listed in `gori.config.js` only by operators who can use it. See the [Naver Commerce setup guide](integrations/naver_commerce.md); a refused address is reported as `403 provider_ip_blocked`, also when data.go.kr (so the data.go.kr and KRX tools) answers with code `29` or `32`.
+
+A live test on 2026-12-16 used a temporary Worker and keyless requests, compared with the same requests from Korea:
+
+- Placed in the US (IAD), Hong Kong (HKG) and Seoul (ICN), 2 runs each, `api.odcloud.kr`, `apis.data.go.kr`, `ecos.bok.or.kr`, `opendart.fss.or.kr`, `openapi.koreainvestment.com`, `openapivts.koreainvestment.com` and `dapi.kakao.com` answered as they do from Korea.
+- Placed in Frankfurt (FRA), `apis.data.go.kr` timed out (10 s) in 11 of 12 runs, while `api.odcloud.kr` answered in all 12. The others were called in only 2 runs, and answered.
+- Not tested: calls with a real key (a provider could refuse an address only after accepting a key), and a Node server outside Korea.
+
+So a Worker is not always refused, but where Cloudflare runs it decides, and a provider that cannot be reached looks like an outage: `502 provider_unavailable`, not `provider_ip_blocked`. If the data.go.kr or KRX tools fail that way, run the Node server in Korea, or on Workers set `"placement": { "region": "aws:ap-northeast-2" }` in `wrangler.jsonc`. That answered in the test, but it moves the whole Worker, and it is a placement hint, not a fixed or guaranteed Korean IP.
 
 ## Cloudflare Workers
 

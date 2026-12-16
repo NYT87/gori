@@ -183,7 +183,8 @@ export function parseXml(xml) {
   };
 }
 
-// data.go.kr's JSON: { response: { header: { resultCode }, body: { items: { item: [...] | {...} } | '' } } }.
+// data.go.kr's JSON: { response: { header: { resultCode }, body: { items: { item: [...] | {...} } | '' } } }, or the gateway's
+// error { OpenAPI_ServiceResponse: { cmmMsgHeader: { returnReasonCode } } }.
 // shortcut: some APIs' Swagger (the KRX ones) shows header and body without the `response` wrapper; both are read until a
 // live response settles it.
 function parseJson(text) {
@@ -193,6 +194,11 @@ function parseJson(text) {
   } catch {
     return null;
   }
+  const gateway = value?.OpenAPI_ServiceResponse?.cmmMsgHeader;
+  if (isObject(gateway))
+    return gateway.returnReasonCode
+      ? { code: String(gateway.returnReasonCode) }
+      : null;
   const response = isObject(value?.response) ? value.response : value;
   const code = response?.header?.resultCode;
   if (
@@ -217,12 +223,14 @@ const number = (value) => {
 };
 
 // Result codes: 00 (or 000) is success and 03 no data, an empty page. The rest are data.go.kr's common codes: 20 access denied,
-// 30 key not registered for this API, 31 approval expired and 32 unregistered IP mean the key is not approved for this API;
-// 22 is the daily quota and 23 the per-second limit. Any other code is a provider error.
-const NOT_APPROVED = ['20', '30', '31', '32'];
+// 30 key not registered for this API and 31 approval expired mean the key is not approved for this API; 29 blocked IP and 32
+// unregistered IP mean data.go.kr refuses the server's address; 22 is the daily quota and 23 the per-second limit. Any other
+// code is a provider error.
+const NOT_APPROVED = ['20', '30', '31'];
+const IP_BLOCKED = ['29', '32'];
 const RATE_LIMITED = ['22', '23'];
 
-// `params` come from parseDatagokrInput. data.go.kr reports errors in the body, also with HTTP 200.
+// `params` come from parseDatagokrInput. data.go.kr reports errors in the body, with HTTP 200 or a non-OK status.
 export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
   if (toolId !== 'datagokr.is_business_day')
     return request(APIS[toolId], params, secrets, fetcher);
@@ -276,41 +284,53 @@ export async function request(api, params, secrets, fetcher = fetch) {
   for (const [name, value] of Object.entries(params))
     url.searchParams.set(name, String(value));
   if (api.json) url.searchParams.set('resultType', 'json');
+  let response;
   let text;
   try {
-    const response = await fetcher(url, {
+    response = await fetcher(url, {
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-    // shortcut: data.go.kr's newer gateway answers some key and quota errors with a bare HTTP status (seen in community clients,
-    // not in the API pages); 401/403 are read as "not approved" and 429 as the quota.
-    if (response.status === 401 || response.status === 403)
-      return fail(403, 'provider_key_not_approved');
-    if (response.status === 429) return fail(429, 'provider_rate_limited');
-    if (!response.ok) return fail(502, 'provider_error');
-    text = await readCappedText(response, MAX_REPLY_BYTES);
-    if (text === null) return fail(502, 'provider_error');
+    try {
+      text = await readCappedText(response, MAX_REPLY_BYTES);
+    } catch (error) {
+      // An error status maps by itself when its body cannot be read.
+      if (response.ok) throw error;
+      text = null;
+    }
   } catch {
     return fail(502, 'provider_unavailable');
   }
-  // Gateway errors are XML even when JSON was asked for.
-  let parsed;
+  // Gateway errors are XML even when JSON was asked for, and carry a non-OK status; JSON when it was asked for.
+  let parsed = null;
   try {
-    parsed = text.trimStart().startsWith('<')
-      ? parseXml(text)
-      : parseJson(text);
+    if (text !== null)
+      parsed = text.trimStart().startsWith('<')
+        ? parseXml(text)
+        : parseJson(text);
   } catch {
     parsed = null; // e.g. an out-of-range numeric entity
   }
-  if (!parsed) return fail(502, 'provider_error');
-  const code = /^\d+$/.test(parsed.code)
-    ? String(Number(parsed.code))
-    : parsed.code;
+  const code = !parsed
+    ? null
+    : /^\d+$/.test(parsed.code)
+      ? String(Number(parsed.code))
+      : parsed.code;
+  // A code the body names wins over the status; the codes that mean success do not, so an error status is never a success.
+  if (IP_BLOCKED.includes(code)) return fail(403, 'provider_ip_blocked');
   if (NOT_APPROVED.includes(code))
     return fail(403, 'provider_key_not_approved');
   if (RATE_LIMITED.includes(code)) return fail(429, 'provider_rate_limited');
-  if (code !== '0' && code !== '3') return fail(502, 'provider_error');
-  // A gateway reply has no body: its no-data code 03 is an empty page too.
+  // shortcut: with no recognised code, 401/403 are read as "not approved" and 429 as the quota (seen in community clients).
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403)
+      return fail(403, 'provider_key_not_approved');
+    if (response.status === 429) return fail(429, 'provider_rate_limited');
+    return fail(502, 'provider_error');
+  }
+  // A gateway reply has no body: its no-data code 03 is an empty page too, but a success without a body is malformed.
+  if (code !== '3' && (code !== '0' || !parsed.body))
+    return fail(502, 'provider_error');
   const { body = { items: [] } } = parsed;
   const items = code === '3' ? [] : body.items;
   return {
