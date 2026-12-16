@@ -71,16 +71,20 @@ test('base_date and base_time follow the release schedule', () => {
     base_date: '20261212',
     base_time: '1100',
   });
-  // 초단기실황: HH00, out after HH40.
-  assert.deepEqual(at('now', '2026-12-12T10:40'), {
+  // 초단기실황: HH00, out after HH10.
+  assert.deepEqual(at('now', '2026-12-12T10:10'), {
     base_date: '20261212',
     base_time: '1000',
   });
-  assert.deepEqual(at('now', '2026-12-12T10:39'), {
+  assert.deepEqual(at('now', '2026-12-12T10:09'), {
     base_date: '20261212',
     base_time: '0900',
   });
-  assert.deepEqual(at('now', '2027-01-01T00:20'), {
+  assert.deepEqual(at('now', '2027-01-01T00:10'), {
+    base_date: '20270101',
+    base_time: '0000',
+  });
+  assert.deepEqual(at('now', '2027-01-01T00:09'), {
     base_date: '20261231',
     base_time: '2300',
   });
@@ -268,7 +272,7 @@ test('now is one observation and short is the hourly forecast', async () => {
     {
       time: '2026-12-12T09:00:00+09:00',
       temperature: 4.5,
-      precipitation: '0mm',
+      precipitation: 'none',
       precipitation_type: 'none',
       humidity: 55,
     },
@@ -313,6 +317,22 @@ test('weather and tourism map errors, also on HTTP 200, and no data', async () =
   const cases = [
     [() => gateway('30'), 403, 'provider_key_not_approved'],
     [() => gateway('22'), 429, 'provider_rate_limited'],
+    [() => gateway('29'), 403, 'provider_ip_blocked'],
+    [() => gateway('32'), 403, 'provider_ip_blocked'],
+    [
+      () =>
+        json(
+          {
+            OpenAPI_ServiceResponse: {
+              cmmMsgHeader: { returnReasonCode: '32' },
+            },
+          },
+          401,
+        ),
+      403,
+      'provider_ip_blocked',
+    ],
+    [() => json(reply([], '29')), 403, 'provider_ip_blocked'],
     [() => json(reply([], '30')), 403, 'provider_key_not_approved'],
     [() => json(reply([], '22')), 429, 'provider_rate_limited'],
     [() => json(reply([], '99')), 502, 'provider_error'],
@@ -333,14 +353,15 @@ test('weather and tourism map errors, also on HTTP 200, and no data', async () =
       assert.ok(!JSON.stringify(result).includes('SERVICE ERROR'));
     }
   }
-  // No data (03) is an empty page, and so is an empty items string.
+  // No weather rows (03) means the release is not out yet: retry, never "no weather".
   const [empty] = await run(WEATHER, weather, () =>
     json({
       response: { header: { resultCode: '03', resultMsg: 'NODATA_ERROR' } },
     }),
   );
-  assert.equal(empty.status, 200);
-  assert.deepEqual(empty.data.items, []);
+  assert.equal(empty.status, 502);
+  assert.equal(empty.error, 'provider_unavailable');
+  // For a search it is an empty page, and so is an empty items string.
   const [none] = await run(SEARCH, { keyword: 'zzz' }, () =>
     json({
       response: {
@@ -455,7 +476,13 @@ const place = {
 
 test('search_tourism by keyword and by location', async () => {
   const [keyword, fetcher] = await run(SEARCH, { keyword: '경복궁' }, () =>
-    json(reply([place], '0000', { numOfRows: 10, pageNo: 1, totalCount: 7 })),
+    json(
+      reply([{ ...place, cpyrhtDivCd: 'Type3' }], '0000', {
+        numOfRows: 10,
+        pageNo: 1,
+        totalCount: 7,
+      }),
+    ),
   );
   const url = new URL(fetcher.calls[0].url);
   assert.equal(
@@ -483,6 +510,7 @@ test('search_tourism by keyword and by location', async () => {
         latitude: 37.5788222356,
         longitude: 126.9769930325,
         image: 'http://tong.visitkorea.or.kr/a.jpg',
+        image_license: 'Type3',
         distance: 320.5,
       },
     ],
@@ -587,4 +615,191 @@ test('tourism text is decoded before tags are stripped', async () => {
     json(reply({ ...place, overview: 'a&#39;s &quot;b&quot; &#x41; &gt;' })),
   );
   assert.equal(numeric.data.overview, 'a\'s "b" A >');
+  const [odd] = await run(DETAIL, { content_id: '126508' }, () =>
+    json(
+      reply({
+        ...place,
+        overview: 'Children &lt;12 years&gt; free',
+        homepage:
+          '&lt;a href=&quot;https://example.org&quot;&gt;Visit us&lt;/a&gt;',
+        mapx: 'unknown',
+      }),
+    ),
+  );
+  assert.equal(odd.data.overview, 'Children <12 years> free');
+  assert.equal(odd.data.homepage, 'https://example.org');
+  assert.ok(!('longitude' in odd.data));
+  const [bad] = await run(DETAIL, { content_id: '126508' }, () =>
+    json(reply({ ...place, overview: '<b>a</b> &#99999999;' })),
+  );
+  assert.equal(bad.data.overview, 'a &#99999999;');
+});
+
+test('odd weather rows never throw, and amounts are in English', async () => {
+  const input = { latitude: 37.5665, longitude: 126.978, kind: 'short' };
+  const row = (category, fcstValue) => ({
+    category,
+    fcstDate: '20261212',
+    fcstTime: '0900',
+    fcstValue,
+  });
+  const [broken] = await run(WEATHER, input, () =>
+    json(reply([{ category: 'T1H', fcstValue: '3' }])),
+  );
+  assert.equal(broken.error, 'provider_error');
+  for (const [value, expected] of [
+    ['1mm 미만', 'under 1mm'],
+    ['50.0mm 이상', '50.0mm or more'],
+    ['30.0~50.0mm', '30.0~50.0mm'],
+    ['null', 'none'],
+  ]) {
+    const [result] = await run(WEATHER, input, () =>
+      json(reply([row('constructor', '1'), row('RN1', value)])),
+    );
+    assert.deepEqual(result.data.items, [
+      { time: '2026-12-12T09:00:00+09:00', precipitation: expected },
+    ]);
+  }
+});
+
+test('a keyword search rejects a radius', () => {
+  assert.equal(parseDatagokrInput(SEARCH, { keyword: 'a', radius: 500 }), null);
+});
+
+// A forecast released at `base_time` on 2026-12-30 (so the days cross a month end), one value per category on `date`.
+const forecastRows = (base_time, date, rows) =>
+  rows.map(([category, fcstValue]) => ({
+    ...row(category, fcstValue, date, '1200'),
+    baseDate: '20261230',
+    baseTime: base_time,
+  }));
+const slotsOf = async (base_time, rows) => {
+  const [result] = await run(
+    WEATHER,
+    { latitude: 37.5665, longitude: 126.978 },
+    () => json(reply(rows)),
+    kst(`2026-12-30T${base_time.slice(0, 2)}:30`),
+  );
+  return result.data.items;
+};
+
+test('values of 900 or more in size are missing and left out', async () => {
+  const rows = forecastRows('0200', '20261230', [
+    ['TMP', '900'],
+    ['REH', '-900'],
+    ['VEC', '-999'],
+    ['WSD', '999'],
+    ['POP', '90'],
+  ]);
+  assert.deepEqual(await slotsOf('0200', rows), [
+    { time: '2026-12-30T12:00:00+09:00', precipitation_probability: 90 },
+  ]);
+  const kept = forecastRows('0200', '20261230', [['TMP', '-12.3']]);
+  assert.deepEqual(await slotsOf('0200', kept), [
+    { time: '2026-12-30T12:00:00+09:00', temperature: -12.3 },
+  ]);
+  // A slot with nothing left does not appear at all.
+  const none = forecastRows('0200', '20261230', [
+    ['TMP', '-999'],
+    ['SKY', '9'],
+  ]);
+  assert.deepEqual(await slotsOf('0200', none), []);
+});
+
+test('extended days give precipitation, snowfall and wind as codes', async () => {
+  const codes = [
+    ['PCP', '2'],
+    ['SNO', '1'],
+    ['WSD', '3'],
+    ['TMP', '1'],
+  ];
+  // 02-14 h release: 글피 is base_date + 3 (2027-01-02 here). 17-23 h: 그글피 is base_date + 4 (2027-01-03).
+  for (const [base_time, first, before] of [
+    ['0200', '20270102', '20270101'],
+    ['1400', '20270102', '20270101'],
+    ['1700', '20270103', '20270102'],
+    ['2300', '20270103', '20270102'],
+  ]) {
+    const [extended] = await slotsOf(
+      base_time,
+      forecastRows(base_time, first, codes),
+    );
+    assert.deepEqual(extended, {
+      time: `${first.slice(0, 4)}-${first.slice(4, 6)}-${first.slice(6)}T12:00:00+09:00`,
+      precipitation: 'moderate (3 to under 15mm/h)',
+      snowfall: 'normal (under 1cm/h)',
+      wind_strength: 'strong',
+      temperature: 1,
+    });
+    const [plain] = await slotsOf(
+      base_time,
+      forecastRows(base_time, before, codes),
+    );
+    assert.equal(plain.precipitation, '2mm');
+    assert.equal(plain.snowfall, '1cm');
+    assert.equal(plain.wind_speed, 3);
+    assert.equal(plain.wind_strength, undefined);
+  }
+  // Other codes and words in an extended slot.
+  const day = '20270102';
+  const [slot] = await slotsOf(
+    '0200',
+    forecastRows('0200', day, [
+      ['PCP', '0'],
+      ['SNO', '-'],
+      ['WSD', '7'],
+    ]),
+  );
+  assert.equal(slot.precipitation, 'none');
+  assert.equal(slot.snowfall, 'none');
+  assert.equal('wind_strength' in slot, false);
+  const [text] = await slotsOf(
+    '0200',
+    forecastRows('0200', day, [
+      ['PCP', '강수없음'],
+      ['SNO', '적설없음'],
+    ]),
+  );
+  assert.deepEqual([text.precipitation, text.snowfall], ['none', 'none']);
+  const [amountText] = await slotsOf(
+    '0200',
+    forecastRows('0200', day, [['PCP', '1.0mm']]),
+  );
+  assert.equal(amountText.precipitation, '1.0mm');
+  const unknown = await slotsOf(
+    '0200',
+    forecastRows('0200', day, [
+      ['PCP', '9'],
+      ['SNO', '1.5'],
+    ]),
+  );
+  assert.deepEqual(unknown, []);
+});
+
+test('"0" and "-" mean none in every kind', async () => {
+  const [result] = await run(
+    WEATHER,
+    { latitude: 37.5665, longitude: 126.978 },
+    () =>
+      json(
+        reply([
+          row('PCP', '0'),
+          row('SNO', '0.0'),
+          row('PCP', '-', '20261212', '1000'),
+          row('SNO', '1', '20261212', '1000'),
+        ]),
+      ),
+  );
+  assert.deepEqual(result.data.items, [
+    {
+      time: '2026-12-12T09:00:00+09:00',
+      precipitation: 'none',
+      snowfall: 'none',
+    },
+    {
+      time: '2026-12-12T10:00:00+09:00',
+      precipitation: 'none',
+      snowfall: '1cm',
+    },
+  ]);
 });

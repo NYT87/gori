@@ -107,7 +107,7 @@ export function toKmaGrid(latitude, longitude) {
 }
 
 // KMA's latest published base_date and base_time (KST) at `now`: a forecast release is out about 10 minutes after its hour,
-// an observation (HH00) after HH40, a very-short-term forecast (HH30) after HH45.
+// an observation (HH00) after HH10, a very-short-term forecast (HH30) after HH45.
 export function kmaBaseTime(kind, now) {
   const pad = (n) => String(n).padStart(2, '0');
   const at = (ms) => new Date(now.getTime() + 9 * 3600e3 - ms);
@@ -122,7 +122,7 @@ export function kmaBaseTime(kind, now) {
     hour = release ?? 23;
     if (release === undefined) t = new Date(t.getTime() - 24 * 3600e3);
   } else if (kind === 'now') {
-    t = at(40 * 60e3);
+    t = at(10 * 60e3);
     hour = t.getUTCHours();
   } else {
     t = at(15 * 60e3);
@@ -186,7 +186,7 @@ export function parseDatagokrInput(
       keyword,
       latitude,
       longitude,
-      radius = 1000,
+      radius,
       content_type,
       language = 'ko',
       page = 1,
@@ -202,8 +202,9 @@ export function parseDatagokrInput(
           typeof content_type === 'string' &&
           Object.hasOwn(TOURISM_SERVICES[language].types, content_type)
         )) ||
-      // searchKeyword2 takes no content type on either service.
-      (content_type !== undefined && keyword !== undefined) ||
+      // searchKeyword2 takes no content type and no radius on either service.
+      (keyword !== undefined &&
+        (content_type !== undefined || radius !== undefined)) ||
       !isInt(page, 1, 99999) ||
       !isInt(page_size, 1, api.maxPageSize) ||
       // Exactly one of a keyword or a location.
@@ -226,12 +227,12 @@ export function parseDatagokrInput(
         : null;
     return inRange(latitude, -90, 90) &&
       inRange(longitude, -180, 180) &&
-      isInt(radius, 1, 20000)
+      isInt(radius ?? 1000, 1, 20000)
       ? {
           ...params,
           mapX: longitude,
           mapY: latitude,
-          radius,
+          radius: radius ?? 1000,
           arrange: 'E', // nearest first, also fills `dist`
         }
       : null;
@@ -491,9 +492,9 @@ export async function request(api, params, secrets, fetcher = fetch) {
   for (const [name, value] of Object.entries(params))
     url.searchParams.set(name, String(value));
   if (api.json) url.searchParams.set('resultType', 'json');
-  let response;
   for (const [name, value] of Object.entries(api.fixed ?? {}))
     url.searchParams.set(name, value);
+  let response;
   let text;
   try {
     response = await fetcher(url, {
@@ -567,12 +568,15 @@ const PRECIPITATION_TYPE = {
   7: 'snow_flurry',
 };
 // KMA words "no rain/snow" in Korean and gives amounts as text ("1.0mm", "30~50mm"); a bare number is mm (the observation).
+// "-", "null" and zero also mean none; 미만 is "under" and 이상 "or more".
 const amount = (value, unit) =>
-  /^(강수없음|적설없음)$/.test(value)
+  /^(강수없음|적설없음|-|null|0(\.0+)?)$/.test(value)
     ? 'none'
     : /^[\d.]+$/.test(value)
       ? `${value}${unit}`
-      : value;
+      : value
+          .replace(/^(.+?)\s*미만$/, 'under $1')
+          .replace(/^(.+?)\s*이상$/, '$1 or more');
 const FIELDS = {
   T1H: ['temperature', Number],
   TMP: ['temperature', Number],
@@ -587,6 +591,17 @@ const FIELDS = {
   REH: ['humidity', Number],
   WSD: ['wind_speed', Number],
   VEC: ['wind_direction', Number],
+};
+// The last days of a 단기예보 (글피 after a 02-14 h release, 그글피 after a 17-23 h one) come 3-hourly, and there PCP, SNO and
+// WSD are category codes, not amounts.
+const EXTENDED = {
+  PCP: {
+    1: 'light (under 3mm/h)',
+    2: 'moderate (3 to under 15mm/h)',
+    3: 'heavy (15mm/h or more)',
+  },
+  SNO: { 1: 'normal (under 1cm/h)', 2: 'heavy (1cm/h or more)' },
+  WSD: { 1: 'light', 2: 'moderate', 3: 'strong' },
 };
 const iso = (date, time) =>
   `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${time.slice(0, 2)}:${time.slice(2, 4)}:00+09:00`;
@@ -604,21 +619,48 @@ async function weather({ kind, ...params }, secrets, fetcher) {
     fetcher,
   );
   if (result.error) return result;
+  // No rows means the release is not out yet (KMA is late, or this clock is fast), not "no weather": the caller may retry.
+  if (!result.data.items.length) return fail(502, 'provider_unavailable');
   // Fail closed: a forecast cut short by the row limit would look complete.
   if (result.data.total_count > result.data.items.length)
     return fail(502, 'provider_error');
   const slots = new Map();
+  const first = new Date(
+    `${iso(params.base_date, '0000').slice(0, 10)}T00:00:00Z`,
+  );
+  first.setUTCDate(first.getUTCDate() + (params.base_time >= '1700' ? 4 : 3));
+  const extendedFrom = first.toISOString().slice(0, 10).replaceAll('-', '');
   for (const row of result.data.items) {
-    const [name, convert] = FIELDS[row.category] ?? [];
+    if (!Object.hasOwn(FIELDS, row.category)) continue;
+    let [name, convert] = FIELDS[row.category];
     const value = row.fcstValue ?? row.obsrValue;
-    if (!name || value === undefined || value === '') continue;
+    if (value == null || value === '') continue;
+    const text = String(value);
+    // +900 or more, -900 or less is KMA's missing value.
+    if (Math.abs(Number(text)) >= 900) continue;
     const date = row.fcstDate ?? row.baseDate;
     const time = row.fcstTime ?? row.baseTime;
+    if (typeof date !== 'string' || typeof time !== 'string')
+      return fail(502, 'provider_error');
+    const codes =
+      kind === 'forecast' && date >= extendedFrom && EXTENDED[row.category];
+    if (codes) {
+      const wind = row.category === 'WSD';
+      if (wind) name = 'wind_strength';
+      convert = (v) =>
+        !wind && amount(v, '') === 'none'
+          ? 'none'
+          : /^[\d.]+$/.test(v)
+            ? codes[v]
+            : wind
+              ? undefined
+              : v;
+    }
+    const converted = convert(text);
+    if (converted === undefined || Number.isNaN(converted)) continue;
     const slot = slots.get(date + time) ?? { time: iso(date, time) };
     slots.set(date + time, slot);
-    const converted = convert(String(value));
-    if (converted !== undefined && !Number.isNaN(converted))
-      slot[name] = converted;
+    slot[name] = converted;
   }
   return {
     ...result,
@@ -637,19 +679,29 @@ const withoutEmpty = (object) =>
     Object.entries(object).filter(([, v]) => v !== '' && v != null),
   );
 const coordinate = (value) =>
-  value === '' || value == null ? null : Number(value);
+  value === '' || value == null || !Number.isFinite(Number(value))
+    ? null
+    : Number(value);
 const typeName = (language, id) =>
   Object.entries(TOURISM_SERVICES[language].types).find(
     ([, value]) => value === String(id),
   )?.[0] ?? String(id ?? '');
-// TourAPI's overview is HTML text and homepage an anchor tag.
+// TourAPI's overview is HTML text and homepage an anchor tag, either of them sometimes entity-encoded. Only what looks like a
+// tag is removed, so "<12 years>" stays.
+const decoded = (html) => {
+  try {
+    return unescape(html);
+  } catch {
+    return html; // an out-of-range numeric entity: one odd text must not fail the place
+  }
+};
 const plain = (html) =>
-  unescape(html)
+  decoded(html)
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
     .trim();
 const homepage = (html) =>
-  unescape(/href=["']([^"']+)["']/i.exec(html)?.[1] ?? '') || plain(html);
+  /href=["']([^"']+)["']/i.exec(decoded(html))?.[1] ?? plain(html);
 
 async function tourism(operation, { language, ...params }, secrets, fetcher) {
   const service = TOURISM_SERVICES[language];
@@ -679,13 +731,13 @@ async function tourism(operation, { language, ...params }, secrets, fetcher) {
       latitude: coordinate(item.mapy),
       longitude: coordinate(item.mapx),
       image: item.firstimage,
+      image_license: item.cpyrhtDivCd,
       ...(operation === 'detail'
         ? {
             overview: item.overview && plain(item.overview),
             homepage: item.homepage && homepage(item.homepage),
             tel: item.tel,
             images: [item.firstimage, item.firstimage2].filter(Boolean),
-            image_license: item.cpyrhtDivCd,
           }
         : { distance: coordinate(item.dist) }),
     }),

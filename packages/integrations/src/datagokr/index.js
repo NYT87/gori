@@ -1,6 +1,7 @@
 // 공공데이터포털 (data.go.kr) reads on the workspace's own service key: development quotas are small and each API needs its own
 // usage approval, so one shared key would not scale. Each tool is one chosen API, not a generic "call any API" tool.
-// The APIs here are published with no restriction on use (이용허락범위 제한 없음); results carry `source` for attribution.
+// The APIs here are published with no restriction on use (이용허락범위 제한 없음), except that the KMA forecast is KOGL Type 1
+// (출처표시: credit the source) and TourAPI images carry their own type; results carry `source` for attribution.
 import { int, list, object, output, str } from '../schema.js';
 import {
   parseDatagokrInput,
@@ -66,7 +67,7 @@ export default {
     ko: '공공데이터포털의 일부 공공 API(기업기본정보, 아파트 매매 실거래가, 특일 정보, 기상청 단기예보, 한국관광공사 관광정보)를 조회합니다.',
   },
   hint: {
-    en: 'Each workspace enters its own service key, and applies on data.go.kr (활용신청) for every API its tools use: 금융위원회_기업기본정보, 국토교통부_아파트 매매 실거래가 자료 and 한국천문연구원_특일 정보, 기상청_단기예보 조회서비스 and 한국관광공사 국문 or 영문 관광정보 서비스_GW.',
+    en: 'Each workspace enters its own service key, and applies on data.go.kr (활용신청) for every API its tools use: 금융위원회_기업기본정보, 국토교통부_아파트 매매 실거래가 자료, 한국천문연구원_특일 정보, 기상청_단기예보 조회서비스, and 한국관광공사 국문 or 영문 관광정보 서비스_GW.',
     ko: '각 워크스페이스가 자체 인증키를 입력하고, 도구가 쓰는 API마다 공공데이터포털에서 활용신청합니다: 금융위원회_기업기본정보, 국토교통부_아파트 매매 실거래가 자료, 한국천문연구원_특일 정보, 기상청_단기예보 조회서비스, 한국관광공사 국문 또는 영문 관광정보 서비스_GW.',
   },
   credentials: [
@@ -176,7 +177,7 @@ export default {
     tool(
       'get_weather_forecast',
       'Korean weather forecast',
-      'Weather for a point in South Korea from the Korea Meteorological Administration, by latitude and longitude (converted to the KMA 5 km grid), one entry per time slot with temperature (C), sky, precipitation type, precipitation probability (%), precipitation, humidity (%), wind speed (m/s) and wind direction (deg). kind: now (current observation), short (next ~6 hours, hourly) or forecast (default, ~3 days; also daily min/max temperature). The release time is chosen automatically; times are KST (+09:00). To go from an address to coordinates use kakao_search.search_address. Source: 기상청, data.go.kr.',
+      'Weather for a point in South Korea from the Korea Meteorological Administration, by latitude and longitude (converted to the KMA 5 km grid), one entry per time slot with temperature (C), sky, precipitation type, precipitation probability (%), precipitation, humidity (%), wind speed (m/s, or wind_strength on the last forecast day) and wind direction (deg). kind: now (current observation), short (next ~6 hours, hourly) or forecast (default, ~5 days: hourly, then 3-hourly on the last day, where precipitation and snowfall are given as ranges and wind as wind_strength instead of wind_speed; also daily min/max temperature). A missing value is left out. The release time is chosen automatically; times are KST (+09:00). To go from an address to coordinates use kakao_search.search_address. Source: 기상청, data.go.kr (KOGL Type 1: credit the source).',
       '기상청_단기예보 조회서비스 초단기실황, 초단기예보, 단기예보 조회',
       object(
         {
@@ -197,7 +198,7 @@ export default {
             enum: ['now', 'short', 'forecast'],
             default: 'forecast',
             description:
-              'now: current observation. short: hourly forecast for about 6 hours. forecast: about 3 days.',
+              'now: current observation. short: hourly forecast for about 6 hours. forecast: about 5 days.',
           },
         },
         ['latitude', 'longitude'],
@@ -213,7 +214,7 @@ export default {
     tool(
       'search_tourism',
       'Korea tourism search',
-      'Search Korea Tourism Organization (TourAPI) places: attractions, festivals, lodging, food and more, by keyword or by location (latitude, longitude and radius in meters, nearest first). Give exactly one of keyword or latitude with longitude. Each result has content_id (use get_tourism_detail), content_type, title, address, latitude, longitude, image and, for a location search, distance in meters. To go from an address to coordinates use kakao_search.search_address. Images carry their own copyright type: show the source. Source: 한국관광공사, data.go.kr.',
+      'Search Korea Tourism Organization (TourAPI) places: attractions, festivals, lodging, food and more, by keyword or by location (latitude, longitude and radius in meters, nearest first). Give exactly one of keyword or latitude with longitude. Each result has content_id (use get_tourism_detail), content_type, title, address, latitude, longitude, image and, for a location search, distance in meters, plus image_license (the copyright type of the image, for example Type1 or Type3: show it with the image). To go from an address to coordinates use kakao_search.search_address. Source: 한국관광공사, data.go.kr.',
       '한국관광공사 TourAPI 4.0 키워드조회, 위치기반 관광정보조회',
       object({
         keyword: {
@@ -236,7 +237,8 @@ export default {
           minimum: 1,
           maximum: 20000,
           default: 1000,
-          description: 'Search radius in meters for a location search.',
+          description:
+            'Search radius in meters. Location searches only: combining it with keyword is invalid input.',
         },
         content_type: {
           type: 'string',
@@ -275,6 +277,8 @@ export default {
         tel: str,
         latitude: num,
         longitude: num,
+        image: str,
+        image_license: str,
         images: { type: 'array', items: str },
         source: str,
       },
