@@ -99,9 +99,8 @@ export function extend(adapter, { keyRing }) {
       url,
       expiresAt,
     }) {
-      const stamp = now();
       await adapter.run(
-        'INSERT INTO chat_outbox (id, workspace_id, destination_id, approval_id, tool_id, connection_label, url, expires_at, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO chat_outbox (id, workspace_id, destination_id, approval_id, tool_id, connection_label, url, expires_at, next_attempt_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           id(),
           workspaceId,
@@ -112,7 +111,6 @@ export function extend(adapter, { keyRing }) {
           url,
           expiresAt,
           new Date(Date.now() + RETRY_MS).toISOString(),
-          stamp,
         ],
       );
     },
@@ -137,12 +135,13 @@ export function extend(adapter, { keyRing }) {
     },
     async chatRetryLater(outboxId, nextAttemptAt) {
       await adapter.run(
-        'UPDATE chat_outbox SET attempts = attempts + 1, next_attempt_at = ?, claimed_until = NULL WHERE id = ?',
+        'UPDATE chat_outbox SET next_attempt_at = ?, claimed_until = NULL WHERE id = ?',
         [nextAttemptAt, outboxId],
       );
     },
     // Core's `credential rotate` seals core's tables only: this seals the destinations still under an older key with the primary one,
     // so an operator can remove that key. Returns { resealed, failed } (failed: no key left to read it).
+    // shortcut: reads every destination on each run; index key_id in a new migration when a deployment has thousands.
     async chatReseal() {
       const keys = ring();
       const rows = await adapter.all(

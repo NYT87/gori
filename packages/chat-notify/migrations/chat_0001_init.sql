@@ -22,9 +22,7 @@ CREATE TABLE chat_outbox (
   connection_label TEXT,
   url TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TEXT NOT NULL,
-  claimed_until TEXT,
-  created_at TEXT NOT NULL
+  claimed_until TEXT
 );
 CREATE INDEX chat_outbox_due ON chat_outbox (next_attempt_at);

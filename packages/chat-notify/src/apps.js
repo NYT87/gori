@@ -97,6 +97,9 @@ export const slack = {
     }),
 };
 
+// Discord renders Markdown, so a label could otherwise carry a link that hides its address next to the review link.
+const discordEscape = (text) => text.replace(/[\\`*_~|[\]()<>]/g, '\\$&');
+
 export const discord = {
   id: 'discord',
   name: { en: 'Discord', ko: '디스코드' },
@@ -116,7 +119,7 @@ export const discord = {
       allowed_mentions: { parse: [] },
       content: compose(
         message,
-        (text) => text,
+        discordEscape,
         (url) => `Open in Gori / 고리에서 열기: ${url}`,
       ).slice(0, 2000),
     }),

@@ -78,15 +78,20 @@ export function chatNotify({ channels, fetch: fetcher } = {}) {
         }
         if (result.ok) return;
         event.log(`chat_send_failed error=${result.error}`);
-        await store.chatEnqueue({
-          workspaceId,
-          destinationId: id,
-          approvalId: event.approvalId,
-          toolId: event.toolId,
-          connectionLabel: event.connectionLabel,
-          url: event.url,
-          expiresAt: event.expiresAt,
-        });
+        // Caught here, so a destination deleted meanwhile does not cut off the other sends.
+        try {
+          await store.chatEnqueue({
+            workspaceId,
+            destinationId: id,
+            approvalId: event.approvalId,
+            toolId: event.toolId,
+            connectionLabel: event.connectionLabel,
+            url: event.url,
+            expiresAt: event.expiresAt,
+          });
+        } catch (error) {
+          event.log(`chat_enqueue_failed error=${error?.name ?? 'Error'}`);
+        }
       }),
     );
   }

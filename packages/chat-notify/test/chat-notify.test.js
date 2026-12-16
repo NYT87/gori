@@ -191,6 +191,15 @@ test('the apps shape their payload: Slack escapes, Discord allows no mention, Te
   assert.deepEqual(calls[1].body.allowed_mentions, { parse: [] });
   assert.ok(calls[1].body.content.includes(nasty.url));
   assert.ok(calls[1].body.content.length <= 2000);
+  // A label cannot become a Markdown link that hides its address.
+  await discord.send({
+    message: message({ connectionLabel: '[Approve](https://evil.test)' }),
+    secrets: { url: DISCORD },
+    fetch,
+  });
+  assert.ok(
+    calls.pop().body.content.includes('\\[Approve\\]\\(https://evil.test\\)'),
+  );
 
   await telegram.send({
     message: nasty,
