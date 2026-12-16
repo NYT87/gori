@@ -159,3 +159,13 @@ test('the worker serves the member dashboard with storage and a public URL, with
     [404, { error: 'not_found' }],
   );
 });
+
+test("a plugin's screen is fetched from the assets root for the member dashboard", async () => {
+  const assets = fakeAssets();
+  const member = createAssetsDashboard(assets, {
+    prefix: '/dashboard',
+    entry: 'member/',
+  });
+  assert.equal((await member(get('/dashboard/js/chat-notify.js'))).status, 200);
+  assert.deepEqual(assets.seen, ['/js/chat-notify.js']);
+});

@@ -23,6 +23,7 @@ import {
   APPROVAL_TTL_MS,
   approvalBody,
   expireIfDue,
+  hasOlderPendingApproval,
   instanceApprovalDefault,
   pollApproval,
 } from './approvals.js';
@@ -30,7 +31,7 @@ import { startVerification } from './oauth/verify.js';
 import { renderApprovalPage, renderContinuePage } from './approval-page.js';
 import { reviewOf } from './review.js';
 import { tools } from './tools.js';
-import { limitsFor } from './plugins.js';
+import { limitsFor, plugins } from './plugins.js';
 import { emitApprovalEvent, emitWebhook } from './webhooks.js';
 import { approvalMessage } from './email/messages.js';
 import { availableTriggers, prepareTrigger, triggerView } from './triggers.js';
@@ -546,11 +547,12 @@ function quotaHeaders(usage, error) {
 const memberApprovalUrl = (env, workspaceId, approvalId) =>
   `${new URL(redirectUri(env)).origin}${DASHBOARD_PATH}/#/workspaces/${encodeURIComponent(workspaceId)}?tab=approvals&approval=${encodeURIComponent(approvalId)}`;
 
-// Tells people that a write waits (#48): the approval.requested webhook event, and an email to every workspace member when members
-// approve. An owner's review link is a bearer link, so it is never emailed. Never throws, and the emails are sent after the response.
+// Tells people that a write waits (#48): the approval.requested webhook event, an email to every workspace member when members
+// approve, and each plugin's `notify` (plugins.js). An owner's review link is a bearer link, so it is never emailed and never given to
+// a plugin. Never throws; the emails and notifications run after the response and never delay or fail the call.
 async function announceApproval(
-  { store, env, mailer, waitUntil, log, workspaceId, userId },
-  { toolId, approver = 'owner' },
+  { store, env, mailer, waitUntil, log, fetcher, workspaceId, userId },
+  { toolId, connectionId, approver = 'owner' },
   created,
 ) {
   await emitWebhook(
@@ -567,43 +569,72 @@ async function announceApproval(
     },
     log,
   );
-  if (approver !== 'members' || !mailer?.enabled) return;
-  const emails = (async () => {
-    // One email per batch of waiting writes: none while an older member approval is still pending, so an agent in a loop cannot
-    // fill every member's inbox. "Older" and not "other", so of two writes held at once the first still sends.
-    const pending = await store.listApprovals(workspaceId, {
-      status: 'pending',
-    });
-    const mine = pending.find((row) => row.id === created.id);
-    const nowIso = new Date().toISOString();
-    if (
-      pending.some(
-        (row) =>
-          row.id !== created.id &&
-          row.expiresAt > nowIso &&
-          (!mine ||
-            row.createdAt < mine.createdAt ||
-            (row.createdAt === mine.createdAt && row.id < mine.id)),
-      )
-    )
-      return;
-    const [workspace, members] = await Promise.all([
-      store.getWorkspace(workspaceId),
-      store.listMembers(workspaceId),
-    ]);
-    const message = approvalMessage({
-      url: memberApprovalUrl(env, workspaceId, created.id),
-      workspaceName: workspace.name,
+  const url =
+    approver === 'members'
+      ? memberApprovalUrl(env, workspaceId, created.id)
+      : undefined;
+  if (url && mailer?.enabled) {
+    const emails = (async () => {
+      if (await hasOlderPendingApproval(store, workspaceId, created.id)) return;
+      const [workspace, members] = await Promise.all([
+        store.getWorkspace(workspaceId),
+        store.listMembers(workspaceId),
+      ]);
+      const message = approvalMessage({
+        url,
+        workspaceName: workspace.name,
+        toolId,
+      });
+      // One email each: members never see each other's address.
+      await Promise.all(
+        members.map((member) => mailer.send({ to: member.email, ...message })),
+      );
+    })().catch((error) =>
+      log(`approval_email_failed error=${error?.name ?? 'Error'}`),
+    );
+    waitUntil?.(emails);
+  }
+  const notifiers = plugins().filter((plugin) => plugin.notify);
+  if (!notifiers.length) return;
+  const notified = (async () => {
+    // The key's label, for the plugin to name it. Never the call's input.
+    const connectionLabel =
+      approver === 'members' && connectionId !== 'platform'
+        ? ((await store.listProviderCredentials(workspaceId)).find(
+            (row) => row.id === connectionId,
+          )?.label ?? null)
+        : null;
+    const event = {
+      type: 'approval.requested',
+      workspaceId,
+      approvalId: created.id,
       toolId,
-    });
-    // One email each: members never see each other's address.
+      connectionLabel,
+      approver,
+      expiresAt: created.expiresAt,
+      url,
+      store,
+      env,
+      fetch: fetcher,
+      log,
+      waitUntil,
+    };
+    // Each plugin on its own: one that throws is logged by name and never stops the next.
     await Promise.all(
-      members.map((member) => mailer.send({ to: member.email, ...message })),
+      notifiers.map(async (plugin) => {
+        try {
+          await plugin.notify(event);
+        } catch (error) {
+          log(
+            `plugin_notify_failed plugin=${plugin.name} error=${error?.name ?? 'Error'}`,
+          );
+        }
+      }),
     );
   })().catch((error) =>
-    log(`approval_email_failed error=${error?.name ?? 'Error'}`),
+    log(`plugin_notify_failed error=${error?.name ?? 'Error'}`),
   );
-  waitUntil?.(emails);
+  waitUntil?.(notified);
 }
 
 // Everything a call acts through for one principal and end user, built from nothing but its arguments (an approved run rebuilds it later).
@@ -716,6 +747,7 @@ export async function workspaceDeps({
                 mailer,
                 waitUntil,
                 log,
+                fetcher,
                 workspaceId: principal.workspaceId,
                 userId,
               },

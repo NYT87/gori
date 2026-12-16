@@ -99,7 +99,8 @@ const jsRoot = new URL('../public/js', import.meta.url).pathname;
 test('every translation key used in the source exists in the English catalog', () => {
   const used = new Set();
   for (const file of sourceFiles(jsRoot).filter(
-    (f) => !f.includes('/locales/'),
+    // A plugin's screen brings its own messages (checked in its own test).
+    (f) => !f.includes('/locales/') && !f.endsWith('/chat-notify.js'),
   )) {
     for (const match of readFileSync(file, 'utf8').matchAll(
       /\bt\(\s*['"]([\w.-]+)['"]/g,

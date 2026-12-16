@@ -12,6 +12,7 @@ import { parseMonthlyLimit } from '@gorihq/core/quota';
 import { generateKey } from '@gorihq/storage/crypto';
 import { providers } from '@gorihq/core/tools';
 import { useIntegrations } from '@gorihq/core/catalog';
+import { pluginsOf, storeOptions } from '@gorihq/core/plugins';
 import config from '../../../gori.config.js';
 
 // The CLI validates provider names and scopes against the integrations the server runs.
@@ -154,7 +155,7 @@ const OPTIONS = {
   label: { type: 'string' },
 };
 
-async function main(argv, { env, stdin, out, openStore }) {
+async function main(argv, { env, stdin, out, openStore, startup }) {
   const { positionals, values: flags } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -168,7 +169,8 @@ async function main(argv, { env, stdin, out, openStore }) {
     return 0;
   }
 
-  const store = await openStore(env);
+  // The store is opened as the server opens it, so a listed plugin's tables are migrated and its store methods exist.
+  const store = await openStore(env, storeOptions(pluginsOf(startup)));
   if (!store)
     throw new UsageError(
       'GORI_STORAGE is not set; point the CLI at the same storage as the server',
@@ -502,10 +504,12 @@ export async function runCli(
     out = console.log,
     err = console.error,
     openStore = openConfiguredStore,
+    // The startup config whose `plugins` open the store (tests pass their own).
+    startup = config,
   } = {},
 ) {
   try {
-    return await main(argv, { env, stdin, out, openStore });
+    return await main(argv, { env, stdin, out, openStore, startup });
   } catch (error) {
     // A key that was saved but could not be audited must still reach the operator, or it is orphaned.
     if (error?.result?.token)

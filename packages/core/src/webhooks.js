@@ -105,27 +105,17 @@ function refusedHost(url) {
   return host.startsWith('[') ? privateIpv6(host) : isLocalName(host);
 }
 
-// Returns { url, events, enabled } or throws RangeError with a message that never repeats the value.
-// `url`: https, at most 2048 characters, no user info, and not a local name or a non-public IP literal (loopback, private, link-local, unspecified,
-// carrier-grade NAT, multicast, reserved, broadcast, or an IPv6 address carrying one of those IPv4 addresses).
+// The rules for any URL Gori sends to on a workspace's behalf (a webhook, a chat destination): returns the URL, or throws RangeError
+// with a message that never repeats the value. https, at most 2048 characters, no user info, and not a local name or a non-public IP
+// literal (loopback, private, link-local, unspecified, carrier-grade NAT, multicast, reserved, broadcast, or an IPv6 address carrying
+// one of those IPv4 addresses).
 // shortcut: names are not resolved, so a public name pointing at a private address passes (DNS rebinding is a stated non-goal).
-export function parseWebhookInput(input, existing = null) {
-  if (input === null || typeof input !== 'object' || Array.isArray(input))
-    throw new RangeError('Body must be a JSON object');
-  const extra = Object.keys(input).find(
-    (key) => !['url', 'events', 'enabled'].includes(key),
-  );
-  if (extra)
-    throw new RangeError('Unknown field; expected: url, events, enabled');
-  if (
-    typeof input.url !== 'string' ||
-    !input.url.trim() ||
-    input.url.length > 2048
-  )
+export function checkPublicHttpsUrl(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 2048)
     throw new RangeError('url must be an https URL of at most 2048 characters');
   let url;
   try {
-    url = new URL(input.url.trim());
+    url = new URL(value.trim());
   } catch {
     throw new RangeError('url must be an https URL');
   }
@@ -138,6 +128,19 @@ export function parseWebhookInput(input, existing = null) {
       'url must not point at a local name or a loopback, private, link-local or unspecified address',
     );
   }
+  return url;
+}
+
+// Returns { url, events, enabled } or throws RangeError with a message that never repeats the value (see checkPublicHttpsUrl for `url`).
+export function parseWebhookInput(input, existing = null) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input))
+    throw new RangeError('Body must be a JSON object');
+  const extra = Object.keys(input).find(
+    (key) => !['url', 'events', 'enabled'].includes(key),
+  );
+  if (extra)
+    throw new RangeError('Unknown field; expected: url, events, enabled');
+  const url = checkPublicHttpsUrl(input.url);
   const events = input.events;
   if (
     !Array.isArray(events) ||

@@ -16,6 +16,7 @@ export default {
   mcp: 'private', // optional: custom MCP servers; defaultAccess when omitted
   dynamicIntegrations: false, // optional: true lets plugins open private integrations to a workspace
   integrations: [...builtIn, { integration: acme, access: 'private' }, mine],
+  plugins: [], // optional: plugins to run (see "Plugins" below)
 };
 ```
 
@@ -33,6 +34,26 @@ How each runtime loads it (a deployment with its own entry point can pass the sa
 - **Node** (`npm start`, `npm run dev`, the admin CLI) imports it at startup; restart after a change.
 - **Cloudflare Workers.** Wrangler bundles it, and every package it imports, into the Worker on deploy. The Worker cannot load code at runtime, so adding an integration means installing or writing it, listing it, and redeploying.
 - **Docker.** The image copies the repository's file to `/app/gori.config.js`. Mount your own file there to replace it, and mount a folder for local integrations beside it, for example `-v ./gori.config.js:/app/gori.config.js:ro -v ./integrations:/app/integrations:ro` with `import mine from './integrations/mine.js'`. A mounted config can import only packages installed in the image (`@gorihq/integrations` is); for an npm integration, build your own image.
+
+### Plugins
+
+`plugins` lists [plugins](development.md#plugins) the deployment runs; left out, none run and nothing changes. The Node server, the Worker and the admin CLI all read the list from this file, so opting in means editing only this file (and, on the Worker, redeploying). Plugins passed in code (`startServer({ plugins })`, `createWorker({ plugins })`) are added after these, so a deployment built on core keeps working; two plugins with one name stop startup. A plugin that stores data brings its own tables: Node and Docker apply its migrations at startup (and the admin CLI opens the store the same way), PostgreSQL included.
+
+On the Worker, D1 applies migrations through Wrangler, which takes one folder: build one with `node packages/storage/scripts/assemble-migrations.js <output-dir> <plugin migrations folder>` and set the D1 binding's `migrations_dir` in your `wrangler.jsonc` to `<output-dir>`. The plugin's dashboard screen needs nothing else.
+
+**Chat alerts.** [`@gorihq/chat-notify`](../packages/chat-notify/README.md) posts to Slack, Discord or Telegram when a write waits for a member's approval:
+
+```js
+import builtIn from '@gorihq/integrations';
+import chatNotify, { slack, discord, telegram } from '@gorihq/chat-notify';
+
+export default {
+  integrations: builtIn,
+  plugins: [chatNotify({ channels: [slack, discord, telegram] })],
+};
+```
+
+Only the listed apps are offered. A member then adds destinations on the member dashboard's **Chat alerts** page (see the [API](api.md#chat-alerts)). The Docker image contains the package, so a mounted `gori.config.js` can import it. Secrets (a webhook URL, a bot token) are entered on the dashboard, sealed with `GORI_ENCRYPTION_KEYS` and listed masked; they are never environment variables. After a [key rotation](operations.md#workspace-credentials) the plugin re-seals its destinations on the next background run (within a minute); core's `credential rotate` does not touch them.
 
 ## HTTP API
 

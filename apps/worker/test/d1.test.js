@@ -680,3 +680,38 @@ test('the scheduled job delivers due webhooks on D1 with signed requests', async
     globalThis.fetch = realFetch;
   }
 });
+
+test('createWorker installs the config plugins: their store methods and routes work on D1', async () => {
+  const { createWorker } = await import('../src/index.js');
+  const { default: builtIn } = await import('@gorihq/integrations');
+  const { useIntegrations } = await import('@gorihq/core/catalog');
+  const { usePlugins } = await import('@gorihq/core/plugins');
+  const probe = {
+    name: 'probe',
+    store: { extend: () => ({ probeValue: () => 7 }) },
+    routes: {
+      admin: [['GET', 'probe', ({ store }) => ({ value: store.probeValue() })]],
+    },
+  };
+  try {
+    const own = createWorker({
+      config: { integrations: builtIn, plugins: [probe] },
+    });
+    const response = await own.fetch(
+      new Request('https://gori.test/v1/admin/probe', {
+        headers: { authorization: `Bearer ${ADMIN}` },
+      }),
+      settings(),
+      { waitUntil() {} },
+    );
+    assert.deepEqual(await response.json(), { value: 7 });
+    // The default Worker lists none: the same route is not there.
+    assert.equal(
+      (await send(settings(), 'GET', '/v1/admin/probe')).status,
+      404,
+    );
+  } finally {
+    usePlugins([]);
+    useIntegrations(builtIn);
+  }
+});

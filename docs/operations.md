@@ -42,7 +42,8 @@ Rotating the encryption key:
 
 1. `npm run admin -- encryption-key generate k2` and put the new entry **first** in `GORI_ENCRYPTION_KEYS`, keeping the old one.
 2. Restart the server, then run `credential rotate`. It re-encrypts workspace credentials, platform keys, OAuth provider apps, workspace OAuth apps, OAuth connections, pending sign-in codes and open invite links, prints `rotated <n>`, and exits 1, naming the kind (and workspace and provider where there is one), for any row that cannot be decrypted. A row replaced while it ran is left under its old key and reported: the command then exits 1 and asks you to run `credential rotate` again, so do not remove the old key until it exits 0. Cached provider tokens (KIS) are not re-encrypted but dropped, and the next call issues a new one.
-3. Run `credential list <workspaceId>` for each workspace; when every `key` shows the new id, wait 15 minutes, then remove the old entry. Held writes waiting for approval and sign-ins in progress are not re-encrypted: they stay sealed with the old key until they expire, at most 15 minutes later.
+3. A plugin that seals its own rows re-seals them itself: `@gorihq/chat-notify` does so for its chat destinations on each background run (about a minute), which `credential rotate` does not cover. Before removing the old key, check that none is left: `SELECT COUNT(*) FROM chat_destinations WHERE key_id <> '<new id>'` is 0 (a row that cannot be read under any key is logged as `chat_reseal_failed` and must be added again).
+4. Run `credential list <workspaceId>` for each workspace; when every `key` shows the new id, wait 15 minutes, then remove the old entry. Held writes waiting for approval and sign-ins in progress are not re-encrypted: they stay sealed with the old key until they expire, at most 15 minutes later.
 
 Losing every key that encrypted a row makes those credentials unrecoverable: re-enter them with `credential add`. Requests for such a workspace return 500 `credential_unavailable` and the server logs the workspace id, provider and key id, never secrets.
 
@@ -85,6 +86,8 @@ One job does Gori's background work. On the Worker it is the cron trigger in `wr
 A failing task is logged as `background_task_failed task=<name> error=<name>` and the others still run. Nothing else is logged unless retention deleted rows. The webhook tables and `background_runs` hold this state.
 
 ## Webhooks
+
+With the `@gorihq/chat-notify` plugin, [chat destinations](api.md#chat-alerts) are audited as `chat.destination.create` and `chat.destination.delete` (details `{ app, label }`; never a URL or token), and a failed send is logged as `chat_send_failed error=<code>` (never the URL, which holds the secret).
 
 Each workspace can have one signed webhook (see [api.md](api.md#webhooks)). Audit actions: `webhook.set` (details `{ host, events, enabled, created }`, the URL's host only), `webhook.rotate` and `webhook.delete`; never the secret. Admin actions `webhook.read`, `webhook.set`, `webhook.delete`, `webhook.rotate` and `webhook.test` are available to admins and members of the workspace. Without `GORI_ENCRYPTION_KEYS` a webhook cannot be saved (`409 credentials_not_configured`), as for credentials. Receivers see `user-agent: Gori-Webhooks`; on a self-hosted deployment keep Gori's outbound network away from internal services, because hostnames are not resolved before sending.
 

@@ -16,17 +16,24 @@ import {
 } from '@gorihq/core/config';
 import { runBackgroundTasks } from '@gorihq/core/background';
 import { useIntegrations } from '@gorihq/core/catalog';
-import { storeOptions } from '@gorihq/core/plugins';
+import { pluginsOf, storeOptions } from '@gorihq/core/plugins';
+import repositoryConfig from '../../../gori.config.js';
 import { createHandler } from './handler.js';
 import { startBackgroundJob } from './background.js';
 import { clientAddress } from './client-address.js';
 
 // Runs the Node server: config checks, storage, the handler, the background job and the HTTP listener. Core's index.js passes
 // nothing; a deployment built on core (the cloud's) passes its `plugins` and the `dashboards` static handlers that serve their screens,
-// and may pass its own startup `config` (the shape of gori.config.js) in place of the repository's file.
-export async function startServer({ plugins = [], dashboards, config } = {}) {
+// and may pass its own startup `config` (the shape of gori.config.js) in place of the repository's file. The plugins run are the
+// config's `plugins` plus the `plugins` passed here.
+export async function startServer({
+  plugins: extra = [],
+  dashboards,
+  config = repositoryConfig,
+} = {}) {
+  const plugins = pluginsOf(config, extra);
   // Before the checks: GORI_RATE_LIMITS is checked against the config's integrations.
-  if (config) useIntegrations(config);
+  useIntegrations(config);
   // Fail fast, naming the variable (never its value), before any port is opened.
   checkApiKeyConfig(process.env);
   checkAdminConfig(process.env);

@@ -25,6 +25,12 @@
 !packages/integrations/src/**
 !packages/integration-kit/
 !packages/integration-kit/package.json
+!packages/chat-notify/
+!packages/chat-notify/package.json
+!packages/chat-notify/src/
+!packages/chat-notify/src/**
+!packages/chat-notify/migrations/
+!packages/chat-notify/migrations/**
 !packages/storage/
 !packages/storage/package.json
 !packages/storage/src/

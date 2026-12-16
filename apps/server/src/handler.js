@@ -3,6 +3,7 @@
 import { DASHBOARD_PATH } from '@gorihq/core/dashboard';
 import { createHandler as createCoreHandler } from '@gorihq/core/handler';
 import { useIntegrations } from '@gorihq/core/catalog';
+import { pluginsOf } from '@gorihq/core/plugins';
 import repositoryConfig from '../../../gori.config.js';
 import { createAdmin } from '@gorihq/storage/admin';
 import { createStaticHandler } from './static.js';
@@ -14,7 +15,7 @@ const DEFAULT_PUBLIC_DIR = new URL('../../dashboard/public/', import.meta.url);
 
 // `plugins` (core plugins.js) and `dashboards` ({ admin?, member? }: static handlers tried before the dashboard's own files, which
 // serve a plugin's screens) are for a deployment built on core; core passes neither. `config` is the startup config, the
-// repository's gori.config.js when omitted.
+// repository's gori.config.js when omitted; its `plugins` and the `plugins` option are both installed (core plugins.js pluginsOf).
 export function createHandler(
   env,
   {
@@ -53,7 +54,7 @@ export function createHandler(
     integrations: config,
     dashboard,
     memberDashboard,
-    plugins,
+    plugins: pluginsOf(config, plugins),
     createAudit: (actor) => createAdmin(store, { actor }),
   });
 }
