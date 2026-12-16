@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { useIntegrations, tools } from '../src/catalog.js';
 import {
   reviewOf,
+  REVIEW_MAX_LABEL,
   REVIEW_MAX_ROWS,
   REVIEW_MAX_VALUE,
   REVIEW_CUT,
@@ -58,6 +59,10 @@ useIntegrations([
     ),
     make('acme.value', () => [row(42)]),
     make('acme.label', () => [{ label: { en: 'x' }, value: 'v' }]),
+    make('acme.blank', () => [{ label: { en: 'x', ko: '' }, value: 'v' }]),
+    make('acme.wide', () => [
+      { label: { en: 'x'.repeat(REVIEW_MAX_LABEL + 1), ko: 'x' }, value: 'v' },
+    ]),
     make('acme.long', () => [row('a'.repeat(REVIEW_MAX_VALUE + 500))]),
     make('acme.max', () => [row('b'.repeat(REVIEW_MAX_VALUE))]),
   ]),
@@ -86,11 +91,13 @@ test('a throwing, malformed or unparseable review logs the error name only', asy
     ['acme.rows', { id: '7' }],
     ['acme.value', { id: '7' }],
     ['acme.label', { id: '7' }],
+    ['acme.blank', { id: '7' }],
+    ['acme.wide', { id: '7' }],
     ['acme.ok', {}],
     ['acme.ok', null],
   ])
     assert.equal(reviewOf(id, input, log), undefined, id);
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 11);
   assert.match(calls[0], /error=Boom$/);
   assert.ok(calls.every((line) => !/secret|0101/.test(line)));
   // An unhandled rejection would surface here and fail the test.
