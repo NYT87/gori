@@ -48,8 +48,10 @@ async function setup(t) {
       waitUntil: (promise) => pending.push(promise),
     });
   let n = 0;
-  const hold = async (args = {}, mailer) =>
-    (await deps(mailer)).approvals.create({
+  const hold = async (args = {}, mailer) => {
+    // Two writes held in the same millisecond are ordered by random id.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return (await deps(mailer)).approvals.create({
       toolId: 'dart.get_company',
       connectionId: key.id,
       input: INPUT,
@@ -58,6 +60,7 @@ async function setup(t) {
       approver: 'members',
       ...args,
     });
+  };
   return { store, ws, key, hold, logs, pending };
 }
 
