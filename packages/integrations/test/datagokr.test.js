@@ -25,6 +25,15 @@ const gateway = (code, message) =>
   xml(
     `<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE ERROR</errMsg><returnAuthMsg>${message}</returnAuthMsg><returnReasonCode>${code}</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>`,
   );
+const gwJson = (code, status) =>
+  json(
+    {
+      OpenAPI_ServiceResponse: {
+        cmmMsgHeader: { errMsg: 'SECRET', returnReasonCode: String(code) },
+      },
+    },
+    status,
+  );
 const TRADES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header>
 <body><items>
@@ -237,7 +246,38 @@ test('maps data.go.kr errors, also on HTTP 200, without forwarding the body', as
       429,
       'provider_rate_limited',
     ],
+    [gateway(29, 'BLACKLIST_IP_ACCESS_ERROR'), 403, 'provider_ip_blocked'],
+    [gateway(32, 'UNREGISTERED_IP_ERROR'), 403, 'provider_ip_blocked'],
+    [gwJson(29, 403), 403, 'provider_ip_blocked'],
+    [gwJson(32, 401), 403, 'provider_ip_blocked'],
+    [gwJson(20, 401), 403, 'provider_key_not_approved'],
+    [gwJson(22, 401), 429, 'provider_rate_limited'],
+    [gwJson(22, 400), 429, 'provider_rate_limited'],
+    [gwJson(12, 400), 502, 'provider_error'],
+    [gwJson(0, 401), 403, 'provider_key_not_approved'],
+    [gwJson(0, 500), 502, 'provider_error'],
+    [gwJson(3, 400), 502, 'provider_error'],
+    [
+      new Response(
+        '<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>29</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>',
+        { status: 401 },
+      ),
+      403,
+      'provider_ip_blocked',
+    ],
+    [new Response('', { status: 401 }), 403, 'provider_key_not_approved'],
+    [
+      new Response(
+        new ReadableStream({
+          start: (controller) => controller.error(new Error('reset')),
+        }),
+        { status: 401 },
+      ),
+      403,
+      'provider_key_not_approved',
+    ],
     [gateway(99, 'UNKNOWN_ERROR'), 502, 'provider_error'],
+    [gateway('00', 'NORMAL'), 502, 'provider_error'],
     [
       json({ response: { header: { resultCode: '30', resultMsg: 'x' } } }),
       403,

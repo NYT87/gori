@@ -283,7 +283,7 @@ export function toolErrorText(
     case 'provider_key_invalid':
       return `provider_key_invalid: the saved ${tool.provider} key was rejected. Do not retry; ask the workspace admin to re-enter the key.`;
     case 'provider_ip_blocked':
-      return `provider_ip_blocked: ${tool.provider} refuses this server's IP address. Do not retry; ask the Gori operator to register the server's fixed IPv4 address with ${tool.provider}.`;
+      return `provider_ip_blocked: ${tool.provider} refuses this server's IP address. Do not retry; ask the Gori operator to register the server's fixed IPv4 address with ${tool.provider}, or to run Gori on a server in Korea if it refuses foreign addresses.`;
     case 'provider_error':
       return `provider_error: ${tool.provider} returned an error.${writes ? ' Check whether it took effect before trying again with a new idempotency_key.' : ''}`;
     case 'integration_not_enabled':
