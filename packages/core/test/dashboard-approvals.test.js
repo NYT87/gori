@@ -444,6 +444,8 @@ test('a held write on a saved key queues approval.requested and emails every mem
     assert.ok(!JSON.stringify(mail).includes(INPUT.corp_code));
   }
   // A second write held while the first still waits sends its event but no more email.
+  // Two writes held in the same millisecond are ordered by random id.
+  await new Promise((resolve) => setTimeout(resolve, 5));
   const again = await handle(
     new Request(`${ORIGIN}/v1/tools/${KEYED}/execute`, {
       method: 'POST',

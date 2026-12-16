@@ -114,6 +114,8 @@ async function setup(t, { ring, fetchStatus = () => 200 } = {}) {
   // A write on the workspace's saved key, held for its members.
   let n = 0;
   const hold = async () => {
+    // Two writes held in the same millisecond are ordered by random id.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     const response = await handle(
       new Request(`${ORIGIN}/v1/tools/${KEYED}/execute`, {
         method: 'POST',
