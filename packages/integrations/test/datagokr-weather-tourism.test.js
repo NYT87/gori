@@ -629,6 +629,15 @@ test('tourism text is decoded before tags are stripped', async () => {
   assert.equal(odd.data.overview, 'Children <12 years> free');
   assert.equal(odd.data.homepage, 'https://example.org');
   assert.ok(!('longitude' in odd.data));
+  const [quoted] = await run(DETAIL, { content_id: '126508' }, () =>
+    json(
+      reply({
+        ...place,
+        homepage: '<a href="https://example.org/?q=O&#39;Brien&amp;l=en">x</a>',
+      }),
+    ),
+  );
+  assert.equal(quoted.data.homepage, "https://example.org/?q=O'Brien&l=en");
   const [bad] = await run(DETAIL, { content_id: '126508' }, () =>
     json(reply({ ...place, overview: '<b>a</b> &#99999999;' })),
   );
@@ -643,10 +652,16 @@ test('odd weather rows never throw, and amounts are in English', async () => {
     fcstTime: '0900',
     fcstValue,
   });
-  const [broken] = await run(WEATHER, input, () =>
-    json(reply([{ category: 'T1H', fcstValue: '3' }])),
-  );
-  assert.equal(broken.error, 'provider_error');
+  for (const stamps of [
+    {},
+    { baseDate: '20261212', baseTime: '0830' }, // the release time is not the forecast time
+    { fcstDate: '', fcstTime: '' },
+  ]) {
+    const [broken] = await run(WEATHER, input, () =>
+      json(reply([{ category: 'T1H', fcstValue: '3', ...stamps }])),
+    );
+    assert.equal(broken.error, 'provider_error');
+  }
   for (const [value, expected] of [
     ['1mm 미만', 'under 1mm'],
     ['50.0mm 이상', '50.0mm or more'],
@@ -662,7 +677,11 @@ test('odd weather rows never throw, and amounts are in English', async () => {
   }
 });
 
-test('a keyword search rejects a radius', () => {
+test('a keyword search rejects a radius, and a null radius is invalid', () => {
+  assert.equal(
+    parseDatagokrInput(SEARCH, { latitude: 37, longitude: 127, radius: null }),
+    null,
+  );
   assert.equal(parseDatagokrInput(SEARCH, { keyword: 'a', radius: 500 }), null);
 });
 

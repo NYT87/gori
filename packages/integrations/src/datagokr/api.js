@@ -227,7 +227,7 @@ export function parseDatagokrInput(
         : null;
     return inRange(latitude, -90, 90) &&
       inRange(longitude, -180, 180) &&
-      isInt(radius ?? 1000, 1, 20000)
+      (radius === undefined || isInt(radius, 1, 20000))
       ? {
           ...params,
           mapX: longitude,
@@ -638,9 +638,11 @@ async function weather({ kind, ...params }, secrets, fetcher) {
     const text = String(value);
     // +900 or more, -900 or less is KMA's missing value.
     if (Math.abs(Number(text)) >= 900) continue;
-    const date = row.fcstDate ?? row.baseDate;
-    const time = row.fcstTime ?? row.baseTime;
-    if (typeof date !== 'string' || typeof time !== 'string')
+    const [date, time] =
+      kind === 'now'
+        ? [row.baseDate, row.baseTime]
+        : [row.fcstDate, row.fcstTime];
+    if (!/^\d{8}$/.test(date) || !/^\d{4}$/.test(time))
       return fail(502, 'provider_error');
     const codes =
       kind === 'forecast' && date >= extendedFrom && EXTENDED[row.category];
@@ -701,7 +703,7 @@ const plain = (html) =>
     .replace(/<\/?[a-z][^>]*>/gi, '')
     .trim();
 const homepage = (html) =>
-  /href=["']([^"']+)["']/i.exec(decoded(html))?.[1] ?? plain(html);
+  /href=(["'])(.+?)\1/i.exec(decoded(html))?.[2] ?? plain(html);
 
 async function tourism(operation, { language, ...params }, secrets, fetcher) {
   const service = TOURISM_SERVICES[language];
