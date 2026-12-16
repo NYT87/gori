@@ -77,6 +77,23 @@ oauth: {
 - `run` receives it as `account` next to `token`. Build the host from it and check it again; never trust it as a URL.
 - A shop provider cannot verify an approval sign-in (it would need the shop in that flow), so give it read tools or leave approval off.
 
+## A summary for the person who approves
+
+A write that waits for approval shows the person the tool, the account and the exact input. A tool may add an optional `review(input)` that returns a short readable summary for the same screens (the member dialog and the account owner's page), shown above the input:
+
+```js
+review: input => [
+  { label: { en: 'Recipient', ko: '수신자' }, value: input.to },
+  { label: { en: 'Message text', ko: '메시지 내용' }, value: input.text },
+],
+```
+
+- It gets what `parse` returned, the value `run` receives (never `connection`), and returns an array of `{ label: { en, ko }, value }` with every label and value a string. It is a pure, synchronous function: no secrets, no `fetch`, no options. Show only what the input holds; do not add facts of your own.
+- Core checks the result. At most 64 rows, a label of at most 80 characters in each language, and a value of at most 2,000 characters: a longer value is cut and ends with `… [cut]`. More than 64 rows gives no summary at all, so put a long list (invoice lines) into one value. A `review` that throws, returns something else or is given an input it cannot parse is logged by error name only and yields no summary; it never blocks opening, approving or denying.
+- The exact input is always shown too, labelled as what will run. The summary is an aid, never a replacement, so a person is never asked to approve a summary alone. Every value is plain text (escaped on both screens).
+- It is built from the stored input when the approval is opened, and only while it is pending. Nothing is stored for it. It is not part of the tool listings (`GET /v1/tools`, MCP `tools/list`), and `GET /v1/dashboard/workspaces/{id}/approvals/{approvalId}` returns it as `summary`. Custom MCP tools have none.
+- It is optional and a non-function is refused at startup; the contract version stays 1, so integrations without it work unchanged.
+
 ## Contract versions
 
 `CONTRACT` (exported by `@gorihq/core/catalog` and by the kit) is the major version of the integration contract the installed

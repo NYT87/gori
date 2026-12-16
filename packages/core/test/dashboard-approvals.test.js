@@ -8,6 +8,7 @@ import { createAdmin } from '@gorihq/storage/admin';
 import { generateKey, parseKeyRing } from '@gorihq/storage/crypto';
 import { createHandler } from '../src/handler.js';
 import { tools } from '../src/tools.js';
+import { runnerOf } from '../src/catalog.js';
 
 // Member approvals (#77): writes on a workspace's saved key wait for a signed-in member on the dashboard.
 const ORIGIN = 'https://gori.test';
@@ -482,4 +483,36 @@ test('a held write on a saved key queues approval.requested and emails every mem
   );
   await Promise.all(background);
   assert.equal(sent.length, 4);
+});
+
+test('detail adds the review summary while pending only; a failing review leaves the input alone', async (t) => {
+  const { ws, hold, call, signIn } = await setup(t);
+  const cookie = await signIn('me@acme.test');
+  const runner = runnerOf(KEYED);
+  t.after(() => delete runner.review);
+  runner.review = (input) => [
+    { label: { en: 'Company', ko: '회사' }, value: input.corp_code },
+  ];
+  const made = await hold();
+  const detail = await (
+    await call('GET', path(ws, made.id), { cookie })
+  ).json();
+  assert.deepEqual(detail.summary, [
+    { label: { en: 'Company', ko: '회사' }, value: '00126380' },
+  ]);
+  assert.deepEqual(detail.input, INPUT);
+  const listed = await (await call('GET', path(ws), { cookie })).json();
+  assert.equal('summary' in listed.approvals[0], false);
+  runner.review = () => {
+    throw new Error('x');
+  };
+  const failing = await (
+    await call('GET', path(ws, made.id), { cookie })
+  ).json();
+  assert.deepEqual(failing.input, INPUT);
+  assert.equal('summary' in failing, false);
+  runner.review = () => [{ label: { en: 'a', ko: 'b' }, value: 'v' }];
+  await call('POST', path(ws, made.id, 'deny'), { cookie });
+  const after = await (await call('GET', path(ws, made.id), { cookie })).json();
+  assert.equal('summary' in after, false);
 });

@@ -19,7 +19,7 @@ import {
 
 // A built-in connected tool's input as { input, connection }, or null when invalid: `connection` (which account) is split off and
 // checked here, the rest goes to the tool's own parse.
-function parseConnected(toolId, input) {
+export function parseConnected(toolId, input) {
   const runner = runnerOf(toolId);
   if (
     !runner ||

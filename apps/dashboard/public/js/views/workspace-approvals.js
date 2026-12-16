@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { badge, showFormError, time } from './common.js';
+import { badge, localized, showFormError, time } from './common.js';
 import { openDialog } from './dialog.js';
 
 // Member mode only (#77): writes on the workspace's saved keys wait here for a member to approve or deny them.
@@ -223,7 +223,27 @@ export async function renderApprovals(ctx, workspace, route) {
         ),
         pending
           ? [
-              h('h3', {}, t('approvals.input')),
+              approval.summary?.length
+                ? [
+                    h('h3', {}, t('approvals.summary')),
+                    h(
+                      'dl',
+                      { class: 'approval-detail', 'data-summary': '' },
+                      approval.summary.map(({ label, value }) =>
+                        field(localized(ctx, label), h('pre', {}, value)),
+                      ),
+                    ),
+                  ]
+                : null,
+              h(
+                'h3',
+                {},
+                t(
+                  approval.summary?.length
+                    ? 'approvals.input_exact'
+                    : 'approvals.input',
+                ),
+              ),
               input.length
                 ? h(
                     'dl',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { executeTool, tools } from '@gorihq/core/tools';
-import { authorization } from '../src/solapi/index.js';
+import solapi, { authorization } from '../src/solapi/index.js';
 import {
   scriptedFetcher,
   jsonResponse,
@@ -283,4 +283,45 @@ test("Solapi's errors become stable codes and its body is never forwarded", asyn
     error: 'provider_unavailable',
     providerAttempts: 1,
   });
+});
+
+test('the sends summarize what a member approves, from the input alone; the read has none', () => {
+  const by = (id) => solapi.tools.find((tool) => tool.id === id);
+  const sms = by(SMS);
+  const input = sms.parse({ to: '01012345678', text: '<b>Hi</b> 안녕' });
+  assert.deepEqual(
+    sms.review(input).map(({ label, value }) => [label.en, value]),
+    [
+      ['Recipient', '01012345678'],
+      ['Message text', '<b>Hi</b> 안녕'],
+    ],
+  );
+  const alimtalk = by(ALIMTALK);
+  const variables = Object.fromEntries(
+    Array.from({ length: 50 }, (_, n) => [`#{v${n}}`, `value ${n}`]),
+  );
+  const rows = alimtalk.review(
+    alimtalk.parse({
+      to: '01012345678',
+      pf_id: 'KA01PF1',
+      template_id: 'KA01TP1',
+      variables,
+    }),
+  );
+  assert.deepEqual(
+    rows.slice(0, 3).map((row) => row.value),
+    ['01012345678', 'KA01PF1', 'KA01TP1'],
+  );
+  assert.equal(rows.length, 53);
+  assert.deepEqual(rows[3], {
+    label: { en: 'Variable #{v0}', ko: '변수 #{v0}' },
+    value: 'value 0',
+  });
+  assert.equal(
+    alimtalk.review(
+      alimtalk.parse({ to: '01012345678', pf_id: 'a', template_id: 'b' }),
+    ).length,
+    3,
+  );
+  assert.equal(by(TEMPLATES).review, undefined);
 });

@@ -54,6 +54,8 @@ export default defineIntegration({
 });
 ```
 
+A write that waits for approval may add `review(input)`, a pure synchronous function that gets what `parse` returned and returns `[{ label: { en, ko }, value }]` strings: a readable summary shown above the exact input on the approval screens. The exact input is always shown too, and a `review` that throws or returns the wrong shape only means no summary. See [Writing an integration](../../docs/integrations.md#a-summary-for-the-person-who-approves) for the limits.
+
 Its `package.json` lists `"peerDependencies": { "@gorihq/core": "^1.0.0" }` and the keyword `gori-integration`.
 
 ## Its test

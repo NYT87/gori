@@ -28,6 +28,7 @@ import {
 } from './approvals.js';
 import { startVerification } from './oauth/verify.js';
 import { renderApprovalPage, renderContinuePage } from './approval-page.js';
+import { reviewOf } from './review.js';
 import { tools } from './tools.js';
 import { limitsFor } from './plugins.js';
 import { emitApprovalEvent, emitWebhook } from './webhooks.js';
@@ -248,6 +249,7 @@ async function handleApprovalLink(
       tool: catalog.find((entry) => entry.id === row.toolId),
       connection,
       input,
+      summary: reviewOf(row.toolId, input, log),
       token,
       review,
     });

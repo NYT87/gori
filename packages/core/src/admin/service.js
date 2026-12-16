@@ -7,6 +7,7 @@ import {
   instanceApprovalDefault,
 } from '../approvals.js';
 import { runApproved } from '../app.js';
+import { reviewOf } from '../review.js';
 import { workspacesPerUser } from '../config.js';
 import { accessOf } from '../idempotency.js';
 import { providers, tools, validateProviderSecrets } from '../tools.js';
@@ -1446,12 +1447,14 @@ export function createAdminService({
       const input = pending
         ? await translating(() => store.getApprovalInput(workspaceId, row.id))
         : null;
+      const summary = input && reviewOf(row.toolId, input);
       return {
         ...approvalView(
           pending ? row : await store.getApproval(workspaceId, row.id),
           labels,
         ),
         ...(input ? { input } : {}),
+        ...(summary ? { summary } : {}),
       };
     },
 

@@ -594,6 +594,9 @@ export default {
   'approvals.confirm': '승인하고 실행',
   'approvals.confirm_body':
     'Gori가 표시된 그대로 이 쓰기 작업을 지금 실행합니다.',
+  'approvals.summary': '요약',
+  'approvals.input_exact':
+    '실행될 입력 그대로 (실제로 실행되는 것은 이 입력이며, 위 요약은 참고용입니다)',
   'approvals.input': '입력',
   'approvals.no_input': '이 쓰기 작업에는 입력이 없습니다.',
   'approvals.not_found': '승인 요청을 찾을 수 없습니다.',

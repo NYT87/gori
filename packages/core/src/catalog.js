@@ -17,7 +17,8 @@
 //   show (the label, by default the name, and where to find the value), for example ['apiKey'].
 // - A tool is { id: '<integration id>.<action>', access: 'read' | 'write', approval? ('required' | 'none', writes only), destructive?,
 //   title, summary, description, scope? (oauth only: a scope or an array of them), input (object schema, without `connection`),
-//   output (object schema), parse(input) -> validated input | null, run({ input, token | secrets, account?, fetch }) -> { status, data | error, providerAttempts } }.
+//   output (object schema), parse(input) -> validated input | null, review?(parsed input) -> [{ label: { en, ko }, value }] (pure and
+//   synchronous: what a person approving a held write reads above the exact input, see review.js), run({ input, token | secrets, account?, fetch }) -> { status, data | error, providerAttempts } }.
 //   Core adds the optional `connection` input, splits it off before `parse`, and hands `run` only the resolved connection's access
 //   token (oauth) or saved key's secrets (key kinds) and a fetch; a key kind also gets `tokens`, the saved key's token cache
 //   (token-cache.js: issue, get, drop), or undefined for a platform key. A keyless integration (a public service that needs no key or
@@ -67,7 +68,7 @@ export const triggerOf = (id) => triggers.get(id);
 // Every installed trigger, in the order the integrations declare them.
 export const triggerList = () => [...triggers.values()];
 
-// A built-in tool's { parse, run }, by tool id.
+// A built-in tool's { parse, run, review? }, by tool id.
 export const runnerOf = (id) => runners.get(id);
 
 // Runs the startup checks without installing anything: throws on the first problem, as useIntegrations does. For author tooling.
@@ -340,6 +341,11 @@ function checkTool(where, tool, integration, provider) {
     at,
     'parse and run must be functions',
   );
+  check(
+    tool.review === undefined || typeof tool.review === 'function',
+    at,
+    'review must be a function',
+  );
 }
 
 function buildCatalog(config) {
@@ -518,7 +524,11 @@ function buildCatalog(config) {
         `Tool ${tool.id}`,
         'its MCP name is too long or taken by another tool',
       );
-      runners.set(tool.id, { parse: tool.parse, run: tool.run });
+      runners.set(tool.id, {
+        parse: tool.parse,
+        run: tool.run,
+        review: tool.review,
+      });
       const {
         access,
         approval,

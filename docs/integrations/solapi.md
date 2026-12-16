@@ -9,4 +9,4 @@ Solapi sends SMS and KakaoTalk Alimtalk from the workspace's own Solapi account.
 
 ## Running it
 
-Each send is held for a workspace member's approval (see [write approvals](../operations.md#write-approvals)) unless the workspace's approval policy turns it off. A message Solapi refuses, a rejected key or signature, and any other Solapi error answer `502 provider_error`.
+Each send is held for a workspace member's approval (see [write approvals](../operations.md#write-approvals); the approval screen summarizes the recipient and the text, or the channel, template and variables, above the exact input) unless the workspace's approval policy turns it off. A message Solapi refuses, a rejected key or signature, and any other Solapi error answer `502 provider_error`.

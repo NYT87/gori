@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { generateKey } from '@gorihq/storage/crypto';
 import { openStore } from '@gorihq/storage/node';
 import { tools } from '@gorihq/core/tools';
+import { runnerOf } from '@gorihq/core/catalog';
 import { createHandler } from '../src/handler.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'gori-approval-page-'));
@@ -89,10 +90,10 @@ async function world(file) {
       },
     });
   // Holds a write and returns its approval id and link token.
-  const hold = async (idem = 'k-1') => {
+  const hold = async (idem = 'k-1', extra = {}) => {
     const res = await authed(`/v1/tools/${TOOL}/execute`, {
       method: 'POST',
-      body: JSON.stringify(INPUT),
+      body: JSON.stringify({ ...INPUT, ...extra }),
       headers: { 'idempotency-key': idem },
     });
     const { approval_id: id, approval_url: url } = await res.json();
@@ -659,4 +660,61 @@ test('a sealed input that cannot be decrypted shows the invalid page on review a
   } finally {
     await store.close();
   }
+});
+
+// A tool's `review` (#117): the summary above the exact input; a failing one never blocks the page.
+const withReview = async (review, run) => {
+  const runner = runnerOf(TOOL);
+  runner.review = review;
+  try {
+    await run();
+  } finally {
+    delete runner.review;
+  }
+};
+
+test('the review page shows an escaped summary above the exact input; review never sees `connection`', async () => {
+  const { hold, review, store, ws } = await world('review-summary.sqlite');
+  const label = (await store.listConnections(ws.id))[0].label;
+  const seen = [];
+  await withReview(
+    (input) => {
+      seen.push(input);
+      return [
+        {
+          label: { en: 'Calendar', ko: '캘린더' },
+          value: '<img src=x onerror=alert(1)>',
+        },
+      ];
+    },
+    async () => {
+      const { id, token } = await hold('k-r1', { connection: label });
+      const html = await (await review(id, token)).text();
+      assert.deepEqual(seen, [{ ...INPUT, max_results: 50 }]);
+      assert.match(html, /data-state="review"/);
+      assert.doesNotMatch(html, /<img/);
+      assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+      assert.ok(
+        html.indexOf('Summary · 요약') <
+          html.indexOf('Exact input that will run'),
+      );
+      assert.match(html, /<dt>calendar_id<\/dt>/);
+    },
+  );
+});
+
+test('a throwing review leaves the page with the input alone', async () => {
+  const { hold, review } = await world('review-throws.sqlite');
+  await withReview(
+    () => {
+      throw new Error('secret');
+    },
+    async () => {
+      const { id, token } = await hold('k-r2');
+      const html = await (await review(id, token)).text();
+      assert.match(html, /data-state="review"/);
+      assert.doesNotMatch(html, /Summary/);
+      assert.match(html, /Input · 입력/);
+    },
+  );
 });
