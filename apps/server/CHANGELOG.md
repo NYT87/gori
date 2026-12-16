@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.0](https://github.com/NYT87/gori/compare/server-v2.1.0...server-v2.2.0) (2026-12-16)
+
+
+### Features
+
+* post the approval link to Slack, Discord or Telegram ([ae38737](https://github.com/NYT87/gori/commit/ae38737f4b5ed17a4dad40c84e19892f4e712780))
+* post the approval link to Slack, Discord or Telegram ([1eb06ba](https://github.com/NYT87/gori/commit/1eb06bafc6e2bb7fb9de6ba0372cf12c83ba5037)), refs [#49](https://github.com/NYT87/gori/issues/49)
+* show a readable summary of a held write on the approval screens ([01dbbf2](https://github.com/NYT87/gori/commit/01dbbf2917dce1c35ee35ba9d5f6de187f1df859))
+* show a readable summary of a held write on the approval screens ([33f43ce](https://github.com/NYT87/gori/commit/33f43ce67ff9ae42127149b83e8146a5ce5078cf)), refs [#117](https://github.com/NYT87/gori/issues/117)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @gorihq/core bumped from ^2.1.0 to ^2.2.0
+    * @gorihq/integrations bumped from ^1.3.0 to ^1.4.0
+
 ## [2.1.0](https://github.com/NYT87/gori/compare/server-v2.0.0...server-v2.1.0) (2026-12-11)
 
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.0](https://github.com/NYT87/gori/compare/dashboard-v1.3.0...dashboard-v1.4.0) (2026-12-16)
+
+
+### Features
+
+* post the approval link to Slack, Discord or Telegram ([ae38737](https://github.com/NYT87/gori/commit/ae38737f4b5ed17a4dad40c84e19892f4e712780))
+* post the approval link to Slack, Discord or Telegram ([1eb06ba](https://github.com/NYT87/gori/commit/1eb06bafc6e2bb7fb9de6ba0372cf12c83ba5037)), refs [#49](https://github.com/NYT87/gori/issues/49)
+* show a readable summary of a held write on the approval screens ([01dbbf2](https://github.com/NYT87/gori/commit/01dbbf2917dce1c35ee35ba9d5f6de187f1df859))
+* show a readable summary of a held write on the approval screens ([33f43ce](https://github.com/NYT87/gori/commit/33f43ce67ff9ae42127149b83e8146a5ce5078cf)), refs [#117](https://github.com/NYT87/gori/issues/117)
+
 ## [1.3.0](https://github.com/NYT87/gori/compare/dashboard-v1.2.0...dashboard-v1.3.0) (2026-12-11)
 
 

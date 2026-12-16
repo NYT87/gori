@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.2.0](https://github.com/NYT87/gori/compare/core-v2.1.0...core-v2.2.0) (2026-12-16)
+
+
+### Features
+
+* add Delivery Tracker parcel tracking integration ([67650f7](https://github.com/NYT87/gori/commit/67650f738b249d3df238468f023fe6926596f6c9))
+* add Delivery Tracker parcel tracking integration ([6cc51ca](https://github.com/NYT87/gori/commit/6cc51caad7ec42e8e4e800367add0b61c9e143e4))
+* add KMA weather and TourAPI tools to the data.go.kr integration ([da62d0e](https://github.com/NYT87/gori/commit/da62d0edb684aaf71b6d5385a236b9a24d65336a))
+* add KMA weather and TourAPI tools to the data.go.kr integration ([d7aefc2](https://github.com/NYT87/gori/commit/d7aefc2021c480bcd21c5a4c8fbbeaea78ed1bbf))
+* add Naver Commerce (SmartStore) read-only integration package ([acc5e2c](https://github.com/NYT87/gori/commit/acc5e2c979b90fba522b06de6a4b9bd0e3013b8d))
+* add Naver Commerce (SmartStore) read-only integration package ([41a2e8b](https://github.com/NYT87/gori/commit/41a2e8baba4de49b8855414ea663cd5832e52d38))
+* post the approval link to Slack, Discord or Telegram ([ae38737](https://github.com/NYT87/gori/commit/ae38737f4b5ed17a4dad40c84e19892f4e712780))
+* post the approval link to Slack, Discord or Telegram ([1eb06ba](https://github.com/NYT87/gori/commit/1eb06bafc6e2bb7fb9de6ba0372cf12c83ba5037)), refs [#49](https://github.com/NYT87/gori/issues/49)
+* show a readable summary of a held write on the approval screens ([01dbbf2](https://github.com/NYT87/gori/commit/01dbbf2917dce1c35ee35ba9d5f6de187f1df859))
+* show a readable summary of a held write on the approval screens ([33f43ce](https://github.com/NYT87/gori/commit/33f43ce67ff9ae42127149b83e8146a5ce5078cf)), refs [#117](https://github.com/NYT87/gori/issues/117)
+
+
+### Bug Fixes
+
+* keep a failing async review from ending the process ([bff56be](https://github.com/NYT87/gori/commit/bff56beab0db3160966204ee91be4e8c5c63cb68))
+* report data.go.kr IP blocks and document foreign-IP results ([677c1b9](https://github.com/NYT87/gori/commit/677c1b9c77c913a71818cb13b3e7aa26a8832c46))
+* report data.go.kr IP blocks and document foreign-IP results ([9db13a2](https://github.com/NYT87/gori/commit/9db13a2193d742eba5f412f251c8acc381df4b20))
+
 ## [2.1.0](https://github.com/NYT87/gori/compare/core-v2.0.0...core-v2.1.0) (2026-12-11)
 
 

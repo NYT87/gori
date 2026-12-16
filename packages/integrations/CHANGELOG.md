@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.4.0](https://github.com/NYT87/gori/compare/integrations-v1.3.0...integrations-v1.4.0) (2026-12-16)
+
+
+### Features
+
+* add Delivery Tracker parcel tracking integration ([67650f7](https://github.com/NYT87/gori/commit/67650f738b249d3df238468f023fe6926596f6c9))
+* add Delivery Tracker parcel tracking integration ([6cc51ca](https://github.com/NYT87/gori/commit/6cc51caad7ec42e8e4e800367add0b61c9e143e4))
+* add KMA weather and TourAPI tools to the data.go.kr integration ([da62d0e](https://github.com/NYT87/gori/commit/da62d0edb684aaf71b6d5385a236b9a24d65336a))
+* add KMA weather and TourAPI tools to the data.go.kr integration ([d7aefc2](https://github.com/NYT87/gori/commit/d7aefc2021c480bcd21c5a4c8fbbeaea78ed1bbf))
+* show a readable summary of a held write on the approval screens ([01dbbf2](https://github.com/NYT87/gori/commit/01dbbf2917dce1c35ee35ba9d5f6de187f1df859))
+* show a readable summary of a held write on the approval screens ([33f43ce](https://github.com/NYT87/gori/commit/33f43ce67ff9ae42127149b83e8146a5ce5078cf)), refs [#117](https://github.com/NYT87/gori/issues/117)
+
+
+### Bug Fixes
+
+* drop any phone format from parcel event descriptions ([6cadd91](https://github.com/NYT87/gori/commit/6cadd916f1e80eb07c057fd9fc4fc6c31122f8e7))
+* follow KMA's guide on missing values, release times and the last forecast day ([bb66c10](https://github.com/NYT87/gori/commit/bb66c1078366e8b938ffbf3472159589c4abc09b))
+* reject impossible forecast times and keep encoded quotes in links ([c9e9915](https://github.com/NYT87/gori/commit/c9e9915ae505acc48f2b5d79a5695e1d2f909392))
+* report data.go.kr IP blocks and document foreign-IP results ([677c1b9](https://github.com/NYT87/gori/commit/677c1b9c77c913a71818cb13b3e7aa26a8832c46))
+* report data.go.kr IP blocks and document foreign-IP results ([9db13a2](https://github.com/NYT87/gori/commit/9db13a2193d742eba5f412f251c8acc381df4b20))
+* return the newest parcel events and map FORBIDDEN to a key error ([79e7212](https://github.com/NYT87/gori/commit/79e721276586f02180ae1c1f188a0c5afbc54df0))
+* validate forecast timestamps and keep quotes in homepage links ([d2cbe21](https://github.com/NYT87/gori/commit/d2cbe21c3f402ee674680e94b18ed8330ae1a612))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @gorihq/core bumped from ^2.1.0 to ^2.2.0
+  * peerDependencies
+    * @gorihq/core bumped from ^2.1.0 to ^2.2.0
+
 ## [1.3.0](https://github.com/NYT87/gori/compare/integrations-v1.2.0...integrations-v1.3.0) (2026-12-11)
 
 

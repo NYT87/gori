@@ -7,7 +7,7 @@ import { approvalBody } from './approvals.js';
 
 // MCP over stateless Streamable HTTP: one JSON-RPC message per POST, always answered with application/json.
 // No sessions, no SSE. Authentication happens before this module runs (see app.js); it holds no auth or storage code.
-export const SERVER_VERSION = '2.1.0'; // x-release-please-version: release-please bumps it with package.json; a test keeps them equal
+export const SERVER_VERSION = '2.2.0'; // x-release-please-version: release-please bumps it with package.json; a test keeps them equal
 export const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_BODY_BYTES = 262144;
 const METHODS = ['initialize', 'ping', 'tools/list', 'tools/call'];
