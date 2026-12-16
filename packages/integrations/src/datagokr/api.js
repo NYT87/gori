@@ -1,4 +1,4 @@
-import { isObject } from '../schema.js';
+import { isDate, isObject } from '../schema.js';
 // Read-only 공공데이터포털 (data.go.kr) tools on the workspace's own service key. One key works across APIs, but each API needs
 // its own usage approval (활용신청), so "not approved" is its own error code. The key goes only into the request URL, which is
 // never logged or returned. Provider bodies and messages are never forwarded: failures become stable error codes.
@@ -35,13 +35,208 @@ const APIS = {
 };
 APIS['datagokr.is_business_day'] = APIS['datagokr.list_holidays'];
 
+// 기상청_단기예보 조회서비스: one operation per kind. `now` is the 초단기실황, `short` the 초단기예보 and `forecast` the 단기예보.
+const WEATHER_PATH = '1360000/VilageFcstInfoService_2.0/';
+const WEATHER_OPS = {
+  now: 'getUltraSrtNcst',
+  short: 'getUltraSrtFcst',
+  forecast: 'getVilageFcst',
+};
+const WEATHER_SOURCE = '기상청_단기예보 조회서비스 (data.go.kr 15084084)';
+// 한국관광공사 TourAPI 4.0: the Korean and the English service share operation names but not content type ids.
+const TOURISM_SERVICES = {
+  ko: {
+    path: 'B551011/KorService2/',
+    source: '한국관광공사_국문 관광정보 서비스_GW (data.go.kr 15101578)',
+    types: {
+      attraction: '12',
+      culture: '14',
+      festival: '15',
+      leisure: '28',
+      lodging: '32',
+      shopping: '38',
+      food: '39',
+    },
+  },
+  en: {
+    path: 'B551011/EngService2/',
+    source: '한국관광공사_영문 관광정보서비스_GW (data.go.kr 15101753)',
+    types: {
+      attraction: '76',
+      culture: '78',
+      festival: '85',
+      leisure: '75',
+      lodging: '80',
+      shopping: '79',
+      food: '82',
+    },
+  },
+};
+export const TOURISM_CONTENT_TYPES = Object.keys(TOURISM_SERVICES.ko.types);
+const TOURISM_FIXED = { MobileOS: 'ETC', MobileApp: 'Gori', _type: 'json' };
+for (const id of [
+  'datagokr.get_weather_forecast',
+  'datagokr.search_tourism',
+  'datagokr.get_tourism_detail',
+])
+  APIS[id] = { maxPageSize: 100 };
+
 const thisMonthInKorea = () =>
   new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
 
+// The KMA 5 km grid (nx, ny) of a point, by the Lambert conformal conic formula KMA publishes (RE 6371.00877 km, GRID 5 km,
+// SLAT1 30, SLAT2 60, OLON 126, OLAT 38, XO 43, YO 136). Returns null outside South Korea's grid (nx 1..149, ny 1..253).
+export function toKmaGrid(latitude, longitude) {
+  const rad = Math.PI / 180;
+  const re = 6371.00877 / 5;
+  const [slat1, slat2, olon, olat] = [30 * rad, 60 * rad, 126 * rad, 38 * rad];
+  const tan = (lat) => Math.tan(Math.PI / 4 + lat / 2);
+  const sn =
+    Math.log(Math.cos(slat1) / Math.cos(slat2)) /
+    Math.log(tan(slat2) / tan(slat1));
+  const sf = (tan(slat1) ** sn * Math.cos(slat1)) / sn;
+  const ro = (re * sf) / tan(olat) ** sn;
+  const ra = (re * sf) / tan(latitude * rad) ** sn;
+  let theta = longitude * rad - olon;
+  if (theta > Math.PI) theta -= 2 * Math.PI;
+  if (theta < -Math.PI) theta += 2 * Math.PI;
+  theta *= sn;
+  const nx = Math.floor(ra * Math.sin(theta) + 43 + 0.5);
+  const ny = Math.floor(ro - ra * Math.cos(theta) + 136 + 0.5);
+  return nx >= 1 && nx <= 149 && ny >= 1 && ny <= 253 ? { nx, ny } : null;
+}
+
+// KMA's latest published base_date and base_time (KST) at `now`: a forecast release is out about 10 minutes after its hour,
+// an observation (HH00) after HH10, a very-short-term forecast (HH30) after HH45.
+export function kmaBaseTime(kind, now) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const at = (ms) => new Date(now.getTime() + 9 * 3600e3 - ms);
+  let t;
+  let hour;
+  let minute = '00';
+  if (kind === 'forecast') {
+    t = at(10 * 60e3);
+    const release = [23, 20, 17, 14, 11, 8, 5, 2].find(
+      (h) => h <= t.getUTCHours(),
+    );
+    hour = release ?? 23;
+    if (release === undefined) t = new Date(t.getTime() - 24 * 3600e3);
+  } else if (kind === 'now') {
+    t = at(10 * 60e3);
+    hour = t.getUTCHours();
+  } else {
+    t = at(15 * 60e3);
+    minute = '30';
+    if (t.getUTCMinutes() < 30) t = new Date(t.getTime() - 3600e3);
+    hour = t.getUTCHours();
+  }
+  return {
+    base_date: t.toISOString().slice(0, 10).replaceAll('-', ''),
+    base_time: `${pad(hour)}${minute}`,
+  };
+}
+
+const isLanguage = (value) =>
+  typeof value === 'string' && Object.hasOwn(TOURISM_SERVICES, value);
+const inRange = (value, min, max) =>
+  typeof value === 'number' && value >= min && value <= max;
+
 // Validates a datagokr tool call's input. Returns the API's query parameters (without the key and paging names), or null.
-export function parseDatagokrInput(toolId, input, month = thisMonthInKorea()) {
+// `now` is the clock for the weather release time.
+export function parseDatagokrInput(
+  toolId,
+  input,
+  month = thisMonthInKorea(),
+  now = new Date(),
+) {
   const api = APIS[toolId];
   if (!api || !isObject(input)) return null;
+  if (toolId === 'datagokr.get_weather_forecast') {
+    const { latitude, longitude, kind = 'forecast', ...extra } = input;
+    if (
+      Object.keys(extra).length ||
+      typeof kind !== 'string' ||
+      !Object.hasOwn(WEATHER_OPS, kind) ||
+      !inRange(latitude, 32, 39.5) ||
+      !inRange(longitude, 124, 132.5)
+    )
+      return null;
+    const grid = toKmaGrid(latitude, longitude);
+    if (!grid) return null;
+    return {
+      kind,
+      pageNo: 1,
+      numOfRows: kind === 'forecast' ? 2000 : 100,
+      ...kmaBaseTime(kind, now),
+      ...grid,
+    };
+  }
+  if (toolId === 'datagokr.get_tourism_detail') {
+    const { content_id, language = 'ko', ...extra } = input;
+    if (
+      Object.keys(extra).length ||
+      !isLanguage(language) ||
+      !(typeof content_id === 'string' && /^\d{1,12}$/.test(content_id))
+    )
+      return null;
+    return { language, pageNo: 1, numOfRows: 1, contentId: content_id };
+  }
+  if (toolId === 'datagokr.search_tourism') {
+    const {
+      keyword,
+      latitude,
+      longitude,
+      radius,
+      content_type,
+      language = 'ko',
+      page = 1,
+      page_size = 10,
+      ...extra
+    } = input;
+    const byLocation = latitude !== undefined || longitude !== undefined;
+    if (
+      Object.keys(extra).length ||
+      !isLanguage(language) ||
+      (content_type !== undefined &&
+        !(
+          typeof content_type === 'string' &&
+          Object.hasOwn(TOURISM_SERVICES[language].types, content_type)
+        )) ||
+      // searchKeyword2 takes no content type and no radius on either service.
+      (keyword !== undefined &&
+        (content_type !== undefined || radius !== undefined)) ||
+      !isInt(page, 1, 99999) ||
+      !isInt(page_size, 1, api.maxPageSize) ||
+      // Exactly one of a keyword or a location.
+      (keyword !== undefined) === byLocation
+    )
+      return null;
+    const params = {
+      language,
+      pageNo: page,
+      numOfRows: page_size,
+      ...(content_type
+        ? { contentTypeId: TOURISM_SERVICES[language].types[content_type] }
+        : {}),
+    };
+    if (!byLocation)
+      return typeof keyword === 'string' &&
+        keyword.trim() &&
+        keyword.length <= 100
+        ? { ...params, keyword: keyword.trim() }
+        : null;
+    return inRange(latitude, -90, 90) &&
+      inRange(longitude, -180, 180) &&
+      (radius === undefined || isInt(radius, 1, 20000))
+      ? {
+          ...params,
+          mapX: longitude,
+          mapY: latitude,
+          radius: radius ?? 1000,
+          arrange: 'E', // nearest first, also fills `dist`
+        }
+      : null;
+  }
   if (toolId === 'datagokr.list_holidays') {
     const { year, month, ...extra } = input;
     if (Object.keys(extra).length || !isInt(year, 1900, 2100)) return null;
@@ -116,7 +311,14 @@ export function parseDatagokrInput(toolId, input, month = thisMonthInKorea()) {
   };
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
 const unescape = (text) =>
   text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, name) =>
     name[0] === '#'
@@ -232,6 +434,12 @@ const RATE_LIMITED = ['22', '23'];
 
 // `params` come from parseDatagokrInput. data.go.kr reports errors in the body, with HTTP 200 or a non-OK status.
 export async function runDatagokr(toolId, params, secrets, fetcher = fetch) {
+  if (toolId === 'datagokr.get_weather_forecast')
+    return weather(params, secrets, fetcher);
+  if (toolId === 'datagokr.search_tourism')
+    return tourism('search', params, secrets, fetcher);
+  if (toolId === 'datagokr.get_tourism_detail')
+    return tourism('detail', params, secrets, fetcher);
   if (toolId !== 'datagokr.is_business_day')
     return request(APIS[toolId], params, secrets, fetcher);
   const { date, ...query } = params;
@@ -276,7 +484,7 @@ export function decodedKey(key) {
   }
 }
 
-// One data.go.kr call, shared by every integration on a data.go.kr key. `api` is { path, source, json }; `params` must
+// One data.go.kr call, shared by every integration on a data.go.kr key. `api` is { path, source, json, fixed? }; `params` must
 // include pageNo and numOfRows.
 export async function request(api, params, secrets, fetcher = fetch) {
   const url = new URL(api.path, API);
@@ -284,6 +492,8 @@ export async function request(api, params, secrets, fetcher = fetch) {
   for (const [name, value] of Object.entries(params))
     url.searchParams.set(name, String(value));
   if (api.json) url.searchParams.set('resultType', 'json');
+  for (const [name, value] of Object.entries(api.fixed ?? {}))
+    url.searchParams.set(name, value);
   let response;
   let text;
   try {
@@ -344,4 +554,204 @@ export async function request(api, params, secrets, fetcher = fetch) {
     },
     providerAttempts: 1,
   };
+}
+
+const SKY = { 1: 'clear', 3: 'mostly_cloudy', 4: 'overcast' };
+const PRECIPITATION_TYPE = {
+  0: 'none',
+  1: 'rain',
+  2: 'rain_snow',
+  3: 'snow',
+  4: 'shower',
+  5: 'drizzle',
+  6: 'drizzle_snow',
+  7: 'snow_flurry',
+};
+// KMA words "no rain/snow" in Korean and gives amounts as text ("1.0mm", "30~50mm"); a bare number is mm (the observation).
+// "-", "null" and zero also mean none; 미만 is "under" and 이상 "or more".
+const amount = (value, unit) =>
+  /^(강수없음|적설없음|-|null|0(\.0+)?)$/.test(value)
+    ? 'none'
+    : /^[\d.]+$/.test(value)
+      ? `${value}${unit}`
+      : value
+          .replace(/^(.+?)\s*미만$/, 'under $1')
+          .replace(/^(.+?)\s*이상$/, '$1 or more');
+const FIELDS = {
+  T1H: ['temperature', Number],
+  TMP: ['temperature', Number],
+  TMN: ['min_temperature', Number],
+  TMX: ['max_temperature', Number],
+  SKY: ['sky', (v) => SKY[v]],
+  PTY: ['precipitation_type', (v) => PRECIPITATION_TYPE[v]],
+  POP: ['precipitation_probability', Number],
+  PCP: ['precipitation', (v) => amount(v, 'mm')],
+  RN1: ['precipitation', (v) => amount(v, 'mm')],
+  SNO: ['snowfall', (v) => amount(v, 'cm')],
+  REH: ['humidity', Number],
+  WSD: ['wind_speed', Number],
+  VEC: ['wind_direction', Number],
+};
+// The last days of a 단기예보 (글피 after a 02-14 h release, 그글피 after a 17-23 h one) come 3-hourly, and there PCP, SNO and
+// WSD are category codes, not amounts.
+const EXTENDED = {
+  PCP: {
+    1: 'light (under 3mm/h)',
+    2: 'moderate (3 to under 15mm/h)',
+    3: 'heavy (15mm/h or more)',
+  },
+  SNO: { 1: 'normal (under 1cm/h)', 2: 'heavy (1cm/h or more)' },
+  WSD: { 1: 'light', 2: 'moderate', 3: 'strong' },
+};
+const iso = (date, time) =>
+  `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${time.slice(0, 2)}:${time.slice(2, 4)}:00+09:00`;
+
+// A plain summary per time slot: the API's rows (one per category) grouped by forecast time.
+async function weather({ kind, ...params }, secrets, fetcher) {
+  const result = await request(
+    {
+      path: `${WEATHER_PATH}${WEATHER_OPS[kind]}`,
+      source: WEATHER_SOURCE,
+      fixed: { dataType: 'JSON' },
+    },
+    params,
+    secrets,
+    fetcher,
+  );
+  if (result.error) return result;
+  // No rows means the release is not out yet (KMA is late, or this clock is fast), not "no weather": the caller may retry.
+  if (!result.data.items.length) return fail(502, 'provider_unavailable');
+  // Fail closed: a forecast cut short by the row limit would look complete.
+  if (result.data.total_count > result.data.items.length)
+    return fail(502, 'provider_error');
+  const slots = new Map();
+  const first = new Date(
+    `${iso(params.base_date, '0000').slice(0, 10)}T00:00:00Z`,
+  );
+  first.setUTCDate(first.getUTCDate() + (params.base_time >= '1700' ? 4 : 3));
+  const extendedFrom = first.toISOString().slice(0, 10).replaceAll('-', '');
+  for (const row of result.data.items) {
+    if (!Object.hasOwn(FIELDS, row.category)) continue;
+    let [name, convert] = FIELDS[row.category];
+    const value = row.fcstValue ?? row.obsrValue;
+    if (value == null || value === '') continue;
+    const text = String(value);
+    // +900 or more, -900 or less is KMA's missing value.
+    if (Math.abs(Number(text)) >= 900) continue;
+    const [date, time] =
+      kind === 'now'
+        ? [String(row.baseDate), String(row.baseTime)]
+        : [String(row.fcstDate), String(row.fcstTime)];
+    const at = iso(date, time);
+    if (!isDate(at.slice(0, 10)) || Number.isNaN(Date.parse(at)))
+      return fail(502, 'provider_error');
+    const codes =
+      kind === 'forecast' && date >= extendedFrom && EXTENDED[row.category];
+    if (codes) {
+      const wind = row.category === 'WSD';
+      if (wind) name = 'wind_strength';
+      convert = (v) =>
+        !wind && amount(v, '') === 'none'
+          ? 'none'
+          : /^[\d.]+$/.test(v)
+            ? codes[v]
+            : wind
+              ? undefined
+              : v;
+    }
+    const converted = convert(text);
+    if (converted === undefined || Number.isNaN(converted)) continue;
+    const slot = slots.get(at) ?? { time: at };
+    slots.set(at, slot);
+    slot[name] = converted;
+  }
+  return {
+    ...result,
+    data: {
+      kind,
+      grid: { nx: params.nx, ny: params.ny },
+      base_time: iso(params.base_date, params.base_time),
+      items: [...slots.values()].sort((a, b) => a.time.localeCompare(b.time)),
+      source: WEATHER_SOURCE,
+    },
+  };
+}
+
+const withoutEmpty = (object) =>
+  Object.fromEntries(
+    Object.entries(object).filter(([, v]) => v !== '' && v != null),
+  );
+const coordinate = (value) =>
+  value === '' || value == null || !Number.isFinite(Number(value))
+    ? null
+    : Number(value);
+const typeName = (language, id) =>
+  Object.entries(TOURISM_SERVICES[language].types).find(
+    ([, value]) => value === String(id),
+  )?.[0] ?? String(id ?? '');
+// TourAPI's overview is HTML text and homepage an anchor tag, either of them sometimes entity-encoded. Only what looks like a
+// tag is removed, so "<12 years>" stays.
+const decoded = (html) => {
+  try {
+    return unescape(html);
+  } catch {
+    return html; // an out-of-range numeric entity: one odd text must not fail the place
+  }
+};
+const plain = (html) =>
+  decoded(html)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .trim();
+const HREF = /href=(["'])(.+?)\1/i;
+// The link is read before decoding, so an encoded quote inside it does not end it; then again for a fully encoded anchor.
+const homepage = (html) =>
+  decoded(HREF.exec(html)?.[2] ?? '') ||
+  HREF.exec(decoded(html))?.[2] ||
+  plain(html);
+
+async function tourism(operation, { language, ...params }, secrets, fetcher) {
+  const service = TOURISM_SERVICES[language];
+  const name =
+    operation === 'detail'
+      ? 'detailCommon2'
+      : params.keyword
+        ? 'searchKeyword2'
+        : 'locationBasedList2';
+  const result = await request(
+    {
+      path: service.path + name,
+      source: service.source,
+      fixed: TOURISM_FIXED,
+    },
+    params,
+    secrets,
+    fetcher,
+  );
+  if (result.error) return result;
+  const items = result.data.items.map((item) =>
+    withoutEmpty({
+      content_id: item.contentid,
+      content_type: typeName(language, item.contenttypeid),
+      title: item.title,
+      address: [item.addr1, item.addr2].filter(Boolean).join(' '),
+      latitude: coordinate(item.mapy),
+      longitude: coordinate(item.mapx),
+      image: item.firstimage,
+      image_license: item.cpyrhtDivCd,
+      ...(operation === 'detail'
+        ? {
+            overview: item.overview && plain(item.overview),
+            homepage: item.homepage && homepage(item.homepage),
+            tel: item.tel,
+            images: [item.firstimage, item.firstimage2].filter(Boolean),
+          }
+        : { distance: coordinate(item.dist) }),
+    }),
+  );
+  if (operation === 'detail')
+    return items.length
+      ? { ...result, data: { ...items[0], source: service.source } }
+      : fail(404, 'not_found');
+  return { ...result, data: { ...result.data, items } };
 }
