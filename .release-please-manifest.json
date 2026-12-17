@@ -4,7 +4,7 @@
   "packages/integrations": "1.4.0",
   "packages/integration-kit": "1.1.0",
   "packages/integration-naver-commerce": "0.2.0",
-  "packages/integration-coupang": "0.1.0",
+  "packages/integration-coupang": "0.2.0",
   "packages/chat-notify": "0.2.0",
   "apps/dashboard": "1.4.0",
   "apps/server": "2.2.0",
