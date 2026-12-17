@@ -140,22 +140,27 @@ const int = (value) => {
   return number >= 0 ? number : undefined;
 };
 
-// style id -> heading level from the 개요 1..n / Outline n styles.
-function readStyles(xml) {
-  const levels = new Map();
+// Heading levels: by style id from the 개요 1..n / Outline n styles, and by paraPr id from paragraph shapes in the outline.
+function readHeadings(xml) {
+  const styles = new Map();
+  const shapes = new Map();
+  let shape;
   scan(xml, {
     open(name, attrs) {
+      if (name === 'paraPr') shape = attrs.id;
+      else if (name === 'heading' && attrs.type === 'OUTLINE')
+        shapes.set(shape, Math.min((int(attrs.level) ?? 0) + 1, 6));
       if (name !== 'style') return;
       const match =
         /^개요 ?(\d{1,2})$/.exec(String(attrs.name).slice(0, 20)) ??
         /^outline ?(\d{1,2})$/i.exec(String(attrs.engName).slice(0, 20));
       if (match && Number(match[1]) > 0)
-        levels.set(attrs.id, Math.min(Number(match[1]), 6));
+        styles.set(attrs.id, Math.min(Number(match[1]), 6));
     },
     close() {},
     text() {},
   });
-  return levels;
+  return { styles, shapes };
 }
 
 const oneLine = (text) =>
@@ -183,14 +188,17 @@ function renderTable(
     height,
     width,
     inCell: nested,
-    rows: maxRows = MAX_ROWS,
-    cols: maxCols = MAX_COLS,
+    rows: maxRows = Infinity,
+    cols: maxCols = Infinity,
   },
   stats,
 ) {
   if (count === 1) return cells[0].blocks.join('\n\n');
-  const rows = Math.min(height, maxRows, MAX_ROWS);
-  const cols = Math.min(width, maxCols, MAX_COLS);
+  const fullRows = Math.min(height, maxRows);
+  const fullCols = Math.min(width, maxCols);
+  if (fullRows > MAX_ROWS || fullCols > MAX_COLS) stats.dropped = true;
+  const rows = Math.min(fullRows, MAX_ROWS);
+  const cols = Math.min(fullCols, MAX_COLS);
   if (stats.area + rows * cols > MAX_CELLS) {
     stats.dropped = true;
     return '';
@@ -222,7 +230,7 @@ function renderTable(
 }
 
 // One section part: appends its blocks to `out` and counts into `stats`.
-function convert(xml, levels, out, stats) {
+function convert(xml, { styles, shapes }, out, stats) {
   const frames = [];
   const top = () => frames[frames.length - 1];
   let skip = 0;
@@ -250,7 +258,7 @@ function convert(xml, levels, out, stats) {
     if (!text) return;
     stats.paragraphs++;
     p.blocks.push(
-      !p.parent && p.style ? `${'#'.repeat(p.style)} ${oneLine(text)}` : text,
+      !p.parent && p.level ? `${'#'.repeat(p.level)} ${oneLine(text)}` : text,
     );
   };
   const marks = []; // per open element: the frame it made, or null
@@ -270,11 +278,17 @@ function convert(xml, levels, out, stats) {
       const p = top()?.p;
       switch (name) {
         case 'p':
-          made = entry('p', { style: levels.get(attrs.styleIDRef), text: '' });
+          made = entry('p', {
+            level:
+              shapes.get(attrs.paraPrIDRef) ?? styles.get(attrs.styleIDRef),
+            text: '',
+          });
           break;
         case 'tbl':
-          stats.tables++;
-          if (top()?.kind === 'p') flush(top());
+          if (!deletions.size) {
+            stats.tables++;
+            if (top()?.kind === 'p') flush(top());
+          }
           made = entry('tbl', {
             cells: [],
             count: 0,
@@ -301,8 +315,8 @@ function convert(xml, levels, out, stats) {
           break;
         case 'cellSpan':
           if (top()?.kind === 'tc') {
-            top().cs = Math.min(int(attrs.colSpan) || 1, MAX_COLS);
-            top().rs = Math.min(int(attrs.rowSpan) || 1, MAX_ROWS);
+            top().cs = Math.min(int(attrs.colSpan) || 1, MAX_COLS + 1);
+            top().rs = Math.min(int(attrs.rowSpan) || 1, MAX_ROWS + 1);
           }
           break;
         case 'pos':
@@ -324,13 +338,13 @@ function convert(xml, levels, out, stats) {
           break;
         // Change tracking: text marked as deleted is not part of the document.
         case 'deleteBegin':
-          deletions.add(attrs.TcId ?? attrs.Id);
+          deletions.add(`${attrs.Id}/${attrs.TcId}`);
           break;
         case 'deleteEnd':
-          deletions.delete(attrs.TcId ?? attrs.Id);
+          deletions.delete(`${attrs.Id}/${attrs.TcId}`);
           break;
         case 'pic':
-          stats.images++;
+          if (!deletions.size) stats.images++;
           break;
         case 'tab':
         case 'lineBreak':
@@ -340,8 +354,10 @@ function convert(xml, levels, out, stats) {
             add(p, name === 'tab' ? '\t' : name === 'lineBreak' ? '\n' : ' ');
           break;
       }
-      if (SHAPES.has(name) || name === 'pic')
-        made = entry('shape', { pic: name === 'pic' });
+      // A picture's or an equation's only blocks are its caption, which never sits in the line.
+      const captionOnly = name === 'pic' || name === 'equation';
+      if (SHAPES.has(name) || captionOnly)
+        made = entry('shape', { captionOnly });
       if (CAPTIONED.has(name)) add(p, attrs.caption ?? '');
       if (TEXT.has(name)) {
         inText++;
@@ -405,7 +421,7 @@ function convert(xml, levels, out, stats) {
           if (
             parent.kind === 'p' &&
             lone &&
-            !made.pic &&
+            !made.captionOnly &&
             (made.inline || made.blocks[0].length === 1)
           )
             add(parent, made.blocks[0]);
@@ -482,7 +498,7 @@ export async function hwpxToMarkdown(bytes) {
   }
   if (!sections.length) throw bad();
   const header = await read('Contents/header.xml');
-  const levels = header === null ? new Map() : readStyles(header);
+  const headings = readHeadings(header ?? '');
   const out = [];
   const stats = {
     paragraphs: 0,
@@ -492,7 +508,7 @@ export async function hwpxToMarkdown(bytes) {
     cells: 0,
     dropped: false,
   };
-  for (const name of sections) convert(await read(name), levels, out, stats);
+  for (const name of sections) convert(await read(name), headings, out, stats);
   const { area, cells, ...counts } = stats;
   return { text: out.join('\n\n'), sections: sections.length, ...counts };
 }

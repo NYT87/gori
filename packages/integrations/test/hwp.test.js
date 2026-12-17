@@ -194,6 +194,48 @@ test('caption numbers, a cell ending in a backslash, a switch fallback and a tab
   );
 });
 
+test('headings from outline paragraph shapes, as deep as level 6', async () => {
+  const header = `<hh:head xmlns:hh="x"><hh:paraPr id="19"><hh:heading type="OUTLINE" idRef="0" level="0"/></hh:paraPr><hh:paraPr id="20"><hh:heading type="OUTLINE" level="8"/></hh:paraPr><hh:paraPr id="21"><hh:heading type="NUMBER" level="1"/></hh:paraPr></hh:head>`;
+  const p = (id, value) =>
+    `<hp:p styleIDRef="0" paraPrIDRef="${id}"><hp:run><hp:t>${value}</hp:t></hp:run></hp:p>`;
+  const result = await read(
+    zip([
+      ['mimetype', 'application/hwp+zip', 'store'],
+      ['Contents/header.xml', header],
+      ['Contents/section0.xml', sec(p(19, 'a') + p(20, 'b') + p(21, 'c'))],
+    ]),
+  );
+  assert.equal(result.data.text, '# a\n\n###### b\n\nc');
+});
+
+test('nested deletions that share a TcId, a deleted table and an equation caption', async () => {
+  const mark = (kind, id) => `<hp:t><hp:${kind} Id="${id}" TcId="2"/></hp:t>`;
+  const shared = await text(
+    `<hp:p><hp:run><hp:t>a</hp:t>${mark('deleteBegin', 2)}${mark('deleteBegin', 3)}<hp:t>x</hp:t>${mark('deleteEnd', 3)}<hp:t>secret</hp:t>${mark('deleteEnd', 2)}<hp:t>b</hp:t></hp:run></hp:p>`,
+  );
+  assert.equal(shared, 'ab');
+  const { data } = await read(
+    pack([
+      `<hp:p styleIDRef="1"><hp:run><hp:t>one</hp:t>${mark('deleteBegin', 2)}${table([cell(0, 0, para('gone')) + cell(0, 1, para('too'))])}<hp:pic/>${mark('deleteEnd', 2)}<hp:t> two</hp:t></hp:run></hp:p>`,
+    ]),
+  );
+  assert.equal(data.text, '# one two');
+  assert.deepEqual([data.tables, data.images, data.paragraphs], [0, 0, 1]);
+  assert.equal(
+    await text(
+      `<hp:p><hp:run><hp:t>see </hp:t><hp:equation><hp:caption><hp:subList>${para('수식 1')}</hp:subList></hp:caption><hp:script>x^2</hp:script></hp:equation><hp:t>after</hp:t></hp:run></hp:p>`,
+    ),
+    'see x^2\n\n수식 1\n\nafter',
+  );
+});
+
+test('a span that reaches past the column limit is reported', async () => {
+  const { data } = await read(
+    pack([table([cell(0, 0, para('a')) + cell(0, 1, para('b'), [200, 1])])]),
+  );
+  assert.equal(data.truncated, true);
+});
+
 test('sections follow numeric order and the spine', async () => {
   const parts = [];
   for (const n of [0, 1, 2, 9, 10])
