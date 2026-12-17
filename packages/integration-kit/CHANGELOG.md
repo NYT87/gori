@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.1](https://github.com/NYT87/gori/compare/integration-kit-v1.1.0...integration-kit-v1.1.1) (2026-12-17)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+  * peerDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+
 ## [1.1.0](https://github.com/NYT87/gori/compare/integration-kit-v1.0.3...integration-kit-v1.1.0) (2026-12-16)
 
 

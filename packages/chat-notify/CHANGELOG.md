@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/NYT87/gori/compare/chat-notify-v0.2.0...chat-notify-v0.2.1) (2026-12-17)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+    * @gorihq/integrations bumped from ^1.4.0 to ^1.5.0
+  * peerDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+
 ## [0.2.0](https://github.com/NYT87/gori/compare/chat-notify-v0.1.0...chat-notify-v0.2.0) (2026-12-16)
 
 

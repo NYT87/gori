@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.5.0](https://github.com/NYT87/gori/compare/integrations-v1.4.0...integrations-v1.5.0) (2026-12-17)
+
+
+### Features
+
+* add a keyless HWPX to text integration ([5e20f8e](https://github.com/NYT87/gori/commit/5e20f8ec54412dcf8d00778308d6491e085e49a4))
+* read HWPX documents as text ([9778bce](https://github.com/NYT87/gori/commit/9778bce33e0a773f52b4d88a6bda88a45be815f6))
+
+
+### Bug Fixes
+
+* bound hostile HWPX files and keep text order, spans and deletions right ([b72aa30](https://github.com/NYT87/gori/commit/b72aa3063c3053336805d0b902fccaa2d8bdd501))
+* check HWPX checksums, nested deletions and table memory ([5fbb7d7](https://github.com/NYT87/gori/commit/5fbb7d758b1e4ea08d99c0c1460376a8ff815e87))
+* keep caption numbers, halve the unpacked limit for Workers, tidy review points ([0ee7496](https://github.com/NYT87/gori/commit/0ee74963e585019604ecbe50ed95c207c3313a1a))
+* read outline headings, shared deletion ids and equation captions in HWPX ([2cf6f7a](https://github.com/NYT87/gori/commit/2cf6f7a0c0dc5cd4a10807f85a6e371cdab0d4f7))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+  * peerDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+
 ## [1.4.0](https://github.com/NYT87/gori/compare/integrations-v1.3.0...integrations-v1.4.0) (2026-12-16)
 
 

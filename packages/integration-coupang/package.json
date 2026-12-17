@@ -1,6 +1,6 @@
 {
   "name": "@gorihq/integration-coupang",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A read-only Gori integration for Coupang (Wing): orders, products and inquiries. Node or Docker only, on a fixed IP address registered in Wing.",
   "keywords": [
     "gori",
@@ -35,16 +35,16 @@
     "check": "node --check src/index.js && node --check src/api.js"
   },
   "peerDependencies": {
-    "@gorihq/core": "^2.2.0"
+    "@gorihq/core": "^2.3.0"
   },
   "devDependencies": {
-    "@gorihq/core": "^2.2.0"
+    "@gorihq/core": "^2.3.0"
   },
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "dependencies": {
-    "@gorihq/integration-kit": "^1.1.0"
+    "@gorihq/integration-kit": "^1.1.1"
   }
 }
