@@ -6,7 +6,7 @@ Nothing to set up: `hwp.to_text` needs no key or sign-in. Every workspace can us
 
 ## What it reads
 
-`hwp.to_text` reads the text of an **HWPX** document (`.hwpx`, the ZIP-and-XML format of Hancom Office 한글) and returns it as Markdown: headings (from the 개요 1 to 6 styles, also `Outline 1` to `6`), paragraphs, and tables as pipe tables, with images counted and not extracted. Footnotes and endnotes appear inline in brackets, text in drawing shapes is kept, equations give their script text, and table captions come before their table. Page headers and footers, hidden comments and text marked as deleted by change tracking are left out.
+`hwp.to_text` reads the text of an **HWPX** document (`.hwpx`, the ZIP-and-XML format of Hancom Office 한글) and returns it as Markdown: headings (from the 개요 1 to 6 styles, also `Outline 1` to `6`), paragraphs, and tables as pipe tables, with images counted and not extracted. Footnotes and endnotes appear inline in brackets, text in drawing shapes is kept, equations give their script text, and table captions come before their table. Form button captions are kept; the text a field covers (a hyperlink, say) is kept. Page headers and footers, hidden comments, memos (comment bubbles on the text) and text marked as deleted by change tracking are left out. Shape text that sits in the line (one paragraph in a shape placed as a character, or a lone drop cap) stays in its line; other shape text is a block at its position.
 
 **Automatic numbers and bullets are not in the text.** 한글 stores the numbering of a paragraph (`1.`, `가.`, `제1조`) as formatting, not as text, so a number that 한글 generates is missing from the result. Numbers that were typed are kept. Check the original before quoting a clause by its number.
 
@@ -16,7 +16,7 @@ Nothing to set up: `hwp.to_text` needs no key or sign-in. Every workspace can us
 
 Exactly one of:
 
-- `url`: a public `https` link to the file. Gori downloads it (at most 10 MB, 30 seconds in all) with a plain GET and no credentials. Up to 3 redirects are followed, and each target must pass the same URL check as the first: `https`, no user info, no IP address, no local name. Every download failure (status, DNS, TLS, timeout, a refused or too long redirect chain) is the one code `502 download_failed`, so the tool cannot be used to find out which hosts exist.
+- `url`: a public `https` link to the file, at most 1,000 characters. Gori downloads it (at most 10 MB, 30 seconds in all) with a plain GET and no credentials. Up to 3 redirects are followed, and each target must pass the same URL check as the first: `https`, no user info, no IP address, no local name. Every download failure (status, DNS, TLS, timeout, a refused or too long redirect chain) is the one code `502 download_failed`, and so is a reply that is not a ZIP or compound file (a web page or login page where the file was expected, or an empty reply), so the code says little about the host. It does not hide everything: a call that takes long or answers `file_too_large` or `unsupported_format` shows that a host answered with a file.
 - `base64`: the file in standard base64. A request body is at most 262,144 bytes, so this fits files of about 190 KB.
 
 `max_chars` (1 to 400,000, default 100,000) cuts the text; `truncated` says whether anything was cut, here or by the [table limits](#tables).
@@ -38,7 +38,7 @@ The file is at most 10 MB, and the XML it unpacks to at most 32 MB (counted whil
 | 422    | `document_encrypted` | A password-protected HWPX file. Gori never takes passwords.                                          |
 | 422    | `invalid_document`   | A broken or hostile file.                                                                            |
 | 422    | `file_too_large`     | The download is over 10 MB or the unpacked content over 32 MB.                                       |
-| 502    | `download_failed`    | The `url` could not be fetched, for any reason.                                                      |
+| 502    | `download_failed`    | The `url` could not be fetched, or did not lead to the file (a web page or login page).                                                      |
 
 Errors never contain the URL or any text of the document.
 

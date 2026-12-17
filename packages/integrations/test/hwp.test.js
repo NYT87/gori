@@ -53,8 +53,8 @@ const para = (text, style = '0') =>
   `<hp:p styleIDRef="${style}"><hp:run><hp:t>${text}</hp:t></hp:run></hp:p>`;
 const cell = (row, col, inner, span = [1, 1]) =>
   `<hp:tc><hp:subList>${inner}</hp:subList><hp:cellAddr colAddr="${col}" rowAddr="${row}"/><hp:cellSpan colSpan="${span[0]}" rowSpan="${span[1]}"/></hp:tc>`;
-const table = (rows) =>
-  `<hp:p><hp:run><hp:tbl>${rows.map((r) => `<hp:tr>${r}</hp:tr>`).join('')}</hp:tbl></hp:run></hp:p>`;
+const table = (rows, dims = '') =>
+  `<hp:p><hp:run><hp:tbl${dims && ` ${dims}`}>${rows.map((r) => `<hp:tr>${r}</hp:tr>`).join('')}</hp:tbl></hp:run></hp:p>`;
 const HEADER = `<?xml version="1.0"?><hh:head xmlns:hh="x"><hh:styles><hh:style id="1" name="개요 1" engName="Outline 1"/><hh:style id="2" name="x" engName="Outline 2"/><hh:style id="9" name="개요 9" engName="Outline 9"/></hh:styles></hh:head>`;
 const pack = (sections, extra = []) =>
   zip([
@@ -132,7 +132,7 @@ test('tables: spans, 1x1, nested, pipes and newlines, drawings, notes, headers',
     ]
       .join('\n')
       .replace('n|2', 'n\\|2') +
-      '\n\nboxed\n\ntwice\n\nsee[note one]x^2\n\nin shape',
+      '\n\nboxed\n\ntwice\n\nsee[note one]\n\nin shape\n\nx^2',
   );
 });
 
@@ -188,7 +188,7 @@ test('sections follow numeric order and the spine', async () => {
   const spined = await read(
     zip([...base, ['Contents/content.hpf', hpf], ...parts]),
   );
-  assert.equal(spined.data.text, 's1\n\ns0');
+  assert.equal(spined.data.text, 's1\n\ns0\n\ns2\n\ns9\n\ns10');
 });
 
 test('stored and deflated entries both read', async () => {
@@ -326,11 +326,14 @@ test('depth, huge spans and huge addresses are bounded', async () => {
   const deep = '<a>'.repeat(300) + '</a>'.repeat(300);
   assert.equal((await read(pack([deep]))).error, 'invalid_document');
   const out = await text(
-    table([
-      cell(0, 0, para('a'), [4000000000, 4000000000]) +
-        cell(4000000000, 4000000000, para('lost')) +
-        cell(1, 1, para('b')),
-    ]),
+    table(
+      [
+        cell(0, 0, para('a'), [4000000000, 4000000000]) +
+          cell(4000000000, 4000000000, para('lost')) +
+          cell(1, 1, para('b')),
+      ],
+      'rowCnt="2" colCnt="2"',
+    ),
   );
   assert.equal(out, '| a |  |\n| --- | --- |\n|  | b |');
 });
@@ -478,16 +481,168 @@ test('a download over 10 MB is file_too_large', async () => {
   });
 });
 
-test('a non-HWPX download is unsupported_format and never echoed', async () => {
-  const result = await run(
-    { url: URL1 },
-    scriptedFetcher(() => new Response('<html>secret page</html>')),
+test('a download that is not a ZIP or compound file is download_failed, never echoed', async () => {
+  for (const reply of [
+    () => new Response('<html>secret page</html>'),
+    () => new Response(null, { status: 204 }),
+    () => new Response(''),
+  ]) {
+    const result = await run({ url: URL1 }, scriptedFetcher(reply));
+    assert.deepEqual(result, {
+      status: 502,
+      error: 'download_failed',
+      providerAttempts: 1,
+    });
+  }
+  const cfb = Buffer.concat([
+    Buffer.from('D0CF11E0A1B11AE1', 'hex'),
+    Buffer.alloc(600),
+  ]);
+  const docx = zip([['word/document.xml', '<w/>']]);
+  for (const body of [cfb, docx]) {
+    const result = await run(
+      { url: URL1 },
+      scriptedFetcher(() => new Response(body)),
+    );
+    assert.equal(result.error, 'unsupported_format');
+  }
+});
+
+test('a bomb deflates into file_too_large with the output near the cap', async () => {
+  // 40 MB of zeros as a deflate stream of about 40 KB, in a zip
+  const bomb = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', Buffer.alloc(200 * 1024 * 1024)],
+  ]);
+  const before = process.memoryUsage().rss;
+  const result = await read(bomb);
+  assert.equal(result.error, 'file_too_large');
+  assert.ok(process.memoryUsage().rss - before < 150 * 1024 * 1024);
+});
+
+test('a local header with another name than the directory is invalid_document', async () => {
+  const file = Buffer.from(pack([para('x')]));
+  const at = file.indexOf('Contents/header.xml');
+  file.write('Contents/headeX.xml', at); // the first occurrence is the local header
+  assert.equal((await read(file)).error, 'invalid_document');
+});
+
+const FIELD = `<hp:ctrl><hp:fieldBegin type="MEMO"><hp:subList>${para('memo text')}</hp:subList></hp:fieldBegin></hp:ctrl>`;
+test('spine: duplicates, Contents-relative hrefs and unnamed sections', async () => {
+  const hpf = (refs, items) =>
+    `<opf:package xmlns:opf="o"><opf:manifest>${items}</opf:manifest><opf:spine>${refs}</opf:spine></opf:package>`;
+  const parts = [0, 1, 2].map((n) => [
+    `Contents/section${n}.xml`,
+    sec(para(`s${n}`)),
+  ]);
+  const base = [['mimetype', 'application/hwp+zip', 'store']];
+  const items =
+    '<opf:item id="a" href="section2.xml"/><opf:item id="b" href="Contents/section1.xml"/>';
+  const file = zip([
+    ...base,
+    [
+      'Contents/content.hpf',
+      hpf(
+        '<opf:itemref idref="a"/><opf:itemref idref="b"/><opf:itemref idref="a"/><opf:itemref idref="zz"/>',
+        items,
+      ),
+    ],
+    ...parts,
+  ]);
+  const result = await read(file);
+  assert.equal(result.data.text, 's2\n\ns1\n\ns0');
+  assert.equal(result.data.sections, 3);
+});
+
+test('memos are skipped, other fields keep their text, form captions are read', async () => {
+  const out = await text(
+    `<hp:p><hp:run><hp:t>keep</hp:t>${FIELD}<hp:ctrl><hp:fieldBegin type="HYPERLINK"/></hp:ctrl><hp:t> link</hp:t><hp:btn caption="Press"/><hp:checkBtn caption="Tick"/></hp:run></hp:p>`,
   );
-  assert.deepEqual(result, {
-    status: 422,
-    error: 'unsupported_format',
-    providerAttempts: 1,
-  });
+  assert.equal(out, 'keep linkPressTick');
+});
+
+test('a section needs a sec root, and the manifest may not carry a DOCTYPE', async () => {
+  const wrong = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', '<html><hp:p/></html>'],
+  ]);
+  assert.equal((await read(wrong)).error, 'invalid_document');
+  const doctype = pack(
+    [para('x')],
+    [['META-INF/manifest.xml', '<!DOCTYPE m><m/>']],
+  );
+  assert.equal((await read(doctype)).error, 'invalid_document');
+});
+
+test('deletion spans runs and paragraphs and covers notes, tables and shapes', async () => {
+  const body =
+    `<hp:p><hp:run><hp:t>a</hp:t><hp:deleteBegin/><hp:t>gone1</hp:t></hp:run></hp:p>` +
+    `<hp:p><hp:run><hp:t>gone2</hp:t><hp:textart text="gone3"/><hp:compose composeText="gone4"/><hp:ctrl><hp:footNote><hp:subList>${para('gone5')}</hp:subList></hp:footNote></hp:ctrl></hp:run></hp:p>` +
+    table([cell(0, 0, para('gone6'))]) +
+    `<hp:p><hp:run><hp:deleteEnd/><hp:t>b</hp:t></hp:run></hp:p>`;
+  const result = await read(pack([body]));
+  assert.equal(result.data.text, 'a\n\nb');
+  assert.equal(result.data.truncated, false);
+  const open = await read(
+    pack([`<hp:p><hp:run><hp:deleteBegin/><hp:t>x</hp:t></hp:run></hp:p>`]),
+  );
+  assert.equal(open.data.truncated, true);
+});
+
+const inner = (xml) => xml.replace(/^<hp:p><hp:run>|<\/hp:run><\/hp:p>$/g, '');
+const shape = (inline, ...paras) =>
+  `<hp:rect><hp:drawText><hp:subList>${paras.map((x) => para(x)).join('')}</hp:subList></hp:drawText><hp:pos treatAsChar="${inline}"/></hp:rect>`;
+
+test('text around an inline table and shape text keep their places', async () => {
+  const one = inner(table([cell(0, 0, para('a')) + cell(0, 1, para('b'))]));
+  assert.equal(
+    await text(
+      `<hp:p><hp:run><hp:t>before</hp:t>${one}<hp:t>after</hp:t></hp:run></hp:p>`,
+    ),
+    'before\n\n| a | b |\n| --- | --- |\n\nafter',
+  );
+  const run = (...parts) =>
+    text(`<hp:p><hp:run>${parts.join('')}</hp:run></hp:p>`);
+  // in the line: treatAsChar, or a lone drop cap
+  assert.equal(
+    await run('<hp:t>x </hp:t>', shape(1, 'boxed'), '<hp:t> y</hp:t>'),
+    'x boxed y',
+  );
+  assert.equal(
+    await run(shape(0, '발'), '<hp:t>광다이오드</hp:t>'),
+    '발광다이오드',
+  );
+  // a floating box or several paragraphs is a block at its position
+  assert.equal(
+    await run('<hp:t>x</hp:t>', shape(0, 'floating'), '<hp:t>y</hp:t>'),
+    'x\n\nfloating\n\ny',
+  );
+  assert.equal(
+    await run('<hp:t>x</hp:t>', shape(1, 'one', 'two'), '<hp:t>y</hp:t>'),
+    'x\n\none\n\ntwo\n\ny',
+  );
+});
+
+test('a 650 x 200 table works, merged cells widen the grid, and cells are bounded as they are collected', async () => {
+  const rows = [];
+  for (let r = 0; r < 650; r++) {
+    let row = '';
+    for (let c = 0; c < 200; c++) row += cell(r, c, para(`${r}.${c}`));
+    rows.push(row);
+  }
+  const big = await read(pack([table(rows)]), { max_chars: 400000 });
+  assert.equal(big.data.truncated, true); // the text is long; no cell was dropped
+  assert.match(big.data.text, /^\| 0\.0 \| 0\.1 /);
+  // a cell reaching past the last address keeps its rows and columns
+  assert.equal(
+    await text(table([cell(0, 0, para('m'), [2, 2]), cell(2, 0, para('z'))])),
+    '| m |  |\n| --- | --- |\n|  |  |\n| z |  |',
+  );
+  // addresses past the limits are dropped, and that is reported
+  const far = await read(
+    pack([table([cell(0, 0, para('a')) + cell(0, 5000, para('b'))])]),
+  );
+  assert.equal(far.data.truncated, true);
 });
 
 test('a few MB of XML parses in linear time', async () => {

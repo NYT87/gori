@@ -9,6 +9,7 @@ export class DocError extends Error {
 
 export const MAX_UNPACKED = 32 * 1024 * 1024;
 const MAX_ENTRIES = 5000;
+const SLICE = 8192; // output of one slice is at most about 1000 times this
 
 // Returns { entries: Map(name -> entry), bytes }; throws DocError.
 export function openZip(bytes) {
@@ -46,7 +47,9 @@ export function openZip(bytes) {
     const next = nameEnd + u16(at + 30) + u16(at + 32);
     if (next > end) throw bad();
     if (flags & 0x41) throw new DocError('document_encrypted');
-    entries.set(names.decode(bytes.subarray(at + 46, nameEnd)), {
+    const name = names.decode(bytes.subarray(at + 46, nameEnd));
+    entries.set(name, {
+      name,
       method: u16(at + 10),
       size: u32(at + 20),
       offset: u32(at + 42),
@@ -64,36 +67,60 @@ export async function readEntry(zip, entry) {
   if (size === 0xffffffff) throw new DocError('unsupported_format');
   if (offset + 30 > bytes.length || view.getUint32(offset, true) !== 0x04034b50)
     throw new DocError('invalid_document');
-  const start =
-    offset +
-    30 +
-    view.getUint16(offset + 26, true) +
-    view.getUint16(offset + 28, true);
-  if (start + size > bytes.length) throw new DocError('invalid_document');
+  const nameLength = view.getUint16(offset + 26, true);
+  const start = offset + 30 + nameLength + view.getUint16(offset + 28, true);
+  // A local header that names another file than the directory does is a crafted archive.
+  if (
+    start + size > bytes.length ||
+    new TextDecoder().decode(
+      bytes.subarray(offset + 30, offset + 30 + nameLength),
+    ) !== entry.name
+  )
+    throw new DocError('invalid_document');
   const data = bytes.subarray(start, start + size);
   if (method === 0) {
     if (size > budget.left) throw new DocError('file_too_large');
     budget.left -= size;
     return data;
   }
+  // DecompressionStream buffers what it produces without backpressure (workerd), and a deflate stream can grow 1000-fold: feed
+  // it in small slices and stop at the first one that carries the total over the budget.
   const chunks = [];
   let length = 0;
-  const reader = new Blob([data])
-    .stream()
-    .pipeThrough(new DecompressionStream('deflate-raw'))
-    .getReader();
-  try {
+  let over = false;
+  const stream = new DecompressionStream('deflate-raw');
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+  const pump = (async () => {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) return;
       length += value.byteLength;
-      if (length > budget.left) throw new DocError('file_too_large');
+      if (length > budget.left) {
+        over = true;
+        return;
+      }
       chunks.push(value);
     }
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error instanceof DocError ? error : new DocError('invalid_document');
+  })();
+  pump.catch(() => {});
+  let failed = false;
+  try {
+    for (let at = 0; at < data.length && !over; at += SLICE) {
+      // the race: once the reader gives up, a write held back by backpressure would never settle
+      await Promise.race([writer.write(data.subarray(at, at + SLICE)), pump]);
+      // workerd hands the output over only after a macrotask: without this pause a bomb inflates in full before the first read
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    if (!over) await Promise.race([writer.close(), pump]);
+    await pump;
+  } catch {
+    failed = true;
   }
+  writer.abort().catch(() => {});
+  reader.cancel().catch(() => {});
+  if (over) throw new DocError('file_too_large');
+  if (failed) throw new DocError('invalid_document');
   budget.left -= length;
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }

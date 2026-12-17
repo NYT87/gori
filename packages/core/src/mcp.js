@@ -301,7 +301,7 @@ export function toolErrorText(
     case 'file_too_large':
       return `file_too_large: this file is over the size limit. Do not retry unchanged.`;
     case 'download_failed':
-      return `download_failed: ${tool.provider} could not fetch that url. Check that it is a public https link to the file.`;
+      return `download_failed: ${tool.provider} could not fetch that url, or it did not lead to the file (it may be a web page or a login page). Check that it is a public https link straight to the file.`;
     case 'connection_required':
       return connections?.length
         ? `connection_required: this workspace has several ${tool.provider} connections; pass "connection" with one of: ${connections.map((label) => JSON.stringify(label)).join(', ')}.`
