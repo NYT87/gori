@@ -163,6 +163,8 @@ const ORDER = [
   'invoiceNumber',
 ];
 const ITEM = [
+  'sellerProductId',
+  'productId',
   'vendorItemId',
   'vendorItemName',
   'shippingCount',
@@ -227,15 +229,11 @@ const shapeInquiry = (keys, source, answerKeys) => (entry) => {
 };
 // Coupang answers { code, message, data, nextToken? }, with data a list, or { content: [...], pagination } for inquiries.
 const rows = (body) => {
-  const data = body?.data;
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.content)) return data.content;
-  return isObject(data) && !('content' in data) ? [data] : null;
+  const found = Array.isArray(body?.data) ? body.data : body?.data?.content;
+  return Array.isArray(found) && found.every(isObject) ? found : null;
 };
 const paging = (body) => ({
-  ...(typeof body?.nextToken === 'string' && body.nextToken
-    ? { next_token: body.nextToken }
-    : {}),
+  ...(body?.nextToken ? { next_token: String(body.nextToken) } : {}),
   ...pick(body?.data?.pagination, [
     'currentPage',
     'totalPages',
@@ -266,7 +264,7 @@ const TOOLS = {
       `${ORDERS}/${vendor}/ordersheets/${encodeURIComponent(i.shipment_box_id)}`,
     query: () => [],
     shape: (body) => {
-      const found = rows(body);
+      const found = isObject(body?.data) ? [body.data] : rows(body);
       return found && { items: found.map(shapeOrder) };
     },
   },
@@ -362,7 +360,9 @@ export async function run(toolId, input, secrets, fetcher = fetch) {
   const { accessKey, secretKey, vendorId } = secrets ?? {};
   if (!accessKey || !secretKey || !vendorId)
     return fail(503, 'provider_not_configured', 0);
-  if (!VENDOR_ID.test(vendorId)) return fail(403, 'provider_key_invalid', 0);
+  // The access key is sent in a header, where fetch throws on a line break or a non-ASCII character.
+  if (!VENDOR_ID.test(vendorId) || !/^[\x21-\x7e]+$/.test(accessKey))
+    return fail(403, 'provider_key_invalid', 0);
   const tool = TOOLS[toolId];
   const path = tool.path(vendorId, input);
   // Built once: the same string is signed and sent.

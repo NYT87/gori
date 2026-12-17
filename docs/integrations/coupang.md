@@ -45,7 +45,7 @@ A key is valid for **180 days** from issue or reissue, then stops working. Wing 
 | `coupang.list_inquiries` | Product inquiries (상품 문의) in a window of at most 7 days (`start_date`, `end_date`), `answered_type` (`ALL`, `ANSWERED`, `NOANSWER`), `page_size` up to 50, `page_num`. |
 | `coupang.list_call_center_inquiries` | Coupang call center inquiries (고객센터 문의) in a window of at most 7 days, `partner_counseling_status` (`NONE`, the default, means all; `ANSWER`, `NO_ANSWER`, `TRANSFER`), `page_size` up to 30, `page_num`. |
 
-Dates are Korea time. Lists of orders and products answer `pagination.next_token` while there is a next page; pass it back as `next_token`. Inquiries page with `page_num`. Results are cut down to an allowlist: order ids, dates, status, shipping price, delivery company, invoice number and items (id, name, counts, prices, SKU code); product ids, name, status, brand, category and dates; inquiry ids, text, dates and answers. Money Coupang sends as `{ units, nanos }` is passed on unchanged.
+Dates are Korea time. Lists of orders and products answer `pagination.next_token` while there is a next page; pass it back as `next_token`. Inquiries page with `page_num`. Results are cut down to an allowlist: order ids, dates, status, shipping price, delivery company, invoice number and items (item and product ids, name, counts, prices, SKU code); product ids, name, status, brand, category and dates; inquiry ids, text, dates and answers. Money Coupang sends as `{ units, nanos }` is passed on unchanged.
 
 ## Personal data
 
@@ -60,7 +60,7 @@ Coupang limits calls per vendor ID across all its APIs, on the order of 5 calls 
 | Code | When |
 | --- | --- |
 | `provider_ip_blocked` (403) | The server's IP address is not registered in Wing (Coupang answers `403`). |
-| `provider_key_invalid` (403) | Coupang answered `401`: a wrong, expired or reissued key, a wrong server clock, or a key not yet active; or the saved vendor ID is malformed. |
+| `provider_key_invalid` (403) | Coupang answered `401`: a wrong, expired or reissued key, a wrong server clock, or a key not yet active; or the saved vendor ID or access key is malformed. |
 | `provider_rate_limited` (429) | Coupang's rate limit (`429`). |
 | `provider_unavailable` (502) | Network error or no answer within 15 seconds. |
 | `provider_error` (502) | Anything else, including an HTTP 200 whose body says `code: "ERROR"`. Coupang's message is never forwarded. |

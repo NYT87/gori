@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { checkIntegration, fakeFetch } from '@gorihq/integration-kit/test';
 import coupang from '../src/index.js';
+import { authorization } from '../src/api.js';
 
 const secrets = {
   accessKey: 'access-key-1',
@@ -46,6 +47,8 @@ const ORDER = {
   overseaShippingInfoDto: { personalCustomsClearanceCode: 'P123456789012' },
   orderItems: [
     {
+      sellerProductId: 1,
+      productId: 11,
       vendorItemId: 111,
       vendorItemName: '상품 A',
       shippingCount: 2,
@@ -112,8 +115,8 @@ test('the signature matches a vector computed with node:crypto, and the header i
   );
   // A fixed vector, so a change to the message layout cannot pass by mirroring itself.
   assert.equal(
-    createHmac('sha256', 'k').update('260105T153022ZGET/p/a=b').digest('hex'),
-    '6730b12e54a15146fc589e35a5e5cdb51f56fb16c09a028e001dea50886bb970',
+    await authorization('a', 'k', 'GET', '/p/', 'a=b'),
+    'CEA algorithm=HmacSHA256, access-key=a, signed-date=260105T153022Z, signature=6730b12e54a15146fc589e35a5e5cdb51f56fb16c09a028e001dea50886bb970',
   );
 });
 
@@ -146,6 +149,8 @@ test('list_orders: allowlisted output, no personal data, money kept as sent', as
     'items',
   ]);
   assert.deepEqual(item.items[0], {
+    sellerProductId: 1,
+    productId: 11,
     vendorItemId: 111,
     vendorItemName: '상품 A',
     shippingCount: 2,
@@ -156,6 +161,17 @@ test('list_orders: allowlisted output, no personal data, money kept as sent', as
   });
   assert.equal(result.data.pagination.next_token, 'abc123');
   noPii(result.data);
+});
+
+test('a numeric nextToken is returned as a string that parse accepts', async () => {
+  const result = await call(
+    'coupang.list_products',
+    {},
+    fakeFetch(() => ok([], { nextToken: 2 })),
+  );
+  const { next_token } = result.data.pagination;
+  assert.equal(next_token, '2');
+  assert.ok(tools['coupang.list_products'].parse({ next_token }));
 });
 
 test('get_order: path, array or object data, no personal data', async () => {
@@ -428,7 +444,7 @@ test('invalid input is refused by parse', () => {
   assert.equal(tools['coupang.get_order'].parse(null), null);
 });
 
-test('missing credentials and a malformed vendor ID make no request', async () => {
+test('missing credentials and a malformed vendor ID or access key make no request', async () => {
   const fetch = fakeFetch(() => ok([]));
   for (const missing of ['accessKey', 'secretKey', 'vendorId']) {
     const result = await call('coupang.list_products', {}, fetch, {
@@ -441,12 +457,18 @@ test('missing credentials and a malformed vendor ID make no request', async () =
       providerAttempts: 0,
     });
   }
-  const result = await call('coupang.list_products', {}, fetch, {
-    ...secrets,
-    vendorId: 'A1/../x',
-  });
-  assert.equal(result.error, 'provider_key_invalid');
-  assert.equal(result.providerAttempts, 0);
+  for (const bad of [
+    { vendorId: 'A1/../x' },
+    { accessKey: 'ak\n' },
+    { accessKey: '키' },
+  ]) {
+    const result = await call('coupang.list_products', {}, fetch, {
+      ...secrets,
+      ...bad,
+    });
+    assert.equal(result.error, 'provider_key_invalid');
+    assert.equal(result.providerAttempts, 0);
+  }
   assert.equal(fetch.calls.length, 0);
 });
 
@@ -465,6 +487,8 @@ test('provider failures map to stable codes without the provider message', async
     ],
     [new Response('<html>not json', { status: 200 }), 502, 'provider_error'],
     [json({ code: 200, data: 'nope' }), 502, 'provider_error'],
+    [json({ code: 200, data: { foo: 1 } }), 502, 'provider_error'],
+    [json({ code: 200, data: ['x', null] }), 502, 'provider_error'],
     [new Error('network down'), 502, 'provider_unavailable'],
     [
       new DOMException('timed out', 'TimeoutError'),
