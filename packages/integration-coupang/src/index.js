@@ -185,7 +185,8 @@ export default defineIntegration({
           type: 'string',
           enum: COUNSELING_STATUSES,
           default: 'NONE',
-          description: 'Only inquiries in this counseling status.',
+          description:
+            'Only inquiries in this counseling status. NONE, the default, means all of them.',
         },
         page_size: { type: 'integer', minimum: 1, maximum: 30, default: 30 },
         page_num: pageNum,

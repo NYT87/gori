@@ -43,7 +43,7 @@ A key is valid for **180 days** from issue or reissue, then stops working. Wing 
 | `coupang.get_order` | One order sheet by `shipment_box_id`. |
 | `coupang.list_products` | Seller products: optional `status`, `seller_product_name` (at most 20 characters), `max_per_page` up to 100, `next_token`. |
 | `coupang.list_inquiries` | Product inquiries (상품 문의) in a window of at most 7 days (`start_date`, `end_date`), `answered_type` (`ALL`, `ANSWERED`, `NOANSWER`), `page_size` up to 50, `page_num`. |
-| `coupang.list_call_center_inquiries` | Coupang call center inquiries (고객센터 문의) in a window of at most 7 days, `partner_counseling_status` (`NONE` by default, `ANSWER`, `NO_ANSWER`, `TRANSFER`), `page_size` up to 30, `page_num`. |
+| `coupang.list_call_center_inquiries` | Coupang call center inquiries (고객센터 문의) in a window of at most 7 days, `partner_counseling_status` (`NONE`, the default, means all; `ANSWER`, `NO_ANSWER`, `TRANSFER`), `page_size` up to 30, `page_num`. |
 
 Dates are Korea time. Lists of orders and products answer `pagination.next_token` while there is a next page; pass it back as `next_token`. Inquiries page with `page_num`. Results are cut down to an allowlist: order ids, dates, status, shipping price, delivery company, invoice number and items (id, name, counts, prices, SKU code); product ids, name, status, brand, category and dates; inquiry ids, text, dates and answers. Money Coupang sends as `{ units, nanos }` is passed on unchanged.
 
