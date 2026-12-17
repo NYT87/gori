@@ -178,6 +178,22 @@ test('cells over the table limits are reported as truncated', async () => {
   assert.equal(data.truncated, true);
 });
 
+test('caption numbers, a cell ending in a backslash, a switch fallback and a table declared 0 x 0', async () => {
+  const num = (type) =>
+    `<hp:ctrl><hp:autoNum num="3" numType="${type}"><hp:autoNumFormat/></hp:autoNum></hp:ctrl>`;
+  assert.equal(
+    await text(
+      `<hp:p><hp:run><hp:t>표 </hp:t>${num('TABLE')}<hp:t> 예산</hp:t>${num('PAGE')}</hp:run></hp:p>` +
+        table([cell(0, 0, para('C:\\')) + cell(0, 1, para('b'))]).replace(
+          '<hp:tbl',
+          '<hp:tbl rowCnt="0" colCnt="0"',
+        ) +
+        `<hp:p><hp:run><hp:switch><hp:case><hp:t>new</hp:t></hp:case><hp:default><hp:t>old</hp:t></hp:default></hp:switch></hp:run></hp:p>`,
+    ),
+    '표 3 예산\n\n| C:\\\\ | b |\n| --- | --- |\n\nnew',
+  );
+});
+
 test('sections follow numeric order and the spine', async () => {
   const parts = [];
   for (const n of [0, 1, 2, 9, 10])
@@ -315,7 +331,7 @@ test('a zip bomb is stopped at the cap', async () => {
   const result = await read(bomb);
   assert.deepEqual([result.status, result.error], [422, 'file_too_large']);
   // two parts that together pass the cap
-  const half = Buffer.from(`<hs:sec>${'a'.repeat(17 * 1024 * 1024)}</hs:sec>`);
+  const half = Buffer.from(`<hs:sec>${'a'.repeat(9 * 1024 * 1024)}</hs:sec>`);
   const two = zip([
     ['mimetype', 'application/hwp+zip', 'store'],
     ['Contents/section0.xml', half],
@@ -643,11 +659,11 @@ test('text around an inline table and shape text keep their places', async () =>
   );
 });
 
-test('a 650 x 200 table works, merged cells widen the grid, and cells are bounded as they are collected', async () => {
+test('a 650 x 100 table works, merged cells widen the grid, and cells are bounded as they are collected', async () => {
   const rows = [];
   for (let r = 0; r < 650; r++) {
     let row = '';
-    for (let c = 0; c < 200; c++) row += cell(r, c, para(`${r}.${c}`));
+    for (let c = 0; c < 100; c++) row += cell(r, c, para(`${r}.${c}`));
     rows.push(row);
   }
   const big = await read(pack([table(rows)]), { max_chars: 400000 });
@@ -795,7 +811,7 @@ test('only a full ZIP signature starts a download; DOCTYPE words in comments and
   );
 });
 
-test('a few MB of XML parses in linear time', async () => {
+test('a few MB of XML and a run of millions of characters are read', async () => {
   const body =
     para('lorem ipsum dolor &amp; sit amet ').repeat(60000) +
     table([cell(0, 0, para('c'))]).repeat(2000);
@@ -804,16 +820,10 @@ test('a few MB of XML parses in linear time', async () => {
     ['mimetype', 'application/hwp+zip', 'store'],
     ['Contents/section0.xml', xml],
   ]);
-  const started = performance.now();
   const result = await read(file, { max_chars: 400000 });
-  const ms = Math.round(performance.now() - started);
-  console.log(
-    `# parsed ${(xml.length / 1e6).toFixed(1)} MB of XML in ${ms} ms`,
-  );
   assert.equal(result.status, 200);
   assert.equal(result.data.truncated, true);
   assert.equal(result.data.paragraphs, 62000);
-  // a long run of one character must not be quadratic either
   const long = await text(para('x'.repeat(3000000) + ' '.repeat(1000000)), {
     max_chars: 400000,
   });

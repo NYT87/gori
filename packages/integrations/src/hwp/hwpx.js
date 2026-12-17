@@ -10,7 +10,9 @@ const MAX_DEPTH = 200;
 const MAX_ROWS = 5000;
 const MAX_COLS = 200;
 const MAX_CELLS = 200000; // collected cells, and separately grid positions, over the whole document
-const SKIP = new Set(['header', 'footer', 'hiddenComment']);
+// `default` is the fallback of an hp:switch, whose hp:case holds the same content.
+const SKIP = new Set(['header', 'footer', 'hiddenComment', 'default']);
+const NUMBERED = new Set(['TABLE', 'PICTURE', 'EQUATION']);
 const SHAPES = new Set([
   'rect',
   'ellipse',
@@ -163,7 +165,11 @@ const oneLine = (text) =>
     .join(' ')
     .trim();
 const cellText = (blocks) =>
-  blocks.join('<br>').replaceAll('\n', '<br>').replaceAll('|', '\\|');
+  blocks
+    .join('<br>')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('\n', '<br>')
+    .replaceAll('|', '\\|');
 
 // Cells are { row, col, blocks }, only those with content; `count` is every cell, `height` and `width` the extent they and their spans
 // reach. A 1x1 table is its content; a table inside a cell is flattened to plain lines, because the
@@ -276,8 +282,8 @@ function convert(xml, levels, out, stats) {
             width: 0,
             row: -1,
             col: 0,
-            rows: int(attrs.rowCnt),
-            cols: int(attrs.colCnt),
+            rows: int(attrs.rowCnt) || undefined,
+            cols: int(attrs.colCnt) || undefined,
           });
           break;
         case 'tr':
@@ -312,6 +318,9 @@ function convert(xml, levels, out, stats) {
           break;
         case 'compose':
           add(p, attrs.composeText ?? '');
+          break;
+        case 'autoNum': // the number in a caption: 표 3, 그림 1
+          if (NUMBERED.has(attrs.numType)) add(p, attrs.num ?? '');
           break;
         // Change tracking: text marked as deleted is not part of the document.
         case 'deleteBegin':

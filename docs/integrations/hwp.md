@@ -6,7 +6,7 @@ Nothing to set up: `hwp.to_text` needs no key or sign-in. Every workspace can us
 
 ## What it reads
 
-`hwp.to_text` reads the text of an **HWPX** document (`.hwpx`, the ZIP-and-XML format of Hancom Office 한글) and returns it as Markdown: headings (from the 개요 1 to 6 styles, also `Outline 1` to `6`), paragraphs, and tables as pipe tables, with images counted and not extracted. Footnotes and endnotes appear inline in brackets, text in drawing shapes is kept, equations give their script text, and table captions come before their table. Form button captions are kept; the text a field covers (a hyperlink, say) is kept. Page headers and footers, hidden comments, memos (comment bubbles on the text) and text marked as deleted by change tracking are left out. Shape text that sits in the line (one paragraph in a shape placed as a character, or a lone drop cap) stays in its line; other shape text is a block at its position.
+`hwp.to_text` reads the text of an **HWPX** document (`.hwpx`, the ZIP-and-XML format of Hancom Office 한글) and returns it as Markdown: headings (from the 개요 styles, also `Outline`; below level 6 all are level 6), paragraphs, and tables as pipe tables, with images counted and not extracted. Footnotes and endnotes appear inline in brackets, text in drawing shapes is kept, equations give their script text, and table captions, with their number, come before their table. Form button captions are kept; the text a field covers (a hyperlink, say) is kept. Page headers and footers, hidden comments, memos (comment bubbles on the text) and text marked as deleted by change tracking are left out. Shape text that sits in the line (one paragraph in a shape placed as a character, or a lone drop cap) stays in its line; other shape text is a block at its position.
 
 **Automatic numbers and bullets are not in the text.** 한글 stores the numbering of a paragraph (`1.`, `가.`, `제1조`) as formatting, not as text, so a number that 한글 generates is missing from the result. Numbers that were typed are kept. Check the original before quoting a clause by its number.
 
@@ -29,7 +29,7 @@ A table is a Markdown pipe table placed by cell address. A merged cell's text si
 
 ## Limits and errors
 
-The file is at most 10 MB, and the XML it unpacks to at most 32 MB (counted while unpacking, whatever the file declares). Archives with more than 5,000 entries, zip64 archives and documents with a `DOCTYPE` or entity declaration are refused.
+The file is at most 10 MB, and the XML it unpacks to at most 16 MB (counted while unpacking, whatever the file declares). Archives with more than 5,000 entries, zip64 archives and documents with a `DOCTYPE` or entity declaration are refused.
 
 | Status | `error`              | Meaning                                                                                              |
 | ------ | -------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ The file is at most 10 MB, and the XML it unpacks to at most 32 MB (counted whil
 | 422    | `unsupported_format` | Not an HWPX file: an HWP 5 file, a DOCX or other ZIP, or anything else.                              |
 | 422    | `document_encrypted` | A password-protected HWPX file. Gori never takes passwords.                                          |
 | 422    | `invalid_document`   | A broken or hostile file.                                                                            |
-| 422    | `file_too_large`     | The download is over 10 MB or the unpacked content over 32 MB.                                       |
+| 422    | `file_too_large`     | The download is over 10 MB or the unpacked content over 16 MB.                                       |
 | 502    | `download_failed`    | The `url` could not be fetched, or did not lead to the file (a web page or login page).                                                      |
 
 Errors never contain the URL or any text of the document.

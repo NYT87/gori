@@ -7,7 +7,8 @@ export class DocError extends Error {
   }
 }
 
-export const MAX_UNPACKED = 32 * 1024 * 1024;
+// Unpacked XML needs several times its size in memory while it is read, and a Worker has 128 MB.
+export const MAX_UNPACKED = 16 * 1024 * 1024;
 const MAX_ENTRIES = 5000;
 const SLICE = 8192; // output of one slice is at most about 1000 times this
 
@@ -132,7 +133,7 @@ function crc32(data) {
   return (crc ^ -1) >>> 0;
 }
 
-// The entry's bytes, checked against the CRC-32 in the directory: a payload that is corrupt, or that two entries share, is refused.
+// The entry's bytes, checked against the CRC-32 in the directory: a corrupt payload is refused.
 export async function readEntry(zip, entry) {
   const data = await unpack(zip, entry);
   if (crc32(data) !== entry.crc) throw new DocError('invalid_document');

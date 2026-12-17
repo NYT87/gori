@@ -293,7 +293,7 @@ export function toolErrorText(
     case 'provider_unavailable':
       return `provider_unavailable: ${tool.provider} did not respond in time. ${writes ? 'Check whether it took effect before trying again with a new idempotency_key.' : 'Retry once; if it fails again, try later.'}`;
     case 'unsupported_format':
-      return `unsupported_format: ${tool.provider} reads only .hwpx files; an .hwp file must be saved as HWPX first. Do not retry unchanged.`;
+      return `unsupported_format: ${tool.provider} does not read this kind of file; the tool description says which it reads. Do not retry unchanged.`;
     case 'document_encrypted':
       return `document_encrypted: this document is password-protected and cannot be read. Do not retry.`;
     case 'invalid_document':

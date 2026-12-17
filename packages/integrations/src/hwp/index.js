@@ -98,11 +98,8 @@ async function run({ input, fetch }) {
     // A web page, a login page or an empty reply is a failed download like any other, not a verdict on the file.
     if (!fileKind(bytes)) return refuse('download_failed', attempts);
   } else {
-    try {
-      bytes = Uint8Array.from(atob(input.base64), (c) => c.charCodeAt(0));
-    } catch {
-      return fail(400, 'invalid_input', 0);
-    }
+    // parse has checked the alphabet and the length
+    bytes = Uint8Array.from(atob(input.base64), (c) => c.charCodeAt(0));
   }
   try {
     const { text, dropped, ...counts } = await hwpxToMarkdown(bytes);
