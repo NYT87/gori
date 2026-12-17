@@ -4,12 +4,12 @@
 // hp:header, hp:footer, hp:equation > hp:script, hp:pic, and in header.xml hh:style id/name/engName; in content.hpf
 // opf:item id/href and opf:spine > opf:itemref idref.
 // 본 제품은 한글과컴퓨터의 글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
-import { DocError, openZip, readEntry } from './zip.js';
+import { DocError, fileKind, openZip, readEntry } from './zip.js';
 
 const MAX_DEPTH = 200;
 const MAX_ROWS = 5000;
 const MAX_COLS = 200;
-const MAX_CELLS = 1000000; // collected cells, and separately grid positions, over the whole document
+const MAX_CELLS = 200000; // collected cells, and separately grid positions, over the whole document
 const SKIP = new Set(['header', 'footer', 'hiddenComment']);
 const SHAPES = new Set([
   'rect',
@@ -25,7 +25,10 @@ const CAPTIONED = new Set(['btn', 'checkBtn', 'radioBtn']); // form controls: th
 // The elements whose character data is document text: a run's text, an equation, 덧말 (a word and its annotation) and a form field.
 const TEXT = new Set(['t', 'script', 'mainText', 'subText', 'text']);
 const bad = () => new DocError('invalid_document');
-const DTD = /<!(doctype|entity)/i;
+// push(...list) would overflow the stack on a document-sized list
+const append = (to, from) => {
+  for (const block of from) to.push(block);
+};
 
 const ENTITY = /&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g;
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -46,9 +49,9 @@ const decode = (text) =>
 const isSpace = (c) => c === ' ' || c === '\n' || c === '\t' || c === '\r';
 
 // A linear scanner: no regex on the markup, names compared by local name (prefixes differ between writers).
-// open(name, attrs, selfClosing), close(name), text(string); throws DocError on malformed markup.
+// open(name, attrs, selfClosing), close(name), text(string); throws DocError on malformed markup, which includes any DOCTYPE or
+// entity declaration (a `<!` that opens neither a comment nor CDATA).
 function scan(xml, { open, close, text }) {
-  if (DTD.test(xml)) throw bad();
   const stack = [];
   const n = xml.length;
   let i = 0;
@@ -162,33 +165,53 @@ const oneLine = (text) =>
 const cellText = (blocks) =>
   blocks.join('<br>').replaceAll('\n', '<br>').replaceAll('|', '\\|');
 
-// Cells are { row, col, rs, cs, blocks }. A 1x1 table is its content; a table inside a cell is flattened to plain lines, because the
-// outer cell escapes newlines and pipes. The grid also covers the rows and columns that only merged cells reach.
+// Cells are { row, col, blocks }, only those with content; `count` is every cell, `height` and `width` the extent they and their spans
+// reach. A 1x1 table is its content; a table inside a cell is flattened to plain lines, because the
+// outer cell escapes newlines and pipes. The grid also covers the rows and columns that only merged cells reach, but never more
+// than the table declares or the absolute limits; a cell outside it is dropped. Rows are built as they are written, and an empty
+// one is a repeated string, so a sparse table costs what its cells cost.
 function renderTable(
-  { cells, inCell: nested, rows: maxRows = MAX_ROWS, cols: maxCols = MAX_COLS },
+  {
+    cells,
+    count,
+    height,
+    width,
+    inCell: nested,
+    rows: maxRows = MAX_ROWS,
+    cols: maxCols = MAX_COLS,
+  },
   stats,
 ) {
-  if (cells.length === 1) return cells[0].blocks.join('\n\n');
-  let rows = 0;
-  let cols = 0;
-  for (const cell of cells) {
-    // a span reaches no further than the table's declared size
-    rows = Math.max(rows, cell.row + 1, Math.min(cell.row + cell.rs, maxRows));
-    cols = Math.max(cols, cell.col + 1, Math.min(cell.col + cell.cs, maxCols));
-  }
+  if (count === 1) return cells[0].blocks.join('\n\n');
+  const rows = Math.min(height, maxRows, MAX_ROWS);
+  const cols = Math.min(width, maxCols, MAX_COLS);
   if (stats.area + rows * cols > MAX_CELLS) {
     stats.dropped = true;
     return '';
   }
   stats.area += rows * cols;
-  const grid = Array.from({ length: rows }, () => Array(cols).fill([]));
-  for (const cell of cells) grid[cell.row][cell.col] = cell.blocks;
-  if (nested)
-    return grid
-      .map((row) => row.map((blocks) => oneLine(blocks.join(' '))).join(' / '))
-      .join('\n');
-  const lines = grid.map((row) => `| ${row.map(cellText).join(' | ')} |`);
-  lines.splice(1, 0, `| ${Array(cols).fill('---').join(' | ')} |`);
+  const byRow = new Map();
+  for (const cell of cells) {
+    if (cell.row >= rows || cell.col >= cols) stats.dropped = true;
+    else if (byRow.has(cell.row)) byRow.get(cell.row)[cell.col] = cell.blocks;
+    else
+      byRow.set(
+        cell.row,
+        Object.assign(Array(cols).fill([]), { [cell.col]: cell.blocks }),
+      );
+  }
+  const empty = nested
+    ? Array(cols).fill('').join(' / ')
+    : `|${'  |'.repeat(cols)}`;
+  const lines = [];
+  for (let row = 0; row < rows; row++) {
+    const found = byRow.get(row);
+    if (!found) lines.push(empty);
+    else if (nested)
+      lines.push(found.map((blocks) => oneLine(blocks.join(' '))).join(' / '));
+    else lines.push(`| ${found.map(cellText).join(' | ')} |`);
+  }
+  if (!nested) lines.splice(1, 0, `| ${Array(cols).fill('---').join(' | ')} |`);
   return lines.join('\n');
 }
 
@@ -198,8 +221,11 @@ function convert(xml, levels, out, stats) {
   const top = () => frames[frames.length - 1];
   let skip = 0;
   let inText = 0;
-  let deleted = false; // between deleteBegin and deleteEnd, which may lie in different runs and paragraphs
-  let root = false;
+  // Open deletions by id: a deletion runs from deleteBegin to the deleteEnd with its id, across runs and paragraphs, and an inner
+  // one ending does not end the outer one.
+  const deletions = new Set();
+  let depth = 0;
+  let roots = 0;
   const entry = (kind, extra) => {
     const parent = top();
     const frame = { kind, parent, blocks: [], ...extra };
@@ -209,7 +235,7 @@ function convert(xml, levels, out, stats) {
     return frame;
   };
   const add = (p, text) => {
-    if (p && !deleted) p.text += text;
+    if (p && !deletions.size) p.text += text;
   };
   // The text so far becomes a block, so what follows an inline table or shape stays after it.
   const flush = (p) => {
@@ -224,10 +250,7 @@ function convert(xml, levels, out, stats) {
   const marks = []; // per open element: the frame it made, or null
   scan(xml, {
     open(name, attrs) {
-      if (!root) {
-        root = true;
-        if (name !== 'sec') throw bad();
-      }
+      if (!depth++ && (roots++ || name !== 'sec')) throw bad(); // exactly one root, `sec`
       // Memos (comments on the text) are not the document; the scanner closes a self-closing tag too, so every open is paired.
       if (
         skip ||
@@ -248,6 +271,9 @@ function convert(xml, levels, out, stats) {
           if (top()?.kind === 'p') flush(top());
           made = entry('tbl', {
             cells: [],
+            count: 0,
+            height: 0,
+            width: 0,
             row: -1,
             col: 0,
             rows: int(attrs.rowCnt),
@@ -289,10 +315,10 @@ function convert(xml, levels, out, stats) {
           break;
         // Change tracking: text marked as deleted is not part of the document.
         case 'deleteBegin':
-          deleted = true;
+          deletions.add(attrs.TcId ?? attrs.Id);
           break;
         case 'deleteEnd':
-          deleted = false;
+          deletions.delete(attrs.TcId ?? attrs.Id);
           break;
         case 'pic':
           stats.images++;
@@ -305,7 +331,8 @@ function convert(xml, levels, out, stats) {
             add(p, name === 'tab' ? '\t' : name === 'lineBreak' ? '\n' : ' ');
           break;
       }
-      if (SHAPES.has(name)) made = entry('shape');
+      if (SHAPES.has(name) || name === 'pic')
+        made = entry('shape', { pic: name === 'pic' });
       if (CAPTIONED.has(name)) add(p, attrs.caption ?? '');
       if (TEXT.has(name)) {
         inText++;
@@ -317,6 +344,7 @@ function convert(xml, levels, out, stats) {
       if (!skip && inText) add(top()?.p, value);
     },
     close(name) {
+      depth--;
       if (skip) {
         skip--;
         return;
@@ -332,48 +360,49 @@ function convert(xml, levels, out, stats) {
       switch (made.kind) {
         case 'p':
           flush(made);
-          parent.blocks.push(...made.blocks);
+          append(parent.blocks, made.blocks);
           break;
         case 'tc': {
           const table = made.parent;
           if (table.row < 0) table.row = 0;
           const [row = table.row, col = table.col] = made.at ?? [];
           table.col += made.cs;
-          if (row < MAX_ROWS && col < MAX_COLS && stats.cells < MAX_CELLS) {
-            stats.cells++;
-            table.cells.push({
-              row,
-              col,
-              rs: made.rs,
-              cs: made.cs,
-              blocks: made.blocks,
-            });
-          } else stats.dropped = true;
+          table.count++;
+          table.height = Math.max(table.height, row + made.rs);
+          table.width = Math.max(table.width, col + made.cs);
+          if (made.blocks.length) {
+            if (row < MAX_ROWS && col < MAX_COLS && stats.cells < MAX_CELLS) {
+              stats.cells++;
+              table.cells.push({ row, col, blocks: made.blocks });
+            } else stats.dropped = true;
+          }
           break;
         }
         case 'tbl':
-          parent.blocks.push(...made.blocks); // the caption
-          if (made.cells.some((cell) => cell.blocks.length)) {
+          append(parent.blocks, made.blocks); // the caption
+          if (made.cells.length) {
             const rendered = renderTable(made, stats);
             if (rendered) parent.blocks.push(rendered);
           }
           break;
         case 'box':
-          parent.blocks.push(...made.blocks);
+          append(parent.blocks, made.blocks);
           break;
         // A shape's text: one paragraph in a shape that sits in the line (or is a lone drop-cap) stays in the line, else a block here.
         case 'shape': {
+          if (!made.blocks.length) break; // an empty shape does not split its paragraph
           const lone =
             made.blocks.length === 1 && !made.blocks[0].includes('\n');
           if (
             parent.kind === 'p' &&
             lone &&
+            !made.pic &&
             (made.inline || made.blocks[0].length === 1)
           )
             add(parent, made.blocks[0]);
           else {
             if (parent.kind === 'p') flush(parent);
-            parent.blocks.push(...made.blocks);
+            append(parent.blocks, made.blocks);
           }
           break;
         }
@@ -385,17 +414,15 @@ function convert(xml, levels, out, stats) {
       }
     },
   });
-  if (deleted) stats.dropped = true;
+  if (roots !== 1) throw bad();
+  if (deletions.size) stats.dropped = true;
 }
 
 const numeric = (name) => Number(/(\d+)\.xml$/i.exec(name)[1]);
 
 // Returns { text (whole, uncut), dropped (table cells over the limits), sections, paragraphs, tables, images }; throws DocError.
 export async function hwpxToMarkdown(bytes) {
-  if (bytes.length >= 8 && bytes[0] === 0xd0 && bytes[1] === 0xcf)
-    throw new DocError('unsupported_format'); // HWP 5 compound file
-  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b)
-    throw new DocError('unsupported_format');
+  if (fileKind(bytes) !== 'zip') throw new DocError('unsupported_format'); // HWP 5 is a compound file
   const zip = openZip(bytes);
   const { entries } = zip;
   const read = async (name) => {
@@ -403,9 +430,15 @@ export async function hwpxToMarkdown(bytes) {
     return found ? new TextDecoder().decode(await readEntry(zip, found)) : null;
   };
   const manifest = await read('META-INF/manifest.xml');
-  if (manifest && DTD.test(manifest)) throw bad();
-  if (manifest?.includes('encryption-data'))
-    throw new DocError('document_encrypted');
+  if (manifest !== null) {
+    let encrypted = false;
+    scan(manifest, {
+      open: (name) => (encrypted ||= name === 'encryption-data'),
+      close() {},
+      text() {},
+    });
+    if (encrypted) throw new DocError('document_encrypted');
+  }
   const mime = (await read('mimetype'))?.trim();
   let sections = [...entries.keys()]
     .filter((name) => /^Contents\/section\d+\.xml$/i.test(name))
@@ -415,25 +448,27 @@ export async function hwpxToMarkdown(bytes) {
     throw new DocError('unsupported_format');
   if (hpf !== null) {
     const hrefs = new Map();
-    const spine = [];
+    const spine = new Set(); // an id named twice counts once
     scan(hpf, {
       open(name, attrs) {
         if (name === 'item') hrefs.set(attrs.id, attrs.href);
-        else if (name === 'itemref') spine.push(attrs.idref);
+        else if (name === 'itemref') spine.add(attrs.idref);
       },
       close() {},
       text() {},
     });
-    // An href is from the archive root or, as writers differ, relative to Contents/; a section named twice is read once, and one the
-    // spine does not name still follows, in numeric order.
+    // An href is from the archive root (a leading ./ is the same) or, as writers differ, relative to Contents/; one the spine does
+    // not name still follows, in numeric order.
     const known = new Set(sections);
     const named = new Set();
-    for (const id of spine)
-      for (const href of [hrefs.get(id), `Contents/${hrefs.get(id)}`])
-        if (known.has(href)) {
-          named.add(href);
+    for (const id of spine) {
+      const href = String(hrefs.get(id)).replace(/^(\.\/)+/, '');
+      for (const path of [href, `Contents/${href}`])
+        if (known.has(path)) {
+          named.add(path);
           break;
         }
+    }
     sections = [...named, ...sections.filter((name) => !named.has(name))];
   }
   if (!sections.length) throw bad();

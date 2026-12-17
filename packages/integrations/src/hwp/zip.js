@@ -49,7 +49,7 @@ export function openZip(bytes) {
     if (flags & 0x41) throw new DocError('document_encrypted');
     const name = names.decode(bytes.subarray(at + 46, nameEnd));
     entries.set(name, {
-      name,
+      crc: u32(at + 16),
       method: u16(at + 10),
       size: u32(at + 20),
       offset: u32(at + 42),
@@ -60,23 +60,19 @@ export function openZip(bytes) {
 }
 
 // Unpacks one entry, charging its output to the shared budget; throws DocError.
-export async function readEntry(zip, entry) {
+async function unpack(zip, entry) {
   const { bytes, view, budget } = zip;
   const { method, size, offset } = entry;
   if (method !== 0 && method !== 8) throw new DocError('unsupported_format');
   if (size === 0xffffffff) throw new DocError('unsupported_format');
   if (offset + 30 > bytes.length || view.getUint32(offset, true) !== 0x04034b50)
     throw new DocError('invalid_document');
-  const nameLength = view.getUint16(offset + 26, true);
-  const start = offset + 30 + nameLength + view.getUint16(offset + 28, true);
-  // A local header that names another file than the directory does is a crafted archive.
-  if (
-    start + size > bytes.length ||
-    new TextDecoder().decode(
-      bytes.subarray(offset + 30, offset + 30 + nameLength),
-    ) !== entry.name
-  )
-    throw new DocError('invalid_document');
+  const start =
+    offset +
+    30 +
+    view.getUint16(offset + 26, true) +
+    view.getUint16(offset + 28, true);
+  if (start + size > bytes.length) throw new DocError('invalid_document');
   const data = bytes.subarray(start, start + size);
   if (method === 0) {
     if (size > budget.left) throw new DocError('file_too_large');
@@ -123,4 +119,33 @@ export async function readEntry(zip, entry) {
   if (failed) throw new DocError('invalid_document');
   budget.left -= length;
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+function crc32(data) {
+  let crc = -1;
+  for (let i = 0; i < data.length; i++)
+    crc = CRC[(crc ^ data[i]) & 255] ^ (crc >>> 8);
+  return (crc ^ -1) >>> 0;
+}
+
+// The entry's bytes, checked against the CRC-32 in the directory: a payload that is corrupt, or that two entries share, is refused.
+export async function readEntry(zip, entry) {
+  const data = await unpack(zip, entry);
+  if (crc32(data) !== entry.crc) throw new DocError('invalid_document');
+  return data;
+}
+
+// 'zip' (a full local-header or empty-archive signature), 'cfb' (an HWP 5 compound file) or null.
+export function fileKind(bytes) {
+  const head = Array.from(bytes.subarray(0, 8), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  if (head === 'd0cf11e0a1b11ae1') return 'cfb';
+  return head.startsWith('504b0304') || head.startsWith('504b0506')
+    ? 'zip'
+    : null;
 }

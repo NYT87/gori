@@ -7,7 +7,7 @@ import { parseMcpUrl } from '@gorihq/core/mcp-client';
 import { int, isObject, object, output, str } from '../schema.js';
 import { readCapped } from '../read.js';
 import { hwpxToMarkdown } from './hwpx.js';
-import { DocError } from './zip.js';
+import { DocError, fileKind } from './zip.js';
 
 const MAX_DOWNLOAD = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -96,13 +96,7 @@ async function run({ input, fetch }) {
     if (got.error) return refuse(got.error, attempts);
     bytes = got.bytes;
     // A web page, a login page or an empty reply is a failed download like any other, not a verdict on the file.
-    const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-    const cfb =
-      bytes[0] === 0xd0 &&
-      bytes[1] === 0xcf &&
-      bytes[2] === 0x11 &&
-      bytes[3] === 0xe0;
-    if (!zip && !cfb) return refuse('download_failed', attempts);
+    if (!fileKind(bytes)) return refuse('download_failed', attempts);
   } else {
     try {
       bytes = Uint8Array.from(atob(input.base64), (c) => c.charCodeAt(0));

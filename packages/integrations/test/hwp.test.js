@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { executeTool, tools } from '@gorihq/core/tools';
 import { scriptedFetcher, assertMatchesSchema } from './helpers.js';
 
@@ -21,6 +21,7 @@ function zip(parts, { flags = 0 } = {}) {
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(flags, 6);
     local.writeUInt16LE(mode === 'store' ? 0 : 8, 8);
+    local.writeUInt32LE(crc32(raw), 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(raw.length, 22);
     local.writeUInt16LE(nameBytes.length, 26);
@@ -29,6 +30,7 @@ function zip(parts, { flags = 0 } = {}) {
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt16LE(flags, 8);
     entry.writeUInt16LE(mode === 'store' ? 0 : 8, 10);
+    entry.writeUInt32LE(crc32(raw), 16);
     entry.writeUInt32LE(data.length, 20);
     entry.writeUInt32LE(raw.length, 24);
     entry.writeUInt16LE(nameBytes.length, 28);
@@ -172,7 +174,7 @@ test('cells over the table limits are reported as truncated', async () => {
   const { data } = await read(
     pack([table([cell(0, 0, para('a')) + cell(0, 200, para('far'))])]),
   );
-  assert.equal(data.text, 'a');
+  assert.match(data.text, /^\| a \|/);
   assert.equal(data.truncated, true);
 });
 
@@ -313,7 +315,7 @@ test('a zip bomb is stopped at the cap', async () => {
   const result = await read(bomb);
   assert.deepEqual([result.status, result.error], [422, 'file_too_large']);
   // two parts that together pass the cap
-  const half = Buffer.alloc(17 * 1024 * 1024, 'a');
+  const half = Buffer.from(`<hs:sec>${'a'.repeat(17 * 1024 * 1024)}</hs:sec>`);
   const two = zip([
     ['mimetype', 'application/hwp+zip', 'store'],
     ['Contents/section0.xml', half],
@@ -520,11 +522,29 @@ test('a bomb deflates into file_too_large with the output near the cap', async (
   assert.ok(process.memoryUsage().rss - before < 150 * 1024 * 1024);
 });
 
-test('a local header with another name than the directory is invalid_document', async () => {
-  const file = Buffer.from(pack([para('x')]));
-  const at = file.indexOf('Contents/header.xml');
-  file.write('Contents/headeX.xml', at); // the first occurrence is the local header
-  assert.equal((await read(file)).error, 'invalid_document');
+test('a payload that does not match its CRC-32 is invalid_document', async () => {
+  const stored = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', sec(para('hello')), 'store'],
+  ]);
+  assert.equal((await read(stored)).status, 200);
+  stored[stored.indexOf('hello')] ^= 1;
+  assert.equal((await read(stored)).error, 'invalid_document');
+  // the second section's directory record pointing at the first section's data
+  const alias = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', sec(para('aaaa')), 'store'],
+    ['Contents/section1.xml', sec(para('bbbb')), 'store'],
+  ]);
+  const records = [];
+  for (
+    let at = alias.indexOf('PK\x01\x02');
+    at >= 0;
+    at = alias.indexOf('PK\x01\x02', at + 1)
+  )
+    records.push(at);
+  alias.writeUInt32LE(alias.readUInt32LE(records[1] + 42), records[2] + 42);
+  assert.equal((await read(alias)).error, 'invalid_document');
 });
 
 const FIELD = `<hp:ctrl><hp:fieldBegin type="MEMO"><hp:subList>${para('memo text')}</hp:subList></hp:fieldBegin></hp:ctrl>`;
@@ -643,6 +663,136 @@ test('a 650 x 200 table works, merged cells widen the grid, and cells are bounde
     pack([table([cell(0, 0, para('a')) + cell(0, 5000, para('b'))])]),
   );
   assert.equal(far.data.truncated, true);
+});
+
+const emptyCells = (rows, cols) =>
+  table(
+    Array.from({ length: rows }, (_, r) =>
+      Array.from({ length: cols }, (_, c) =>
+        r || c
+          ? `<hp:tc><hp:cellAddr colAddr="${c}" rowAddr="${r}"/></hp:tc>`
+          : cell(0, 0, para('a')),
+      ).join(''),
+    ),
+  );
+
+test('a table of empty cells costs little, and one over the limit is dropped', async () => {
+  const fits = await read(pack([emptyCells(600, 190)]), {
+    max_chars: 400000,
+  });
+  assert.equal(fits.status, 200);
+  assert.equal(fits.data.truncated, false);
+  const over = await read(pack([emptyCells(1100, 200)]));
+  assert.equal(over.data.truncated, true);
+});
+
+test('a deletion ends at its own id, not at an inner one', async () => {
+  const note = (inner) =>
+    `<hp:ctrl><hp:footNote><hp:subList><hp:p><hp:run><hp:t>n</hp:t><hp:deleteBegin Id="2" TcId="2"/><hp:t>m</hp:t><hp:deleteEnd Id="2" TcId="2"/><hp:t>o</hp:t></hp:run></hp:p></hp:subList></hp:footNote></hp:ctrl>${inner}`;
+  const body = `<hp:p><hp:run><hp:t>a</hp:t><hp:deleteBegin Id="1" TcId="1"/>${note('<hp:t>gone</hp:t>')}<hp:deleteEnd Id="1" TcId="1"/><hp:t>b</hp:t></hp:run></hp:p>`;
+  const result = await read(pack([body]));
+  assert.equal(result.data.text, 'ab');
+  assert.equal(result.data.truncated, false);
+});
+
+test('a section has exactly one root, sec', async () => {
+  const part = (xml) =>
+    zip([
+      ['mimetype', 'application/hwp+zip', 'store'],
+      ['Contents/section0.xml', xml],
+    ]);
+  for (const xml of [
+    '',
+    'plain text',
+    '<?xml version="1.0"?>',
+    `<hs:sec ${NS}/><hs:sec ${NS}/>`,
+    `<hs:sec ${NS}/><hs:other/>`,
+    '<other/>',
+  ])
+    assert.equal((await read(part(xml))).error, 'invalid_document', xml);
+  assert.equal((await read(part(`<hs:sec ${NS}/>`))).status, 200);
+});
+
+test('the grid is clamped to what the table declares and to the limits', async () => {
+  const declared = await read(
+    pack([
+      table(
+        [
+          cell(0, 0, para('a'), [9, 9]) + cell(0, 3, para('out')),
+          cell(1, 0, para('b')),
+        ],
+        'rowCnt="2" colCnt="2"',
+      ),
+    ]),
+  );
+  assert.equal(declared.data.text, '| a |  |\n| --- | --- |\n| b |  |');
+  assert.equal(declared.data.truncated, true); // the cell at column 3 was dropped
+  const absolute = await read(
+    pack([
+      table([
+        cell(0, 0, para('a'), [4000000000, 4000000000]) + cell(1, 1, para('b')),
+      ]),
+    ]),
+  );
+  assert.equal(absolute.data.truncated, true); // 5,000 x 200 is over the document's limit
+});
+
+test('an empty shape keeps its paragraph whole, a picture caption keeps its place', async () => {
+  const run = (...parts) =>
+    text(`<hp:p><hp:run>${parts.join('')}</hp:run></hp:p>`);
+  assert.equal(
+    await run(
+      '<hp:t>a</hp:t><hp:rect><hp:pos treatAsChar="0"/></hp:rect><hp:t>b</hp:t>',
+    ),
+    'ab',
+  );
+  assert.equal(
+    await run(
+      '<hp:t>before</hp:t><hp:pic><hp:caption><hp:subList>' +
+        para('Figure 1') +
+        '</hp:subList></hp:caption></hp:pic><hp:t>after</hp:t>',
+    ),
+    'before\n\nFigure 1\n\nafter',
+  );
+});
+
+test('a drawing box with 130,000 paragraphs does not overflow the stack', async () => {
+  const inside = `<hp:drawText><hp:subList>${para('x').repeat(130000)}</hp:subList></hp:drawText>`;
+  const body = `<hp:p><hp:run><hp:rect>${inside}</hp:rect></hp:run></hp:p>`;
+  const result = await read(pack([body]), { max_chars: 400000 });
+  assert.equal(result.status, 200);
+  assert.equal(result.data.paragraphs, 130000);
+});
+
+test('the spine resolves ./ and counts a repeated idref once', async () => {
+  const hpf =
+    '<opf:package xmlns:opf="o"><opf:manifest><opf:item id="a" href="./Contents/section1.xml"/></opf:manifest><opf:spine><opf:itemref idref="a"/><opf:itemref idref="a"/></opf:spine></opf:package>';
+  const file = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/content.hpf', hpf],
+    ['Contents/section0.xml', sec(para('s0'))],
+    ['Contents/section1.xml', sec(para('s1'))],
+  ]);
+  assert.equal((await read(file)).data.text, 's1\n\ns0');
+});
+
+test('only a full ZIP signature starts a download; DOCTYPE words in comments and CDATA are text', async () => {
+  const result = await run(
+    { url: URL1 },
+    scriptedFetcher(() => new Response('PKI sign-in required')),
+  );
+  assert.equal(result.error, 'download_failed');
+  const quiet = await text(
+    `<!-- <!DOCTYPE x> <!ENTITY y "z"> --><hp:p><hp:run><hp:t><![CDATA[<!DOCTYPE x>]]></hp:t></hp:run></hp:p>`,
+  );
+  assert.equal(quiet, '<!DOCTYPE x>');
+  const manifest =
+    '<!-- encryption-data --><m><x><![CDATA[encryption-data]]></x></m>';
+  assert.equal(
+    (await read(pack([para('x')], [['META-INF/manifest.xml', manifest]])))
+      .status,
+    200,
+  );
 });
 
 test('a few MB of XML parses in linear time', async () => {
