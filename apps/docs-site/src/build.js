@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import builtIn from '@gorihq/integrations';
+import coupang from '@gorihq/integration-coupang';
 import naverCommerce from '@gorihq/integration-naver-commerce';
 import {
   PUBLIC_DOCS,
@@ -21,6 +22,7 @@ import {
 const integrations = [
   ...builtIn,
   { ...naverCommerce, note: 'Separate package, Node only' },
+  { ...coupang, note: 'Separate package, Node only' },
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

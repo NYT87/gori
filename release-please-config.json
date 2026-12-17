@@ -27,6 +27,9 @@
     "packages/integration-naver-commerce": {
       "component": "integration-naver-commerce"
     },
+    "packages/integration-coupang": {
+      "component": "integration-coupang"
+    },
     "packages/chat-notify": {
       "component": "chat-notify"
     },
