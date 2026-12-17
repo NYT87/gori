@@ -122,7 +122,7 @@ integration, use the [starter template repository](https://github.com/NYT87/gori
 
 ## An integration for Node only
 
-An integration that needs a fixed outbound IP address, or a dependency that does not run on a Worker, belongs in its own package that only Node operators list. [`@gorihq/integration-naver-commerce`](integrations/naver_commerce.md) is one: it depends on `bcryptjs` and Naver accepts calls only from registered IPv4 addresses. When the provider refuses the server's address, answer `403 provider_ip_blocked`.
+An integration that needs a fixed outbound IP address, or a dependency that does not run on a Worker, belongs in its own package that only Node operators list. [`@gorihq/integration-naver-commerce`](integrations/naver_commerce.md) is one: it depends on `bcryptjs` and Naver accepts calls only from registered IPv4 addresses. [`@gorihq/integration-coupang`](integrations/coupang.md) is another: Coupang accepts calls only from the IP addresses the seller registers in Wing. When the provider refuses the server's address, answer `403 provider_ip_blocked`.
 
 ## Listing it
 

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { build } from '../src/build.js';
 import { mergeCommunity } from '../src/refresh-community.js';
 import integrations from '@gorihq/integrations';
+import coupang from '@gorihq/integration-coupang';
 import naverCommerce from '@gorihq/integration-naver-commerce';
 import {
   CLOUD_URL,
@@ -243,10 +244,10 @@ test('integrationsPage: filters start hidden, cards visible, empty message is li
   assert.doesNotMatch(body, /<article class="integration[^>]*hidden/);
 });
 
-// The built-ins plus the Naver Commerce package, which the site lists with a "separate package" badge.
-const listed = [...integrations, naverCommerce];
+// The built-ins plus the Naver Commerce and Coupang packages, which the site lists with a "separate package" badge.
+const listed = [...integrations, naverCommerce, coupang];
 
-test('build: the integrations page lists every built-in integration and Naver Commerce', async (t) => {
+test('build: the integrations page lists every built-in integration, Naver Commerce and Coupang', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'gori-docs-'));
   t.after(() => rm(out, { recursive: true, force: true }));
   await build(out);
