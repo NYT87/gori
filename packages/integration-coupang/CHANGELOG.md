@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1](https://github.com/NYT87/gori/compare/integration-coupang-v0.2.0...integration-coupang-v0.2.1) (2026-12-17)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @gorihq/integration-kit bumped from ^1.1.0 to ^1.1.1
+  * devDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+  * peerDependencies
+    * @gorihq/core bumped from ^2.2.0 to ^2.3.0
+
 ## [0.2.0](https://github.com/NYT87/gori/compare/integration-coupang-v0.1.0...integration-coupang-v0.2.0) (2026-12-17)
 
 

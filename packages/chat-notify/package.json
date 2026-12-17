@@ -1,6 +1,6 @@
 {
   "name": "@gorihq/chat-notify",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A Gori plugin that posts to Slack, Discord or Telegram when a write waits for a member's approval.",
   "keywords": [
     "gori",
@@ -36,11 +36,11 @@
     "check": "node --check src/index.js && node --check src/apps.js && node --check src/store.js && node --check src/routes.js"
   },
   "peerDependencies": {
-    "@gorihq/core": "^2.2.0"
+    "@gorihq/core": "^2.3.0"
   },
   "devDependencies": {
-    "@gorihq/core": "^2.2.0",
-    "@gorihq/integrations": "^1.4.0",
+    "@gorihq/core": "^2.3.0",
+    "@gorihq/integrations": "^1.5.0",
     "@gorihq/storage": "^2.1.0"
   },
   "publishConfig": {
