@@ -20,6 +20,7 @@ import cafe24 from './cafe24/index.js';
 import solapi from './solapi/index.js';
 import popbill from './popbill/index.js';
 import deliveryTracker from './delivery_tracker/index.js';
+import hwp from './hwp/index.js';
 
 const all = [
   kakaoSearch,
@@ -42,6 +43,7 @@ const all = [
   solapi,
   popbill,
   deliveryTracker,
+  hwp,
 ];
 // Core's BUILT_IN mark (catalog.js): lets these declare internal features such as triggers.
 for (const integration of all) integration[Symbol.for('gori.built_in')] = true;
@@ -67,5 +69,6 @@ export {
   solapi,
   popbill,
   deliveryTracker,
+  hwp,
 };
 export default all;

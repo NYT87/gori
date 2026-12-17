@@ -1,0 +1,516 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deflateRawSync } from 'node:zlib';
+import { executeTool, tools } from '@gorihq/core/tools';
+import { scriptedFetcher, assertMatchesSchema } from './helpers.js';
+
+const noKeys = { get: async () => assert.fail('no key is read'), missing: {} };
+const run = (input, fetcher = scriptedFetcher(() => assert.fail('no fetch'))) =>
+  executeTool('hwp.to_text', input, noKeys, fetcher);
+
+// A small ZIP writer: parts is [name, string | Buffer, 'deflate' | 'store'].
+function zip(parts, { flags = 0 } = {}) {
+  const locals = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, content, mode = 'deflate'] of parts) {
+    const raw = Buffer.from(content);
+    const data = mode === 'store' ? raw : deflateRawSync(raw);
+    const nameBytes = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(mode === 'store' ? 0 : 8, 8);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    locals.push(local, nameBytes, data);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(flags, 8);
+    entry.writeUInt16LE(mode === 'store' ? 0 : 8, 10);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(raw.length, 24);
+    entry.writeUInt16LE(nameBytes.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    central.push(entry, nameBytes);
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(parts.length, 8);
+  end.writeUInt16LE(parts.length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, dir, end]);
+}
+
+const NS =
+  'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section"';
+const sec = (body) => `<?xml version="1.0"?><hs:sec ${NS}>${body}</hs:sec>`;
+const para = (text, style = '0') =>
+  `<hp:p styleIDRef="${style}"><hp:run><hp:t>${text}</hp:t></hp:run></hp:p>`;
+const cell = (row, col, inner, span = [1, 1]) =>
+  `<hp:tc><hp:subList>${inner}</hp:subList><hp:cellAddr colAddr="${col}" rowAddr="${row}"/><hp:cellSpan colSpan="${span[0]}" rowSpan="${span[1]}"/></hp:tc>`;
+const table = (rows) =>
+  `<hp:p><hp:run><hp:tbl>${rows.map((r) => `<hp:tr>${r}</hp:tr>`).join('')}</hp:tbl></hp:run></hp:p>`;
+const HEADER = `<?xml version="1.0"?><hh:head xmlns:hh="x"><hh:styles><hh:style id="1" name="개요 1" engName="Outline 1"/><hh:style id="2" name="x" engName="Outline 2"/><hh:style id="9" name="개요 9" engName="Outline 9"/></hh:styles></hh:head>`;
+const pack = (sections, extra = []) =>
+  zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/header.xml', HEADER],
+    ...sections.map((body, i) => [`Contents/section${i}.xml`, sec(body)]),
+    ...extra,
+  ]);
+const read = async (file, input = {}) =>
+  run({ base64: file.toString('base64'), ...input });
+const text = async (body, input) => (await read(pack([body]), input)).data.text;
+
+test('the catalog has the keyless read tool', () => {
+  const tool = tools.find((entry) => entry.id === 'hwp.to_text');
+  assert.equal(tool.access, 'read');
+  assert.equal(tool.connection, undefined);
+  assert.match(tool.summary, /\.hwpx only/);
+});
+
+test('headings, paragraphs and counts', async () => {
+  const result = await read(
+    pack([
+      para('Title', '1') +
+        para('Body') +
+        para('Deep', '9') +
+        para('  ') +
+        '<hp:p><hp:run><hp:pic/><hp:pic/></hp:run></hp:p>',
+    ]),
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, {
+    format: 'hwpx',
+    text: '# Title\n\nBody\n\n###### Deep',
+    truncated: false,
+    sections: 1,
+    paragraphs: 3,
+    tables: 0,
+    images: 2,
+  });
+  assert.equal(result.providerAttempts, 0);
+  const tool = tools.find((entry) => entry.id === 'hwp.to_text');
+  assertMatchesSchema(tool.outputSchema, result.data);
+});
+
+test('mixed text, entities, CDATA, quotes, comments and prefixes', async () => {
+  const out = await text(
+    `<!-- c --><hp:p><hp:run><hp:t>a<hp:tab/>b<hp:lineBreak/>c<hp:nbSpace/>d&amp;&lt;&#65;&#x42;&#0;&#xD800;&#99999999;<![CDATA[<x>]]></hp:t></hp:run></hp:p>` +
+      `<q:p xmlns:q="u" a='1' b="2"><q:run><q:t>ok</q:t></q:run></q:p>` +
+      `<hp:p><hp:run><hp:t>😀</hp:t></hp:run></hp:p>`,
+  );
+  assert.equal(out, 'a\tb\nc d&<AB\ufffd\ufffd\ufffd<x>\n\nok\n\n😀');
+});
+
+test('tables: spans, 1x1, nested, pipes and newlines, drawings, notes, headers', async () => {
+  const out = await text(
+    table([
+      cell(0, 0, para('A|B'), [2, 1]) + cell(0, 2, para('C')),
+      cell(1, 0, para('x') + para('y')) +
+        cell(
+          1,
+          1,
+          '<hp:p><hp:run><hp:t>l1<hp:lineBreak/>l2</hp:t></hp:run></hp:p>',
+        ) +
+        cell(1, 2, table([cell(0, 0, para('n1')) + cell(0, 1, para('n|2'))])),
+    ]) +
+      table([cell(0, 0, para('boxed') + para('twice'))]) +
+      `<hp:p><hp:run><hp:t>see</hp:t><hp:ctrl><hp:footNote><hp:subList>${para('note one')}</hp:subList></hp:footNote></hp:ctrl><hp:ctrl><hp:header><hp:subList>${para('HEAD')}</hp:subList></hp:header></hp:ctrl><hp:ctrl><hp:footer><hp:subList>${para('FOOT')}</hp:subList></hp:footer></hp:ctrl><hp:rect><hp:drawText><hp:subList>${para('in shape')}</hp:subList></hp:drawText></hp:rect><hp:equation><hp:script>x^2</hp:script></hp:equation></hp:run></hp:p>`,
+  );
+  assert.equal(
+    out,
+    [
+      '| A\\|B |  | C |',
+      '| --- | --- | --- |',
+      '| x<br>y | l1<br>l2 | n1 / n|2 |',
+    ]
+      .join('\n')
+      .replace('n|2', 'n\\|2') +
+      '\n\nboxed\n\ntwice\n\nsee[note one]x^2\n\nin shape',
+  );
+});
+
+test('a nested table with merged cells, and a table caption', async () => {
+  const nested = table([
+    cell(0, 0, para('n1'), [2, 1]),
+    cell(1, 0, para('n2')) + cell(1, 1, para('n3')),
+  ]);
+  const out = await text(
+    table([cell(0, 0, nested) + cell(0, 1, para('b'))]).replace(
+      '<hp:tbl>',
+      `<hp:tbl><hp:caption><hp:subList>${para('표 1. 현황')}</hp:subList></hp:caption>`,
+    ),
+  );
+  assert.equal(out, '표 1. 현황\n\n| n1 / <br>n2 / n3 | b |\n| --- | --- |');
+});
+
+test('deleted text is left out; WordArt, 덧말, overlapped characters and form text are kept', async () => {
+  const inRun = (inner) => `<hp:p><hp:run>${inner}</hp:run></hp:p>`;
+  assert.equal(
+    await text(
+      inRun(
+        '<hp:t>변경<hp:deleteBegin/> 추적<hp:tab/><hp:deleteEnd/> <hp:insertBegin/>인간은<hp:insertEnd/></hp:t>',
+      ) +
+        inRun('<hp:textart text="제목"><hp:sz/></hp:textart>') +
+        inRun(
+          '<hp:dutmal><hp:mainText>본말</hp:mainText><hp:subText>덧말</hp:subText></hp:dutmal>',
+        ) +
+        inRun('<hp:compose composeText="12"/><hp:t>월</hp:t>') +
+        inRun('<hp:edit><hp:text>1234</hp:text></hp:edit>'),
+    ),
+    '변경 인간은\n\n제목\n\n본말(덧말)\n\n12월\n\n1234',
+  );
+});
+
+test('cells over the table limits are reported as truncated', async () => {
+  const { data } = await read(
+    pack([table([cell(0, 0, para('a')) + cell(0, 200, para('far'))])]),
+  );
+  assert.equal(data.text, 'a');
+  assert.equal(data.truncated, true);
+});
+
+test('sections follow numeric order and the spine', async () => {
+  const parts = [];
+  for (const n of [0, 1, 2, 9, 10])
+    parts.push([`Contents/section${n}.xml`, sec(para(`s${n}`))]);
+  const base = [['mimetype', 'application/hwp+zip', 'store']];
+  const numeric = await read(zip([...base, ...parts.reverse()]));
+  assert.equal(numeric.data.text, 's0\n\ns1\n\ns2\n\ns9\n\ns10');
+  assert.equal(numeric.data.sections, 5);
+  const hpf = `<opf:package xmlns:opf="o"><opf:manifest><opf:item id="a" href="Contents/section1.xml"/><opf:item id="b" href="Contents/section0.xml"/></opf:manifest><opf:spine><opf:itemref idref="a"/><opf:itemref idref="b"/></opf:spine></opf:package>`;
+  const spined = await read(
+    zip([...base, ['Contents/content.hpf', hpf], ...parts]),
+  );
+  assert.equal(spined.data.text, 's1\n\ns0');
+});
+
+test('stored and deflated entries both read', async () => {
+  const file = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', sec(para('stored')), 'store'],
+    ['Contents/section1.xml', sec(para('deflated'))],
+  ]);
+  assert.equal((await read(file)).data.text, 'stored\n\ndeflated');
+});
+
+test('max_chars cuts without splitting a surrogate pair', async () => {
+  const body = para('ab😀cd');
+  assert.deepEqual((await read(pack([body]), { max_chars: 3 })).data, {
+    ...(await read(pack([body]))).data,
+    text: 'ab',
+    truncated: true,
+  });
+  assert.equal((await text(body, { max_chars: 4 })).length, 4);
+  assert.equal(await text(body, { max_chars: 6 }), 'ab😀cd');
+});
+
+test('encrypted, DOCTYPE, ENTITY, wrong formats', async () => {
+  const bad = (file) => read(file).then((r) => [r.status, r.error]);
+  assert.deepEqual(
+    await bad(
+      pack(
+        [para('x')],
+        [['META-INF/manifest.xml', '<m><encryption-data/></m>']],
+      ),
+    ),
+    [422, 'document_encrypted'],
+  );
+  assert.deepEqual(
+    await bad(
+      zip(
+        [
+          ['mimetype', 'application/hwp+zip'],
+          ['Contents/section0.xml', sec(para('x'))],
+        ],
+        { flags: 1 },
+      ),
+    ),
+    [422, 'document_encrypted'],
+  );
+  for (const head of ['<!DOCTYPE x>', '<!ENTITY a "b">']) {
+    const file = zip([
+      ['mimetype', 'application/hwp+zip'],
+      ['Contents/section0.xml', head + sec(para('x'))],
+    ]);
+    assert.deepEqual(await bad(file), [422, 'invalid_document']);
+  }
+  const cfb = Buffer.concat([
+    Buffer.from('D0CF11E0A1B11AE1', 'hex'),
+    Buffer.alloc(600),
+  ]);
+  assert.deepEqual(await bad(cfb), [422, 'unsupported_format']);
+  const docx = zip([
+    ['[Content_Types].xml', '<x/>'],
+    ['word/document.xml', '<w/>'],
+  ]);
+  assert.deepEqual(await bad(docx), [422, 'unsupported_format']);
+  assert.deepEqual(await bad(Buffer.from('hello world, not a zip')), [
+    422,
+    'unsupported_format',
+  ]);
+  assert.deepEqual(await bad(zip([['mimetype', 'application/hwp+zip']])), [
+    422,
+    'invalid_document',
+  ]);
+});
+
+test('truncated, corrupted and hostile zips end in a code', async () => {
+  const good = pack([para('hello')]);
+  for (const cut of [4, 30, 60, good.length - 30, good.length - 5]) {
+    const result = await read(good.subarray(0, cut));
+    assert.equal(result.status, 422, `cut ${cut}`);
+    assert.match(result.error, /^(invalid_document|unsupported_format)$/);
+  }
+  const corrupt = Buffer.from(good);
+  const at = corrupt.indexOf(Buffer.from('Contents/section0.xml')) + 21;
+  for (let i = 0; i < 20; i++) corrupt[at + i] ^= 0xff;
+  assert.equal((await read(corrupt)).status, 422);
+  // an entry whose compressed data is not deflate
+  const junk = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', 'x'],
+  ]);
+  const zeroed = Buffer.from(junk);
+  zeroed.fill(
+    0xff,
+    zeroed.indexOf('Contents/section0.xml') + 21,
+    zeroed.indexOf('Contents/section0.xml') + 22,
+  );
+  assert.equal((await read(zeroed)).error, 'invalid_document');
+  // random bytes after a zip signature
+  const random = Buffer.concat([
+    Buffer.from('PK\x03\x04'),
+    Buffer.from(Array.from({ length: 200 }, (_, i) => (i * 37) % 256)),
+  ]);
+  assert.equal((await read(random)).status, 422);
+  // malformed XML
+  for (const body of [
+    '<hp:p><hp:t>x</hp:p>',
+    '<hp:p',
+    '<hp:p a=b/>',
+    '</hp:p>',
+    '<!--',
+  ]) {
+    const result = await read(pack([body]));
+    assert.equal(result.error, 'invalid_document', body);
+  }
+});
+
+test('a zip bomb is stopped at the cap', async () => {
+  const big = Buffer.alloc(33 * 1024 * 1024, 'a');
+  const bomb = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', big],
+  ]);
+  assert.ok(bomb.length < 1024 * 1024);
+  const result = await read(bomb);
+  assert.deepEqual([result.status, result.error], [422, 'file_too_large']);
+  // two parts that together pass the cap
+  const half = Buffer.alloc(17 * 1024 * 1024, 'a');
+  const two = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', half],
+    ['Contents/section1.xml', half],
+  ]);
+  assert.equal((await read(two)).error, 'file_too_large');
+});
+
+test('depth, huge spans and huge addresses are bounded', async () => {
+  const deep = '<a>'.repeat(300) + '</a>'.repeat(300);
+  assert.equal((await read(pack([deep]))).error, 'invalid_document');
+  const out = await text(
+    table([
+      cell(0, 0, para('a'), [4000000000, 4000000000]) +
+        cell(4000000000, 4000000000, para('lost')) +
+        cell(1, 1, para('b')),
+    ]),
+  );
+  assert.equal(out, '| a |  |\n| --- | --- |\n|  | b |');
+});
+
+test('input rules', async () => {
+  const good = pack([para('x')]).toString('base64');
+  for (const input of [
+    {},
+    { url: 'https://example.com/a.hwpx', base64: good },
+    { base64: 'not base64!' },
+    { base64: good.slice(1) },
+    { base64: '' },
+    { base64: good + '\n' },
+    { base64: good, max_chars: 0 },
+    { base64: good, max_chars: 400001 },
+    { base64: good, max_chars: 1.5 },
+    { base64: good, extra: 1 },
+    { url: 'http://example.com/a.hwpx' },
+    { url: 'https://127.0.0.1/a.hwpx' },
+    { url: 'https://localhost/a.hwpx' },
+    { url: 'https://user:pw@example.com/a.hwpx' },
+    { url: 5 },
+    null,
+  ]) {
+    const fetcher = scriptedFetcher(() => assert.fail('no fetch'));
+    const result = await run(input, fetcher);
+    assert.deepEqual(
+      result,
+      { status: 400, error: 'invalid_input', providerAttempts: 0 },
+      JSON.stringify(input).slice(0, 60),
+    );
+  }
+});
+
+const file = pack([para('from the web')]);
+const ok = () => new Response(file);
+const redirect =
+  (to, status = 302) =>
+  () =>
+    new Response(null, { status, headers: { location: to } });
+const URL1 = 'https://docs.example.com/a.hwpx';
+
+test('a url is fetched with a plain GET and counted', async () => {
+  const fetcher = scriptedFetcher(ok);
+  const result = await run({ url: URL1 }, fetcher);
+  assert.equal(result.data.text, 'from the web');
+  assert.equal(result.providerAttempts, 1);
+  const { init } = fetcher.calls[0];
+  assert.equal(init.method, 'GET');
+  assert.equal(init.redirect, 'manual');
+  assert.ok(init.signal);
+  assert.equal(init.headers, undefined);
+  assert.equal(init.body, undefined);
+});
+
+test('redirects are followed, relative ones too, each checked', async () => {
+  const fetcher = scriptedFetcher(
+    redirect('/b.hwpx', 301),
+    redirect('https://cdn.example.net/c.hwpx', 307),
+    ok,
+  );
+  const result = await run({ url: URL1 }, fetcher);
+  assert.equal(result.status, 200);
+  assert.equal(result.providerAttempts, 3);
+  assert.deepEqual(
+    fetcher.calls.map((call) => call.url),
+    [URL1, 'https://docs.example.com/b.hwpx', 'https://cdn.example.net/c.hwpx'],
+  );
+  for (const target of [
+    'http://example.com/x',
+    'https://10.0.0.1/x',
+    'https://[::1]/x',
+    'https://localhost/x',
+    'https://svc.internal/x',
+    'https://u:p@example.com/x',
+    'ftp://example.com/x',
+  ]) {
+    const refused = scriptedFetcher(redirect(target), ok);
+    assert.deepEqual(
+      await run({ url: URL1 }, refused),
+      { status: 502, error: 'download_failed', providerAttempts: 1 },
+      target,
+    );
+    assert.equal(refused.calls.length, 1);
+  }
+  const loop = scriptedFetcher(redirect('/again'));
+  assert.deepEqual(await run({ url: URL1 }, loop), {
+    status: 502,
+    error: 'download_failed',
+    providerAttempts: 4,
+  });
+  assert.equal(loop.calls.length, 4);
+});
+
+test('every download failure is the same code', async () => {
+  const cases = {
+    status: () => new Response('nope', { status: 404 }),
+    server: () => new Response('nope', { status: 500 }),
+    network: () => new TypeError('fetch failed'),
+    timeout: () => Object.assign(new Error('t'), { name: 'TimeoutError' }),
+    nolocation: () => new Response(null, { status: 302 }),
+    badbody: () =>
+      new Response(
+        new ReadableStream({ pull: (c) => c.error(new Error('reset')) }),
+      ),
+  };
+  for (const [name, handler] of Object.entries(cases)) {
+    const result = await run({ url: URL1 }, scriptedFetcher(handler));
+    assert.deepEqual(
+      [result.status, result.error],
+      [502, 'download_failed'],
+      name,
+    );
+    assert.equal(result.providerAttempts, 1);
+    assert.ok(!JSON.stringify(result).includes('example'));
+  }
+});
+
+test('redirect and error bodies are cancelled', async () => {
+  let cancelled = 0;
+  const body = () =>
+    new ReadableStream({
+      pull: (c) => c.enqueue(new Uint8Array(4)),
+      cancel: () => cancelled++,
+    });
+  await run(
+    { url: URL1 },
+    scriptedFetcher(
+      () => new Response(body(), { status: 302, headers: { location: '/b' } }),
+      () => new Response(body(), { status: 500 }),
+    ),
+  );
+  assert.equal(cancelled, 2);
+});
+
+test('a download over 10 MB is file_too_large', async () => {
+  const result = await run(
+    { url: URL1 },
+    scriptedFetcher(() => new Response(Buffer.alloc(10 * 1024 * 1024 + 1))),
+  );
+  assert.deepEqual(result, {
+    status: 422,
+    error: 'file_too_large',
+    providerAttempts: 1,
+  });
+});
+
+test('a non-HWPX download is unsupported_format and never echoed', async () => {
+  const result = await run(
+    { url: URL1 },
+    scriptedFetcher(() => new Response('<html>secret page</html>')),
+  );
+  assert.deepEqual(result, {
+    status: 422,
+    error: 'unsupported_format',
+    providerAttempts: 1,
+  });
+});
+
+test('a few MB of XML parses in linear time', async () => {
+  const body =
+    para('lorem ipsum dolor &amp; sit amet ').repeat(60000) +
+    table([cell(0, 0, para('c'))]).repeat(2000);
+  const xml = sec(body);
+  const file = zip([
+    ['mimetype', 'application/hwp+zip', 'store'],
+    ['Contents/section0.xml', xml],
+  ]);
+  const started = performance.now();
+  const result = await read(file, { max_chars: 400000 });
+  const ms = Math.round(performance.now() - started);
+  console.log(
+    `# parsed ${(xml.length / 1e6).toFixed(1)} MB of XML in ${ms} ms`,
+  );
+  assert.equal(result.status, 200);
+  assert.equal(result.data.truncated, true);
+  assert.equal(result.data.paragraphs, 62000);
+  // a long run of one character must not be quadratic either
+  const long = await text(para('x'.repeat(3000000) + ' '.repeat(1000000)), {
+    max_chars: 400000,
+  });
+  assert.equal(long.length, 400000);
+});

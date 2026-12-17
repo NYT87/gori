@@ -292,6 +292,16 @@ export function toolErrorText(
       return `no_data: ${tool.provider} found nothing for this request (for example an unknown id). Do not retry it unchanged.`;
     case 'provider_unavailable':
       return `provider_unavailable: ${tool.provider} did not respond in time. ${writes ? 'Check whether it took effect before trying again with a new idempotency_key.' : 'Retry once; if it fails again, try later.'}`;
+    case 'unsupported_format':
+      return `unsupported_format: ${tool.provider} reads only .hwpx files; an .hwp file must be saved as HWPX first. Do not retry unchanged.`;
+    case 'document_encrypted':
+      return `document_encrypted: this document is password-protected and cannot be read. Do not retry.`;
+    case 'invalid_document':
+      return `invalid_document: this file is broken and could not be read. Do not retry unchanged.`;
+    case 'file_too_large':
+      return `file_too_large: this file is over the size limit. Do not retry unchanged.`;
+    case 'download_failed':
+      return `download_failed: ${tool.provider} could not fetch that url. Check that it is a public https link to the file.`;
     case 'connection_required':
       return connections?.length
         ? `connection_required: this workspace has several ${tool.provider} connections; pass "connection" with one of: ${connections.map((label) => JSON.stringify(label)).join(', ')}.`

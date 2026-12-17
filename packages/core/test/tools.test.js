@@ -344,6 +344,7 @@ test('every catalog tool has an English title and summary', async () => {
       'Popbill list 홈택스 collection jobs',
       'Delivery Tracker list carriers',
       'Delivery Tracker track parcel',
+      'HWPX to text',
     ],
   );
 });

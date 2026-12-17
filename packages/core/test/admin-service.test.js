@@ -1040,6 +1040,7 @@ test('listTools returns id, provider, title, summary, description and input sche
       'popbill.list_hometax_jobs',
       'delivery_tracker.list_carriers',
       'delivery_tracker.track',
+      'hwp.to_text',
     ],
   );
   assert.deepEqual(Object.keys(listed[0]).sort(), [
@@ -1080,6 +1081,7 @@ test("getWorkspace reports each provider's limit and this minute's use", async (
     delivery_tracker: { limit: 60, used: 0, source: 'builtin' },
     ecos: { limit: 60, used: 0, source: 'builtin' },
     gmail: { limit: 60, used: 0, source: 'builtin' },
+    hwp: { limit: 60, used: 0, source: 'builtin' },
     kakao_search: { limit: 60, used: 3, source: 'builtin' },
     instagram: { limit: 60, used: 0, source: 'builtin' },
     kakao: { limit: 60, used: 0, source: 'builtin' },

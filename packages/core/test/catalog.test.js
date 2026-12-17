@@ -74,6 +74,7 @@ test('the built-in list installs the catalog core reads', () => {
     'solapi',
     'popbill',
     'delivery_tracker',
+    'hwp',
     'mcp',
   ]);
   assert.deepEqual(integrations.gmail, {
@@ -113,6 +114,7 @@ test('the built-in list installs the catalog core reads', () => {
     'gmail',
     'google_calendar',
     'google_drive',
+    'hwp',
     'instagram',
     'kakao',
     'kakao_search',
@@ -131,7 +133,8 @@ test('the built-in list installs the catalog core reads', () => {
       (entry) =>
         !('run' in entry) &&
         !('parse' in entry) &&
-        (entry.provider === 'law' || entry.inputSchema.properties.connection),
+        (['law', 'hwp'].includes(entry.provider) ||
+          entry.inputSchema.properties.connection),
     ),
   );
 });
@@ -461,6 +464,7 @@ test('the startup config sets each integration public or private: defaultAccess,
       'gmail',
       'google_calendar',
       'google_drive',
+      'hwp',
       'instagram',
       'kakao',
       'kakao_search',
