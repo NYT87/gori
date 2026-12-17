@@ -39,6 +39,7 @@ const ALL = new Set([
   'popbill',
   'cafe24',
   'delivery_tracker',
+  'hwp',
 ]);
 const rpc = (message, headers, env = {}) =>
   handleMcp(post(JSON.stringify(message), headers), {
@@ -358,6 +359,7 @@ test('tools/list returns every catalog tool in one page', async () => {
       'popbill_list_hometax_jobs',
       'delivery_tracker_list_carriers',
       'delivery_tracker_track',
+      'hwp_to_text',
       'list_connections',
       'get_approval',
     ],

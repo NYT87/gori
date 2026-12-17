@@ -49,7 +49,7 @@ Losing every key that encrypted a row makes those credentials unrecoverable: re-
 
 ## Integration access
 
-Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law, ECOS, Delivery Tracker, KIS, Gmail, YouTube, Google Calendar, Google Drive, Instagram, Kakao, Naver, Naver Works, Cafe24, Solapi, Popbill, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
+Who may use each integration (Kakao Search, OpenDART, data.go.kr, NTS business status, KRX, Korean law, HWPX documents, ECOS, Delivery Tracker, KIS, Gmail, YouTube, Google Calendar, Google Drive, Instagram, Kakao, Naver, Naver Works, Cafe24, Solapi, Popbill, and Custom MCP for a workspace's own MCP servers) is set in the startup config, [`gori.config.js`](configuration.md#startup-config-goriconfigjs), not on the dashboard:
 
 - **Public** (the default): every workspace may use it, and so may the operator key.
 - **Private**: nobody may, the operator key included.
@@ -201,7 +201,7 @@ Backups contain only token hashes, never tokens, but they do contain workspace a
 
 - The PostgreSQL pool holds at most 10 connections per process with a 10 second connect timeout.
 - SQLite runs in WAL mode with a 5 second busy timeout and is suitable for a single process on a persistent volume. It uses `synchronous = NORMAL`: a crash of the app loses nothing, but a power cut or operating system crash can lose the last few commits, including the record that a write tool call already ran. Use PostgreSQL where that matters.
-- Tool-call request bodies are capped at 262144 bytes and provider calls at 10 seconds; see [api.md](api.md).
+- Tool-call request bodies are capped at 262144 bytes and provider calls at 10 seconds, with a few exceptions; see [api.md](api.md).
 
 ## Verification status
 

@@ -129,6 +129,7 @@ test('lists every integration with its access from the startup config, public by
       'solapi',
       'popbill',
       'delivery_tracker',
+      'hwp',
       'mcp',
     ],
   );
@@ -439,6 +440,13 @@ test('workspace detail reports what each integration allows and which key it use
       key_source: null,
       uses: 'none',
       platform_available: false,
+    },
+    {
+      id: 'hwp',
+      kind: 'keyless',
+      allowed: false,
+      key_source: null,
+      uses: null,
     },
     {
       id: 'mcp',
